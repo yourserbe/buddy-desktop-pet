@@ -147,13 +147,13 @@
       <button class="quick-btn" type="button" data-companion="bag"
               title="背包：每日签到的纪念物品，选中后可直接送给桌宠提升好感度">
         <svg class="quick-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <!-- 包身用半透明底：与实心包身同色的翻盖线 / 前袋会完全看不见，
-               半透明后才能显出内部结构。提手刻意做成「宽而矮」的弧线，
-               高而窄的弧线会被读成挂锁锁梁，整体就成了一把锁。 -->
-          <path d="M6.8 5.2V4.4Q10 1.8 13.2 4.4v.8" stroke-width="1.5" />
-          <rect x="3.8" y="5.2" width="12.4" height="12" rx="2.4" fill-opacity="0.42" />
-          <path d="M3.8 9.4h12.4" stroke-width="1.4" />
-          <rect x="7.1" y="11.5" width="5.8" height="3.7" rx="1.1" />
+          <!-- v3.7.2：背包图标重画。旧版提手偏高偏窄，配上圆角包身会被读成「挂锁」；
+               现在提手压低压宽，并加一条弧形翻盖线 + 前袋，读作背包。
+               包身仍用半透明底：与实心包身同色的翻盖线 / 前袋会完全看不见。 -->
+          <path d="M8.1 5.9V5.1Q10 4.1 11.9 5.1v.8" stroke-width="1.5" />
+          <rect x="3.9" y="5.9" width="12.2" height="11.3" rx="3" fill-opacity="0.42" />
+          <path d="M3.9 9.9Q10 12.6 16.1 9.9" stroke-width="1.4" />
+          <rect x="7.2" y="12.3" width="5.6" height="3.3" rx="1.1" />
         </svg>
         <span>背包</span>
       </button>

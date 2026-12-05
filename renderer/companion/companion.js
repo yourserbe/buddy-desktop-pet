@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.7.1';
+const APP_VERSION = '3.7.2';
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
 const CHAT_EMOJIS = Object.freeze(['😀', '🥰', '😎', '🤖', '✨', '🔥', '🎮', '🌙', '☕', '🐣', '💎', '🚀', '🎁', '🪶', '❄', '⚡']);
