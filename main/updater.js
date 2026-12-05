@@ -202,6 +202,34 @@ function createUpdaterService(deps = {}) {
   }
 
   /**
+   * 把 fetch / AbortController 抛出的原始异常翻译成用户能看懂的中文。
+   * 原先直接把 err.message 抛给界面，用户看到的是「This operation was aborted」
+   * 「fetch failed」这类英文原始串，完全不知道该做什么。
+   * @param {unknown} err 原始异常
+   * @param {number} timeoutMs 本次请求的超时
+   * @returns {string} 可直接展示的中文说明
+   */
+  function describeNetworkError(err, timeoutMs) {
+    const raw = err && err.message ? String(err.message) : String(err);
+    const name = err && err.name ? String(err.name) : '';
+    if (name === 'AbortError' || /aborted|abort/i.test(raw)) {
+      const sec = Math.round(timeoutMs / 1000);
+      return `连接更新源超时（超过 ${sec} 秒），请检查网络后重试`;
+    }
+    if (/fetch failed|network|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|getaddrinfo/i.test(raw)) {
+      return '无法连接更新源，请检查网络或更新地址是否正确';
+    }
+    if (/certificate|SSL|TLS|self.signed/i.test(raw)) {
+      return '更新源证书校验失败，已拒绝连接';
+    }
+    if (/HTTP 404/.test(raw)) return '更新源地址不存在（HTTP 404），请检查更新地址是否写对';
+    if (/HTTP 401|HTTP 403/.test(raw)) return '更新源拒绝访问（HTTP 401/403），需要登录或仓库不是公开的';
+    if (/HTTP 5\d\d/.test(raw)) return '更新源服务器出错（HTTP 5xx），请稍后重试';
+    if (/^请求失败：HTTP \d+$/.test(raw)) return `更新源返回异常（${raw.replace('请求失败：', '')}），请稍后重试`;
+    return raw;
+  }
+
+  /**
    * 带超时与大小时限的受控 fetch。
    * @param {string} url 地址
    * @param {number} timeoutMs 超时
@@ -218,6 +246,11 @@ function createUpdaterService(deps = {}) {
       const declared = Number(res.headers && res.headers.get ? res.headers.get('content-length') : 0) || 0;
       if (declared > maxBytes) throw new Error(`响应超过 ${maxBytes} 字节上限`);
       return res;
+    } catch (err) {
+      // 大小上限类的错误已经在上面用中文写好了，原样保留；其余一律翻译。
+      const msg = err && err.message ? String(err.message) : '';
+      if (/字节上限/.test(msg)) throw err;
+      throw new Error(describeNetworkError(err, timeoutMs));
     } finally {
       clearTimeout(timer);
     }
@@ -280,17 +313,28 @@ function createUpdaterService(deps = {}) {
    */
   async function check() {
     setState({ status: 'checking', error: '' });
+    // v3.7.4：无论成败都记录检查时间。
+    // 原先只有成功路径写 checkedAt，失败时界面上「上次检查」永远是「—」，
+    // 用户看不出「到底试过没有、什么时候试的」，排查时无从下手。
+    // 注意必须在 setState 之后重新取值：setState 返回的是当时的快照，
+    // 先 stamp 再 setState 会把时间覆盖回旧值；先 setState 再 stamp 则快照里没有新时间。
+    const withStamp = (result) => {
+      state.checkedAt = Date.now();
+      const next = { ...state };
+      emit('updater:event', next);
+      return next;
+    };
 
     // ── 网址模式 ──
     const manifestUrl = normalizeManifestUrl(getUpdateUrl());
-    if (manifestUrl) return checkViaUrl(manifestUrl);
+    if (manifestUrl) return withStamp(await checkViaUrl(manifestUrl));
 
     // ── 目录模式 ──
     const dir = normalizeDir(getUpdateDir());
     if (!dir) {
-      return setState({ status: 'idle', manifest: null, sourceFile: '', sourceUrl: '', mode: '', error: '未配置更新目录或网址' });
+      return withStamp(setState({ status: 'idle', manifest: null, sourceFile: '', sourceUrl: '', mode: '', error: '未配置更新目录或网址' }));
     }
-    return checkViaDir(dir);
+    return withStamp(await checkViaDir(dir));
   }
 
   /** 网址模式检查：拉清单 → 解析 → 比版本。 */
@@ -373,7 +417,11 @@ function createUpdaterService(deps = {}) {
    * @returns {Promise<object>} 下载结果
    */
   async function download() {
-    if (state.status !== 'available' && state.status !== 'error') {
+    // v3.7.4：error 状态也必须重新 check。
+    // 原先只有「非 available 且非 error」才 check，于是上一次检查失败后 manifest 已被清成
+    // null，用户再点「立即检查更新」会直接落到下面那行报「没有可下载的更新」——
+    // 真实原因（地址写错 / 超时 / 404）被彻底吞掉，用户无从排查。
+    if (state.status !== 'available') {
       const checked = await check();
       if (checked.status !== 'available') return checked;
     }
@@ -412,7 +460,12 @@ function createUpdaterService(deps = {}) {
       return setState({ status: 'ready', localFile, error: '' });
     } catch (err) {
       try { await fsImpl.promises.rm(tempFile, { force: true }); } catch { /* 半成品清理失败无害 */ }
-      return setState({ status: 'error', error: err && err.message ? err.message : String(err) });
+      // 下载阶段最常见的是超时与断网，原始异常是英文（「This operation was aborted」），翻译后再展示。
+      const raw = err && err.message ? String(err.message) : String(err);
+      const friendly = /aborted|abort|fetch failed|network|ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(raw)
+        ? describeNetworkError(err, DOWNLOAD_TIMEOUT_MS)
+        : raw;
+      return setState({ status: 'error', error: friendly });
     }
   }
 

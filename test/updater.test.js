@@ -358,7 +358,9 @@ test('网址模式：清单 404 / 网络异常必须转成 error，不崩溃', a
     });
     const a = await notFound.check();
     assert.equal(a.status, 'error');
+    // v3.7.4：不再裸露原始 HTTP 串，要点明「地址可能写错」这个最常见的原因。
     assert.match(a.error, /HTTP 404/);
+    assert.match(a.error, /地址/);
 
     const offline = createUpdaterService({
       userDataDir, currentVersion: '3.7.1', getUpdateUrl: () => url,
@@ -366,7 +368,9 @@ test('网址模式：清单 404 / 网络异常必须转成 error，不崩溃', a
     });
     const b = await offline.check();
     assert.equal(b.status, 'error');
-    assert.match(b.error, /fetch failed/);
+    // v3.7.4：英文原始串「fetch failed」必须翻译成中文，否则用户看不懂该做什么。
+    assert.match(b.error, /无法连接更新源/);
+    assert.doesNotMatch(b.error, /fetch failed/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
