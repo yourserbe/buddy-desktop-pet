@@ -75,7 +75,9 @@ test('PERF-DRAG-3 拖拽跟随仍是「光标 − 固定偏移」的绝对定位
     '必须继续用「光标 − 固定偏移」计算绝对位置');
   assert.ok(WINDOWS_SOURCE.includes('const nextY = Math.round(point.y - dragOffset.y);'),
     '必须继续用「光标 − 固定偏移」计算绝对位置');
-  assert.ok(WINDOWS_SOURCE.includes('if (nextX !== x || nextY !== y) petWindow.setPosition(nextX, nextY);'),
+  // v3.7.3：下发改走 safeSetPosition（统一取整 + int32 范围校验 + try/catch），
+  // 但「位置未变不下发」的守卫必须原样保留。
+  assert.ok(/if \(nextX !== x \|\| nextY !== y\) (safeSetPosition|petWindow\.setPosition)\(/.test(WINDOWS_SOURCE),
     '位置未变时不得下发 setPosition');
   assert.ok(!/dragOffset\.x\s*\+=/.test(WINDOWS_SOURCE) && !/dragOffset\.y\s*\+=/.test(WINDOWS_SOURCE),
     '偏移量不得累加（会造成漂移）');

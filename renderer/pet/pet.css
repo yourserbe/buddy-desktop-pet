@@ -718,9 +718,12 @@ body.is-roaming .buddy-shell {
 /* v3.4.4：桌宠文件互动 —— 举起的文件以桌面图标样式显示在角色左侧 */
 .carried-file {
   position: absolute;
-  /* 角色居中占 172px，左侧留白约 24px；图标悬浮在角色左手边。 */
+  /* 角色居中占 172px，左侧留白约 24px；图标悬浮在角色左手边。
+     v3.7.3：left 由 -6px 改为 0 —— 负值会让容器溢出窗口左边缘，
+     窗口一旦贴到屏幕最左侧（clamp 到 workArea.x），举着的文件图标就被屏幕裁掉，
+     用户点不到、也就无法把文件放下。 */
   top: 92px;
-  left: -6px;
+  left: 0;
   z-index: 8;
   display: flex;
   width: 74px;

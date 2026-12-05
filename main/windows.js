@@ -62,6 +62,58 @@ function clamp(value, min, max) {
 }
 
 /**
+ * BrowserWindow.setPosition 的安全封装（v3.7.3）。
+ *
+ * 实测：Electron 的 setPosition 对入参做 **32 位整数**转换，以下情况会抛
+ * `TypeError: Error processing argument at index N, conversion failure from …`：
+ *   - 非整数（100.5 → index 1）
+ *   - NaN / Infinity
+ *   - 超出 int32 范围（3000000000）
+ * 旧代码只校验 `Number.isFinite`，**整数性与范围都没校验**，因此仍可能抛错。
+ * 抛错发生在 setInterval 回调里 → 变成 uncaughtException，且窗口**停在原地不移动**
+ * （用户看到的「桌宠没有走过来」）。
+ *
+ * 这里统一：取整 → 校验有限性与 int32 范围 → try/catch 兜底。
+ * 失败时**记录一次**现场（便于事后定位），绝不向上抛。
+ *
+ * @param {object} win BrowserWindow
+ * @param {number} x 目标 X（DIP）
+ * @param {number} y 目标 Y（DIP）
+ * @param {string} [label] 调用点标签，仅用于日志
+ * @returns {boolean} 是否成功下发
+ */
+const INT32_MIN = -2147483648;
+const INT32_MAX = 2147483647;
+let lastSetPositionWarnAt = 0;
+
+function safeSetPosition(win, x, y, label = '') {
+  if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return false;
+  const nx = Math.round(Number(x));
+  const ny = Math.round(Number(y));
+  const ok = Number.isFinite(nx) && Number.isFinite(ny)
+    && nx >= INT32_MIN && nx <= INT32_MAX && ny >= INT32_MIN && ny <= INT32_MAX;
+  if (!ok) {
+    const now = Date.now();
+    if (now - lastSetPositionWarnAt > 5000) {
+      lastSetPositionWarnAt = now;
+      console.warn(`[Buddy] setPosition 入参非法，已忽略（${label}）: x=${String(x)} y=${String(y)}`);
+    }
+    return false;
+  }
+  try {
+    win.setPosition(nx, ny);
+    return true;
+  } catch (error) {
+    const now = Date.now();
+    if (now - lastSetPositionWarnAt > 5000) {
+      lastSetPositionWarnAt = now;
+      console.warn(`[Buddy] setPosition 抛错已吞掉（${label}）: x=${nx} y=${ny} -> ${error && error.message}`);
+    }
+    return false;
+  }
+}
+
+/**
  * 创建窗口管理器。
  * @returns {object} WindowManager
  */
@@ -312,7 +364,7 @@ function createWindowManager() {
       const nextY = Math.round(point.y - dragOffset.y);
       if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;
       // 位置没变就不下发，省掉无意义的 setPosition 调用（点击、静止按住时）。
-      if (nextX !== x || nextY !== y) petWindow.setPosition(nextX, nextY);
+      if (nextX !== x || nextY !== y) safeSetPosition(petWindow, nextX, nextY, 'drag');
     }, DRAG_TICK_SAFE_MS);
     // 拖拽期间不参与 unref 计时，避免应用因没有活跃句柄而提前退出。
     if (typeof dragTimer.unref === 'function') dragTimer.unref();
@@ -345,13 +397,21 @@ function createWindowManager() {
   function moveBy(dx, dy) {
     if (!petWindow || petWindow.isDestroyed()) return;
     const [x, y] = petWindow.getPosition();
-    const nextX = Math.round(x + (Number(dx) || 0));
-    const nextY = Math.round(y + (Number(dy) || 0));
+    let nextX = Math.round(x + (Number(dx) || 0));
+    let nextY = Math.round(y + (Number(dy) || 0));
+    // v3.7.3：**必须夹取到工作区**。旧实现只做增量累加、完全没有边界，
+    // 而窗口会在运行中变大（气泡 / 快捷栏出现时实测 223x263 → 432x410 DIP），
+    // 漫游目标却是按旧尺寸算的，于是窗口右/下边缘会溢出屏幕；一旦漂到屏幕外，
+    // 举着的文件图标（位于窗口左侧）就可能被屏幕边缘裁掉，用户点不到、无法放下。
+    const bounds = petWindow.getBounds();
+    const workArea = getWorkAreaForPoint(x, y);
+    nextX = clamp(nextX, workArea.x, workArea.x + workArea.width - bounds.width);
+    nextY = clamp(nextY, workArea.y, workArea.y + workArea.height - bounds.height);
     // v3.6.3：自由活动每帧位移不足 1px 时取整后原地不动。
     // 位置没变就不下发 —— 多余的 setPosition 会让 Windows 重新合成桌面图层，
     // 表现为桌面 / 任务栏无谓刷新。
     if (nextX === x && nextY === y) return;
-    petWindow.setPosition(nextX, nextY);
+    safeSetPosition(petWindow, nextX, nextY, 'moveBy');
   }
 
   /**
@@ -390,7 +450,7 @@ function createWindowManager() {
     const startY = bounds.y;
     const ms = Math.max(0, Math.min(5000, Number(duration) || 0));
     if (!ms) {
-      petWindow.setPosition(Math.round(targetX), Math.round(targetY));
+      safeSetPosition(petWindow, targetX, targetY, 'moveToScreen:instant');
       notifyPassthroughRefresh();
       return Promise.resolve();
     }
@@ -404,15 +464,20 @@ function createWindowManager() {
         }
         const t = Math.min(1, (Date.now() - startedAt) / ms);
         const eased = 1 - Math.pow(1 - t, 3);
-        const nextX = Math.round(startX + (targetX - startX) * eased);
-        const nextY = Math.round(startY + (targetY - startY) * eased);
+        // v3.7.3：窗口会在动画期间变大（气泡 / 快捷栏出现），目标点必须按**当前**尺寸
+        // 重新夹取，否则大窗口的右/下边缘会溢出屏幕，左侧举着的文件图标也可能被裁掉。
+        const live = petWindow.getBounds();
+        const liveX = clamp(targetScreenX - live.width / 2, workArea.x, workArea.x + workArea.width - live.width);
+        const liveY = clamp(targetScreenY - live.height + 24, workArea.y, workArea.y + workArea.height - live.height);
+        const nextX = Math.round(startX + (liveX - startX) * eased);
+        const nextY = Math.round(startY + (liveY - startY) * eased);
         if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) {
           clearInterval(timer);
           notifyPassthroughRefresh();
           resolve();
           return;
         }
-        petWindow.setPosition(nextX, nextY);
+        safeSetPosition(petWindow, nextX, nextY, 'moveToScreen:tick');
         if (t >= 1) {
           clearInterval(timer);
           // 走完了：必须让渲染层按新位置重判穿透，否则它仍按旧坐标认为
@@ -467,7 +532,7 @@ function createWindowManager() {
       return;
     }
 
-    petWindow.setPosition(Math.round(x), Math.round(y));
+    safeSetPosition(petWindow, x, y, 'snapOrRestore');
     petWindow.setOpacity(HIDDEN_OPACITY);
     // 保持接收鼠标事件，露出的小块才能触发 pointerenter 恢复。
     applyIgnoreMouseEvents(false);
@@ -484,7 +549,7 @@ function createWindowManager() {
       const bounds = petWindow.getBounds();
       const x = clamp(preHideBounds.x, workArea.x, workArea.x + workArea.width - bounds.width);
       const y = clamp(preHideBounds.y, workArea.y, workArea.y + workArea.height - bounds.height);
-      petWindow.setPosition(Math.round(x), Math.round(y));
+      safeSetPosition(petWindow, x, y, 'snapOrRestore');
     }
     hiddenEdge = null;
     preHideBounds = null;
@@ -566,7 +631,7 @@ function createWindowManager() {
     }
     x = clamp(x, workArea.x, workArea.x + workArea.width - panelBounds.width);
     const y = clamp(petBounds.y, workArea.y, workArea.y + workArea.height - panelBounds.height);
-    panelWindow.setPosition(Math.round(x), Math.round(y));
+    safeSetPosition(panelWindow, x, y, 'panel');
   }
 
   /**
