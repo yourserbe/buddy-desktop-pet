@@ -1,0 +1,150 @@
+%% ===== 图1：点击反馈（渲染层闭环，跨进程仅拖拽分支） =====
+sequenceDiagram
+    participant U as 用户
+    participant P as pet.js (渲染)
+    participant C as constants (阈值)
+    participant D as DOM/CSS
+    participant W as windows.js (主)
+
+    U->>P: pointerdown on Buddy
+    P->>P: 记录 startX/startY、设 moved=false
+    U->>P: pointermove
+    P->>P: 累计位移，>5px 置 moved=true 并进入拖拽
+    alt moved == false（点击）
+        U->>P: pointerup
+        P->>P: 从台词/表情/动作池随机抽取
+        P->>D: 切换表情 class + 播放动作动画
+        P->>D: 显示气泡台词（2.5s）
+        P->>D: 定时结束 → 恢复 idle
+    else moved == true（拖拽）
+        loop 每次 pointermove
+            P->>W: window:moveBy(dx, dy)
+            W->>W: petWindow.setPosition(cur+dx, cur+dy)
+        end
+        U->>P: pointerup
+        P->>W: window:drop({screenX,screenY,width,height})
+        W->>W: 用主屏 workArea 判定边缘(40px)
+        alt 命中边缘
+            W->>W: 吸附 + setOpacity(0.3) + 偏移只露一小部分
+        else 中间
+            W->>W: 保持当前位置、opacity=1
+        end
+    end
+
+%% ===== 图2：AI 对话降级（含隐私路由） =====
+sequenceDiagram
+    participant U as 用户
+    participant Chat as chat.js
+    participant Pre as preload/buddyAPI
+    participant IPC as main/ipc.js
+    participant NLP as main/nlp.js
+    participant Store as main/store.js
+    participant AI as main/ai.js
+    participant Rules as main/rules.js
+
+    U->>Chat: 输入文本并发送
+    Chat->>Chat: 追加用户气泡
+    Chat->>Pre: buddyAPI.chatSend(text)
+    Pre->>IPC: invoke('chat:send', {text})
+    IPC->>NLP: parse(text)
+    NLP-->>IPC: ParsedQuery
+    alt intent 为 find/open（文件意图）
+        Note over IPC: 隐私边界：直接走本地检索，绝不调用 AI（见图3）
+        IPC->>IPC: files.search(...) 并组装 ChatTurn(kind:'files')
+    else intent 为 chat
+        IPC->>Store: getSettings()
+        Store-->>IPC: settings.ai
+        alt apiKey 为空
+            IPC->>Rules: reply(text)
+            Rules-->>IPC: 规则回复
+            IPC-->>Chat: ChatTurn{usedAI:false, fallbackReason:'no_key'}
+        else apiKey 存在
+            IPC->>AI: chat(text, aiCfg)
+            AI->>AI: POST {baseUrl}/v1/chat/completions（AbortController 超时）
+            alt 2xx 成功
+                AI-->>IPC: 模型回复
+                IPC-->>Chat: ChatTurn{usedAI:true}
+            else 网络/超时/401/非2xx
+                AI->>Rules: reply(text)
+                Rules-->>AI: 规则回复
+                AI-->>IPC: ChatTurn{usedAI:false, fallbackReason}
+                IPC-->>Chat: 结果 + 轻提示
+            end
+        end
+    end
+    Chat->>Chat: 追加 Buddy 气泡（含降级轻提示）
+
+%% ===== 图3：自然语言找文件（全程本地，隐私隔离） =====
+sequenceDiagram
+    participant U as 用户
+    participant Chat as chat.js
+    participant IPC as main/ipc.js
+    participant NLP as nlp.js
+    participant F as files.js
+    participant Store as store.js
+    participant Shell as Electron shell
+
+    U->>Chat: "帮我找上周的周报"
+    Chat->>IPC: chat:send({text})
+    IPC->>NLP: parse(text)
+    NLP-->>IPC: {intent:'find', keywords:['周报'], timeRange: 上周一~本周一}
+    Note over IPC,F: 文件意图 → 本地检索分支，不进入 AI 请求体
+    IPC->>F: search(index, parsed)
+    F->>Store: getIndex()
+    Store-->>F: FileIndex
+    F->>F: 关键词匹配 name/path + mtime 范围过滤 + 排除目录 + 打分排序 Top20
+    F-->>IPC: FileHit[]
+    IPC-->>Chat: ChatTurn{kind:'files', reply:'帮你找到这些文件~', files}
+    Chat->>Chat: 渲染文件结果卡片（文件名/路径/时间 + 打开按钮）
+    U->>Chat: 点击「打开」或「打开所在位置」
+    Chat->>IPC: file:open({path, reveal})
+    alt reveal=false
+        IPC->>Shell: shell.openPath(path)
+    else reveal=true
+        IPC->>Shell: shell.showItemInFolder(path)
+    end
+
+%% ===== 图4：待办到点提醒（气泡 + 系统通知） =====
+sequenceDiagram
+    participant Boot as main/index.js
+    participant Todo as main/todo.js
+    participant Store as store.js
+    participant Notify as notify.js
+    participant IPC as main/ipc.js
+    participant Pet as pet.js
+
+    Boot->>Todo: scheduleReminders()
+    Todo->>Store: getTodos()
+    Store-->>Todo: Todo[]
+    loop 每条 !done && !reminded && dueAt
+        Todo->>Todo: setTimeout(max(0, dueAt - now))
+    end
+    Note over Todo: 时间到达
+    Todo->>Notify: send('Buddy 提醒', title)
+    Todo->>IPC: webContents.send('pet:remind', {todoId,title,dueAt})
+    IPC->>Pet: 监听 pet:remind
+    Pet->>Pet: 显示气泡台词提醒（可见时）
+    Todo->>Store: 标记 reminded=true 并落盘（防重复）
+    Note over Todo: 新增/切换/删除后重新 scheduleReminders()
+
+%% ===== 图5：索引初始化与重建 =====
+sequenceDiagram
+    participant Boot as main/index.js
+    participant F as files.js
+    participant Store as store.js
+    participant UI as settings.js (渲染)
+    participant IPC as main/ipc.js
+
+    Boot->>Store: getIndex()
+    alt 无索引或 roots 变更
+        Boot->>F: build(indexDirs)
+        F->>IPC: send('index:progress', {phase:'start'})
+        F->>F: 遍历默认目录，排除 node_modules/.git/dist/build/vendor
+        F->>F: 限制 MAX_FILES=20000、MAX_DEPTH=6，采集 name/path/ext/mtime/size
+        F->>Store: setIndex(index)
+        F->>IPC: send('index:progress', {phase:'done', count})
+    end
+    UI->>IPC: settings:set({indexDirs:[...]})
+    IPC->>F: build(新目录) 并持久化（异步，不阻塞 UI）
+    UI->>IPC: index:status()
+    IPC-->>UI: {builtAt, count, roots, building}

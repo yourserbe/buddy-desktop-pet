@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 与 5 个游戏 HTML 同一套 CSP：渲染层零网络（connect-src 'none'）、零内联样式（style-src 'self'） -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'" />
+  <title>联机对战大厅</title>
+  <link rel="stylesheet" href="./pvp-ui.css" />
+</head>
+<body>
+  <main id="pvp-app" class="pvp-root"></main>
+  <script type="module">
+    import { mountLobby } from './pvp-lobby.js';
+
+    const root = document.getElementById('pvp-app');
+    if (root) mountLobby(root);
+  </script>
+</body>
+</html>

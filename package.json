@@ -1,0 +1,63 @@
+{
+  "name": "buddy-desktop-pet",
+  "version": "3.7.1",
+  "private": true,
+  "description": "WorkBuddy 桌面宠物：透明置顶桌面伙伴，支持互动、AI 对话、待办提醒、本地自然语言找文件、可切换原创形象与联网搜索。",
+  "main": "main/index.js",
+  "author": "胡航 (Hu Hang)",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64",
+    "dist:zip": "python scripts/package-zip.py"
+  },
+  "dependencies": {
+    "axios": "^1.12.2",
+    "crypto-js": "^4.2.0",
+    "three": "0.160.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^20.16.0",
+    "electron-builder": "^25.1.8"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "build": {
+    "appId": "cn.workbuddy.desktoppet",
+    "productName": "WorkBuddy Desktop Pet",
+    "artifactName": "WorkBuddy-Desktop-Pet-Setup-${version}.${ext}",
+    "files": [
+      "main/**/*",
+      "preload/**/*",
+      "renderer/**/*",
+      "package.json",
+      "THIRD_PARTY_NOTICES.txt"
+    ],
+    "extraResources": [
+      {
+        "from": "shell-extension",
+        "to": "shell-extension",
+        "filter": ["**/*"]
+      }
+    ],
+    "electronDist": "node_modules/electron/dist",
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "youserbe",
+      "repo": "buddy-desktop-pet"
+    }
+  }
+}

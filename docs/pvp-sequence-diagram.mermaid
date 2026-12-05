@@ -1,0 +1,195 @@
+%% WorkBuddy 桌面宠物 · 联机对战（v3.6.0）程序调用流程
+%% 提取自 docs/PVP-DESIGN.md §7
+
+%% ───────── 1. 建房 → 发现 → 加入 → 握手 → 开局 ─────────
+sequenceDiagram
+    autonumber
+    participant HR as 主机渲染层
+    participant HM as 主机主进程
+    participant UDP as UDP 45732
+    participant GM as 客机主进程
+    participant GR as 客机渲染层
+
+    HR->>HM: buddyAPI.pvpHostStart({game:'xiangqi',mode:'duel',params,nick})
+    HM->>HM: 校验参数 / 生成房间码 K7M2Q9<br/>generateKeyPairSync('ed25519')（仅内存）
+    HM->>HM: new LanTransport().start(45731)<br/>EADDRINUSE → listen(0) 取实际端口
+    HM->>UDP: announce(beacon{code,game,mode,nick,port,state:'waiting'}) 每 1000ms
+    HM-->>HR: ApiResult{roomCode:'K7M2Q9', port:45731, ...}
+    HR->>HR: 显示房间码 + 复制按钮 + 防火墙提示
+
+    GR->>GM: buddyAPI.pvpDiscover({windowMs:1500})
+    GM->>UDP: bind(45732, reuseAddr) / 收集 1500ms / 按 code 去重
+    GM-->>GR: ApiResult{rooms:[{code:'K7M2Q9',host:'192.168.1.5',port:45731,...}], degraded:false}
+    GR->>GR: 渲染房间列表
+
+    GR->>GM: buddyAPI.pvpJoin({via:'lan',host:'192.168.1.5',port:45731,roomCode:'K7M2Q9',nick})
+    GM->>GM: isPrivateAddr('192.168.1.5') ✓ / 单实例检查
+    GM->>HM: ws.connect('ws://192.168.1.5:45731')
+    GM->>HM: hello{v:1,t:'hello',s:1,r:'K7M2Q9',f:'g',d:{appVersion:'3.6.0',proto:1,nick}}
+    HM->>HM: 校验 appVersion==='3.6.0' && proto===1<br/>校验房间存在 / 未满 / 未开局
+    HM->>GM: helloAck{d:{appVersion,proto,roomCode,hostNick,game,mode,params,hostPubKey}}
+    GM->>GM: pin hostPubKey（仅内存）/ 生成 sessionToken
+    GM-->>GR: ApiResult{roomCode,game,mode,params,hostNick,guestNick}
+    GM-->>HM: ready{ready:true}
+    HM-->>HR: emitToRenderer({type:'state',state:'waiting',peer:{nick,ready:true}})
+    HR->>HM: pvpSend({t:'start',d:{startAt,params,side}})
+    HM->>GM: start{d:{startAt,params,side}}
+    GM-->>GR: emitToRenderer({type:'msg',env:start})
+    HM-->>HR: emitToRenderer({type:'msg',env:start})
+    Note over HR,GR: 双端进入 PLAYING；ping/pong 1Hz 开始
+
+%% ───────── 2. 回合制走子与悔棋 ─────────
+sequenceDiagram
+    autonumber
+    participant A as A 渲染层（红方）
+    participant AM as A 主进程
+    participant BM as B 主进程
+    participant B as B 渲染层（黑方）
+
+    Note over A,B: 联机模式：AI 全部门禁关闭（requestAi/hint/Worker）
+    A->>A: 用户走马：isLegalMove(board,from,to) ✓
+    A->>A: applyMove → 新 board；boardHash = fnv1a32(board.join(''))
+    A->>AM: pvpSend({t:'move',d:{game:'xiangqi',mv:{from,to},boardHash,ply:15}})
+    AM->>AM: validateEnvelope + validatePayload('move')<br/>seq 递增 / ply 合法 / 敏感键剥离
+    AM->>BM: move（WebSocket 帧）
+    BM->>BM: validateEnvelope + validatePayload
+    BM-->>B: emitToRenderer({type:'msg',env:move})
+    B->>B: ① ply === history.length+1 ✓<br/>② isLegalMove(board,from,to) ✓<br/>③ fnv1a32(applyMove) === boardHash ✓
+    alt 校验全部通过
+        B->>B: 落子 + 渲染 + gameResult 判定
+        B-->>A: （无需 ack；下一手 ply 隐式确认）
+    else 走法非法
+        B->>BM: pvpSend({t:'err',d:{code:'E_PVP_ILLEGAL_MOVE'}})
+        BM->>AM: err
+        AM-->>A: emitToRenderer({type:'error',reason:'E_PVP_ILLEGAL_MOVE'})
+        B->>BM: pvpSend({t:'leave',d:{reason:'surrender'}})
+        BM->>AM: leave
+        Note over A,B: B 判负；A 收到 OPPONENT_LEFT 判胜；写战绩
+    else boardHash 不符
+        B->>BM: pvpSend({t:'err',d:{code:'E_PVP_STATE_DIVERGED'}})
+        Note over A,B: 本局作废并判和（分叉原因不明）
+    end
+
+    Note over A,B: —— 悔棋流程 ——
+    A->>AM: pvpSend({t:'undoReq',d:{ply:13}})
+    AM->>BM: undoReq
+    BM-->>B: emitToRenderer({type:'msg',env:undoReq})
+    B->>B: 弹窗 [同意][拒绝]；显示"对方剩余 2 次"
+    alt 同意
+        B->>B: rollbackTo(13)（独立函数，不用含 AI 分支的 undo()）<br/>计时器不回拨；left = 1
+        B->>BM: pvpSend({t:'undoResp',d:{accept:true,left:1}})
+        BM->>AM: undoResp
+        AM-->>A: emitToRenderer({type:'msg',env:undoResp})
+        A->>A: rollbackTo(13)；left = 1；计时器不回拨
+    else 拒绝
+        B->>BM: pvpSend({t:'undoResp',d:{accept:false,left:2}})
+        BM->>AM: undoResp
+        AM-->>A: emitToRenderer({type:'msg',env:undoResp})
+        Note over A: 不扣次数，对局继续
+    end
+
+%% ───────── 3. 实时游戏快照与重连（贪吃蛇） ─────────
+sequenceDiagram
+    autonumber
+    participant HS as 主机渲染层（权威模拟）
+    participant HM as 主机主进程
+    participant GM as 客机主进程
+    participant GR as 客机渲染层
+
+    Note over HS,GR: 主机 15Hz 快照循环
+    loop 每 66ms
+        HS->>HS: SnakeSim.step(dt) → 世界推进<br/>（含 AI 蛇、食物、碰撞、缩圈、计分）
+        HS->>HM: pvpSend({t:'snap',d:{k,tick,t,ents:[{id,x,y,a,len,alive,score,path}],food,zone,ev}})
+        HM->>HM: 校验 ≤16KB / k 递增 / ents ≤64 / 敏感键剥离
+        HM->>GM: snap
+        GM->>GM: 校验 + 速率限制（≤20/s）
+        GM-->>GR: emitToRenderer({type:'msg',env:snap})
+        GR->>GR: 自身蛇头本地预测保留<br/>远端蛇 100ms 插值渲染<br/>死亡/复活/得分一律以 ev 为准
+    end
+    loop 客机 30Hz
+        GR->>GM: pvpSend({t:'input',d:{k,dir}})
+        GM->>HM: input
+        HM-->>HS: emitToRenderer({type:'msg',env:input})
+        HS->>HS: SnakeSim.applyInput(dir)
+    end
+
+    Note over GR,GM: —— 客机断线 ——
+    GM->>GM: pong 连续 3 次丢失（≈3s）→ 判定断线
+    GM-->>GR: emitToRenderer({type:'state',state:'reconnecting',countdownSec:30})
+    GM->>GM: 自动重连（退避 0.5/1/2/4/8s，最多 5 次）
+    GM->>HM: ws.connect + recon{token,lastS}
+    HM->>HM: 校验 token 匹配 + 房间仍存活 + 未超 30s
+    HM-->>HS: 请求当前权威快照
+    HS->>HM: pvpSend({t:'reconAck',d:{state:全量快照}})
+    HM->>GM: reconAck
+    GM-->>GR: emitToRenderer({type:'state',state:'playing',env:reconAck})
+    GR->>GR: 丢弃本地预测，以主机快照为准重建
+    Note over HS,GR: 对局继续；主机在客机断线期间继续模拟（不暂停）
+
+    alt 30s 超时未重连
+        HM->>HM: 判客机负；写战绩；FINISHED
+        HS-->>HM: 通知结算
+    end
+
+%% ───────── 4. 地牢合作结算与凭证校验（关键安全流程） ─────────
+sequenceDiagram
+    autonumber
+    participant HS as 主机渲染层
+    participant HM as 主机主进程
+    participant GM as 客机主进程
+    participant GR as 客机渲染层
+    participant GD as 客机 main/dungeon.js
+
+    Note over HS,GR: 对局中：主机权威模拟 + 客机命中上报
+    GR->>GM: pvpSend({t:'hit',d:{k,targetId:7,dmg:23,kind:'bullet'}})
+    GM->>HM: hit
+    HM-->>HS: emitToRenderer({type:'msg',env:hit})
+    HS->>HS: 权威血量 -= 23（共享血条）<br/>记录 dmgDealt[guest] += 23
+
+    Note over HS,GR: —— 局末：双方同时倒地 / 通关 / 撤退 ——
+    HS->>HS: 汇总 teamKills / rooms / chests / bossKilled / cleared
+    HS->>HM: pvpSend({t:'coopSettle',d:{mapId,teamKills,rooms,chests,bossKilled,cleared}})
+    HM->>HM: 校验字段范围（kills≤200 / rooms≤20 / chests≤20 / mapId∈MAPS）
+    HM->>HM: cred = CoopCredential.issue(hostPrivateKey, {roomCode,mapId,hostKills:teamKills,<br/>guestKills:teamKills,rooms,chests,bossKilled,cleared,ts,nonce})
+    HM->>GM: coopCred{d:{cred}}
+    GM->>GM: ① CoopCredential.verify(pinnedHostPubKey, cred)<br/>② nonce ∉ usedNonces<br/>③ now - ts ≤ 10 分钟<br/>④ mapId∈MAPS / kills≤200 / rooms≤20 / chests≤20
+    alt 验签失败
+        GM-->>GR: emitToRenderer({type:'error',reason:'E_PVP_CRED_INVALID'})
+        Note over GM: 不写任何数据；usedNonces 不变
+    else 验签通过
+        GM->>GM: usedNonces.add(nonce)；pendingCred = cred（仅内存）
+        GM-->>GR: emitToRenderer({type:'state',state:'coopSettleReady'})
+        GR->>GR: 汇总自己的 b.loot（过滤 used/fromPouch）+ equipSelection
+        GR->>GM: buddyAPI.dungeonAction('coopFinishRun', {loot, equipSelection})
+        GM->>GM: main/ipc.js 路由 coopFinishRun：<br/>a. pendingCred 必须存在且未被消费<br/>b. 标记已消费 + 清空 pendingCred
+        GM->>GD: svc.act('finishRun', {<br/>  mapId: cred.mapId, kills: cred.hostKills, rooms: cred.rooms,<br/>  chests: cred.chests, cleared: cred.cleared, bossKilled: cred.bossKilled,<br/>  loot: 渲染层提供, equipSelection: 渲染层提供 })
+        GD->>GD: 既有校验一字不改：kills 夹 200 / rooms 夹 20 / loot ≤8 逐条白名单<br/>exp/coins 按 map.reward 推导 + 奇物加成 + 截断 1200/800<br/>evaluateAchievements(save, kills)
+        GD-->>GM: {ok:true, exp, coins, materials, drop, loot, achievements, ...}
+        GM->>GM: 既有 finishRun 经验回写养成档案（ipc.js:1151-1158）
+        GM-->>GR: ApiResult{ok:true, data:{...}}
+        GR->>GR: 结算页：经验/金币/掉落/成就 + 双方伤害占比（仅展示）
+    end
+    Note over HS,HM: 主机侧同样用自己的数据调自己的 finishRun（无需凭证）
+
+%% ───────── 5. 非法消息防护（R-30） ─────────
+sequenceDiagram
+    autonumber
+    participant P as 对端
+    participant M as 本端主进程
+    participant R as 本端渲染层
+
+    P->>M: 畸形帧（非 JSON / 未知 t / 字段类型错 / seq 乱序 / 含 path 键）
+    M->>M: validateEnvelope 失败 → badCount += 1；丢弃
+    Note over M: 连续 10 条非法 → 断开
+    loop 第 1..9 条
+        P->>M: 畸形帧
+        M->>M: badCount = 1..9；丢弃；对局继续
+    end
+    P->>M: 第 10 条畸形帧
+    M->>M: badCount === 10 → close(4002,'protocol violation')
+    M->>P: err{code:'E_PVP_PROTOCOL'}
+    M-->>R: emitToRenderer({type:'error',reason:'E_PVP_PROTOCOL'})
+    M->>M: 判对端负（对端违规）
+    Note over M,R: 进程未崩溃；对局其余状态未损坏
+    P->>M: 9 条畸形 + 1 条合法
+    Note over M: 第 9 条后 badCount=9；合法消息到达 → badCount = 0；对局正常继续

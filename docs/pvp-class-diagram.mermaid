@@ -1,0 +1,199 @@
+classDiagram
+    class PvpProtocol {
+        <<pure module>>
+        +PROTO_VERSION: number = 1
+        +MAX_MSG_BYTES: number = 4096
+        +MAX_SNAP_BYTES: number = 16384
+        +MESSAGE_TYPES: Set~string~
+        +ERR_CODES: Set~string~
+        +validateEnvelope(raw: string, ctx: ConnCtx) EnvelopeResult
+        +validatePayload(env: Envelope, ctx: ConnCtx) PayloadResult
+        +encode(t: string, r: string, f: string, s: number, d: object) string
+        +stripSensitive(d: object) object
+        +fnv1a32(str: string) string
+        +makeRoomCode(rand: RandomFn) string
+        +isPrivateAddr(host: string) boolean
+        +isValidRelayUrl(url: string) boolean
+        +normalizeNick(raw: string) string|null
+    }
+
+    class PvpTransport {
+        <<interface>>
+        +send(frame: string) void
+        +close(code: number, reason: string) void
+        +onMessage(cb: (frame: string) => void) void
+        +onClose(cb: (code: number) => void) void
+        +isOpen() boolean
+    }
+
+    class LanTransport {
+        -server: WebSocketServer
+        -socket: WebSocket
+        -udp: dgram.Socket
+        +start(port: number) Promise~number~
+        +broadcast(beacon: Beacon) void
+        +stop() void
+    }
+
+    class RelayTransport {
+        -socket: WebSocket
+        -url: string
+        +connect(url: string, roomCode: string, role: string) Promise~void~
+        +stop() void
+    }
+
+    class PvpSession {
+        -id: string
+        -role: 'host'|'guest'
+        -state: SessionState
+        -room: Room
+        -transport: PvpTransport
+        -sender: WebContents
+        -token: string
+        -seqOut: number
+        -seqInMax: number
+        -badCount: number
+        -peerLostAt: number|null
+        -reconDeadline: number|null
+        -timers: Map~string, Timeout~
+        +constructor(opts: SessionOpts)
+        +start() Promise~void~
+        +handleFrame(frame: string) void
+        +sendToPeer(t: string, d: object) void
+        +emitToRenderer(evt: PvpEvent) void
+        +leave(reason: string) void
+        +dispose() void
+        +isAlive() boolean
+    }
+
+    class Room {
+        +code: string
+        +game: GameId
+        +mode: string
+        +params: RoomParams
+        +hostNick: string
+        +guestNick: string|null
+        +hostReady: boolean
+        +guestReady: boolean
+        +phase: 'waiting'|'starting'|'playing'|'finished'
+        +createdAt: number
+        +lastActiveAt: number
+        +hostKeyPair: KeyPair|null
+        +hostPubKey: string|null
+        +credentials: Set~string~
+        +toBeacon() Beacon
+        +toHelloAck() object
+    }
+
+    class PvpDiscovery {
+        -sock: dgram.Socket
+        -found: Map~string, Beacon~
+        +scan(windowMs: number) Promise~Beacon[]~
+        +announce(beacon: Beacon, intervalMs: number) void
+        +stop() void
+    }
+
+    class CoopCredential {
+        <<pure + crypto>>
+        +issue(privKey: KeyObject, fields: CredFields) Credential
+        +verify(pubKey: KeyObject, cred: Credential) VerifyResult
+        +canonicalize(fields: CredFields) string
+        +credentialId(cred: Credential) string
+    }
+
+    class PvpRecords {
+        -store: Store
+        +get() RecordsFile
+        +append(rec: MatchRecord) void
+        +clear() void
+        +stats(game: GameId) GameStats
+    }
+
+    class PvpConfig {
+        -store: Store
+        +get() PvpConfigShape
+        +set(patch: Partial~PvpConfigShape~) PvpConfigShape
+        +hasRelay() boolean
+    }
+
+    class GameAdapter {
+        <<interface>>
+        +game: GameId
+        +onStart(env: Envelope) void
+        +onMessage(env: Envelope) void
+        +buildSnapshot() object
+        +buildReconnectState() object
+        +validateMove(mv: object) boolean
+        +onTick(dtMs: number) void
+    }
+
+    class XiangqiAdapter
+    class GomokuAdapter
+    class SnakeAdapter
+    class ThunderAdapter
+    class DungeonAdapter
+
+    class SnakeSim {
+        <<host renderer, new>>
+        +world: World
+        +step(dt: number) void
+        +snapshot() SnapPayload
+        +applyInput(dir: number) void
+    }
+
+    class DungeonCoopSim {
+        <<host renderer, new>>
+        +battle: Battle
+        +step(dt: number) void
+        +snapshot() SnapPayload
+        +applyHit(targetId: number, dmg: number) void
+        +enterDowned() void
+        +tryReviveMate() boolean
+    }
+
+    class PvpBattleSim {
+        <<renderer/game/pvp-sim.mjs, NEW>>
+        +battle: Battle
+        +tick: number
+        +rngSpawn: Rng
+        +rngCombat: Rng
+        +waveTicks: number
+        +wavePeriodTicks: number
+        +maxOnField: number
+        +pvpMode: true
+        +createPvpBattle(seed, params) PvpBattleSim
+        +stepFixed(input) void
+        +hashBattleState() string
+        +snapshotScore() ScorePayload
+    }
+
+    class SinglePlayerBattle {
+        <<renderer/game/game.js, UNCHANGED>>
+        +battle: Battle
+        +pvpMode: undefined
+        +wavePolicy: 'clear'
+        +maxOnField: Infinity
+        +usesMathRandom: true
+        +usesDateNow: true
+        +queueWaveOnClear() void
+    }
+
+    PvpTransport <|.. LanTransport
+    PvpTransport <|.. RelayTransport
+    PvpSession --> PvpTransport : uses
+    PvpSession --> Room : owns
+    PvpSession --> PvpProtocol : validates via
+    PvpSession --> CoopCredential : issues/verifies
+    PvpSession --> GameAdapter : delegates
+    LanTransport --> PvpDiscovery : announces
+    GameAdapter <|.. XiangqiAdapter
+    GameAdapter <|.. GomokuAdapter
+    GameAdapter <|.. SnakeAdapter
+    GameAdapter <|.. ThunderAdapter
+    GameAdapter <|.. DungeonAdapter
+    SnakeAdapter --> SnakeSim : host only
+    DungeonAdapter --> DungeonCoopSim : host only
+    ThunderAdapter --> PvpBattleSim : both sides (deterministic)
+    PvpBattleSim ..> SinglePlayerBattle : shares ships.js + catalog only
+    SinglePlayerBattle ..> PvpBattleSim : zero shared mutation
+    PvpRecords --> Room : reads result

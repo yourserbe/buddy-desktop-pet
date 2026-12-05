@@ -1,0 +1,125 @@
+%% 上传角色 + 自动抠图（含失败兜底）
+sequenceDiagram
+    participant U as 用户
+    participant RV as role-upload.js
+    participant C as Canvas 2D
+    participant API as buddyAPI
+    participant IPC as main/ipc.js
+    participant R as user-roles.js
+    participant D as userData/user-roles
+    participant WM as windows.js
+    participant Pet as pet.js
+
+    U->>RV: 选择图片(input file)
+    RV->>RV: 校验 ≤10MB / 扩展名 PNG/JPG/JPEG/WEBP
+    alt 格式/大小非法
+        RV-->>U: 中文提示 + 保留当前角色
+    else 合法
+        RV->>C: createImageBitmap → 降采样 ≤1024 → getImageData
+        C-->>RV: RGBA 像素
+        RV->>RV: 边缘种子聚类 bg → BFS 泛洪(判据+tolerance) → alpha=0
+        RV->>C: putImageData → toDataURL('image/png')
+        C-->>RV: cutoutDataUrl
+        RV-->>U: 原图/去背并排预览 + 容差滑块
+        opt 用户点「使用原图不抠图」
+            RV->>RV: 直接编码原图(source='original')
+        end
+        U->>RV: 点「应用为桌宠角色」
+        RV->>API: roleAdd({dataUrl, source, previousSkin})
+        API->>IPC: invoke('role:add', payload)
+        IPC->>IPC: 校验 dataURL/大小/格式 → 解码 Buffer
+        IPC->>R: add(buffer, opts)
+        R->>R: id=randomUUID()，文件名 <id>.png
+        R->>D: 写 PNG + 更新 index.json
+        R-->>IPC: UserRole
+        IPC-->>RV: ApiResult~UserRole~
+        RV->>API: setAppearance({type:'2d', skin:'user:<id>', model:''})
+        API->>IPC: appearance:set（前缀校验放宽）
+        IPC->>IPC: store.setSettings({appearance}) 落盘
+        IPC->>WM: emit('appearance:changed', appearance)
+        WM->>Pet: sendToPet → applyImageSkin → img src=buddy://userdata/...
+        WM->>RV: sendToPanel → 高亮「自定义角色 ✓」
+    end
+
+%% 主题切换（颜色 / 背景图 / 重置）
+sequenceDiagram
+    participant U as 用户
+    participant S as settings.js
+    participant API as buddyAPI
+    participant IPC as main/ipc.js
+    participant T as theme-service.js
+    participant St as store.js
+    participant WM as windows.js
+    participant Th as theme.js (双窗)
+    participant CSS as DOM :root
+
+    U->>S: 拖动取色器 / 点预设 / 上传背景图 / 恢复默认
+    S->>API: themeSet({colors?, background?, preset?})
+    API->>IPC: invoke('theme:set', patch)
+    IPC->>IPC: 校验字段白名单 + 颜色格式 / dataURL 大小
+    alt patch.colors
+        IPC->>T: mergeColors(patch.colors)
+        T-->>IPC: ThemeColors(非法值已回落默认)
+        IPC->>St: setSettings({theme:{colors,preset}})
+    end
+    alt patch.background = {dataUrl}
+        IPC->>T: writeBackground(dataUrl) → revision++
+        T->>T: 写 userData/theme/background.png
+    else patch.background = null
+        IPC->>T: clearBackground() → revision++
+        T->>T: 删除 background.png
+    end
+    IPC->>WM: emit('theme:changed', payload)
+    WM->>Th: sendToPet + sendToPanel
+    Th->>CSS: <style id="buddy-theme"> 覆盖 :root 变量(--* 与 --*-rgb)
+    Th->>CSS: background-image: url(buddy://userdata/theme/background.png?rev=N) + 遮罩
+    IPC-->>S: ApiResult~ThemeChangedPayload~
+    S->>S: 同步预设卡片高亮 / 色块显示
+
+%% P2-1 修复后的名字解析流程
+sequenceDiagram
+    participant Boot as panel.js 启动
+    participant API as buddyAPI
+    participant IPC as main/ipc.js
+    participant St as store.js
+    participant P as panel.js
+    participant C as chat.js
+    participant Set as settings.js
+
+    Note over P: 关闭面板期间换肤：appearance:changed 广播被错过
+    Set->>IPC: setAppearance({skin:'rich-cat'}) → 持久化
+    Boot->>API: getState()
+    API->>IPC: app:getState
+    IPC->>St: getSettings() → appearance(暴富喵)
+    St-->>IPC: appearance
+    IPC-->>Boot: {settings:{appearance}}
+    Boot->>P: nameReady.then → applyPetName(appearance)
+    P->>P: currentPetName = petNameFor(appearance) = '暴富喵'
+    P->>C: setPetName('暴富喵') → 改写 welcomeRow + dropHint
+    Boot->>P: await nameReady 完成后 setView('chat')
+    P->>P: 标题 = chatTitle(currentPetName) = '和 暴富喵 聊天'
+    P->>C: activate() → 模式标签 / 取暂存文件（不再解析名字）
+    Set->>P: onAppearanceChanged(新 appearance) → applyPetName → 三者同步刷新
+
+%% 打包流程（安全主路径 + ZIP 兜底）
+sequenceDiagram
+    participant Eng as 工程师
+    participant FS as node_modules
+    participant Cache as npm 缓存
+    participant B as electron-builder
+    participant Dir as dist/
+    participant Py as scripts/package-zip.py
+
+    Eng->>FS: npm test 确认基线全绿
+    Eng->>FS: 备份 electron/dist + 确认 .electron-T1P2pqZg/dist 恢复源
+    Eng->>Cache: npm install --offline --no-save electron-builder@25.1.8
+    alt 缓存安装成功 且 NSIS 工具链可用
+        Eng->>B: npx electron-builder --win nsis --x64
+        B->>Dir: WorkBuddy Desktop Pet Setup.exe + THIRD_PARTY_NOTICES.txt
+        Eng->>Dir: 全新目录安装→启动→核心功能冒烟
+    else 任一环节失败 / electron 目录损坏
+        Eng->>FS: 从备份或 .electron-T1P2pqZg/dist 恢复 electron
+        Eng->>Py: python scripts/package-zip.py
+        Py->>Dir: WorkBuddy Desktop Pet-win32-x64.zip(+NOTICES)
+        Eng->>Dir: 解压→electron.exe 启动→功能冒烟
+    end

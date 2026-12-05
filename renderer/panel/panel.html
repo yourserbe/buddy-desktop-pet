@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buddy 面板</title>
+  <link rel="stylesheet" href="./panel.css" />
+</head>
+<body>
+  <div class="panel-root">
+    <header class="panel-header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span id="panel-title">聊天</span>
+      </div>
+      <button id="app-back" class="app-back is-hidden" type="button" title="返回应用" aria-label="返回应用">← 应用</button>
+      <nav class="tab-bar" aria-label="面板导航">
+        <button class="tab-btn is-active" type="button" data-view="chat">聊天</button>
+        <button class="tab-btn" type="button" data-view="todo">待办</button>
+        <button class="tab-btn" type="button" data-view="apps">应用</button>
+        <button class="tab-btn" type="button" data-view="settings">设置</button>
+      </nav>
+      <button id="close-panel" class="icon-btn" type="button" title="关闭面板" aria-label="关闭面板">✕</button>
+    </header>
+
+    <main class="panel-main">
+      <section id="view-chat" class="view is-active" data-view="chat">
+        <div class="chat-toolbar">
+          <span id="chat-mode" class="mode-tag">本地规则模式</span>
+          <span id="chat-search-tag" class="mode-tag search-tag is-hidden">联网增强</span>
+          <span id="chat-intent-tag" class="mode-tag intent-tag is-hidden"></span>
+          <span id="chat-net-tag" class="mode-tag net-tag">网络检测中…</span>
+          <span class="privacy-tag">文件检索全程本地</span>
+        </div>
+        <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+        <div id="chat-drop-hint" class="drop-hint is-hidden">松开就把文件交给桌宠</div>
+        <div id="chat-attach-bar" class="attach-bar is-hidden">
+          <div class="attach-chip">
+            <span id="chat-attach-kind" class="attach-kind">TXT</span>
+            <span id="chat-attach-name" class="attach-name"></span>
+            <span id="chat-attach-meta" class="attach-meta"></span>
+            <button id="chat-attach-remove" class="attach-remove" type="button" title="移除文件" aria-label="移除文件">✕</button>
+          </div>
+          <p id="chat-attach-note" class="attach-note"></p>
+        </div>
+        <div class="chat-actions">
+          <button id="chat-attach-btn" class="ghost-btn" type="button">＋ 添加文件</button>
+          <button id="chat-req-btn" class="ghost-btn" type="button">整理成需求</button>
+          <span class="chat-actions-tip">也可以把文件直接拖进来</span>
+        </div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" maxlength="4000" autocomplete="off"
+                 placeholder="说点什么，或试试“帮我找上周的周报”…" />
+          <button id="chat-send" type="submit">发送</button>
+        </form>
+      </section>
+
+      <section id="view-todo" class="view" data-view="todo">
+        <form id="todo-form" class="todo-form todo-form-v2">
+          <div class="todo-row">
+            <input id="todo-title" type="text" maxlength="200" autocomplete="off" placeholder="要做什么？" />
+            <button type="submit">添加</button>
+          </div>
+          <div class="todo-meta">
+            <select id="todo-category" aria-label="分类"></select>
+            <select id="todo-sub" class="is-hidden" aria-label="子分类"></select>
+            <input id="todo-due" type="datetime-local" aria-label="截止时间" />
+          </div>
+          <div id="todo-quick" class="todo-quick" role="group" aria-label="快捷时间">
+            <button type="button" data-mins="30" title="30 分钟后">30分钟</button>
+            <button type="button" data-mins="120" title="2 小时后">2小时</button>
+            <button type="button" data-preset="tonight" title="今晚 20:00">今晚8点</button>
+            <button type="button" data-preset="tomorrow" title="明早 09:00">明早9点</button>
+            <button type="button" data-preset="clear" class="todo-quick-clear" title="清空时间">清空</button>
+          </div>
+        </form>
+        <div id="todo-filters" class="todo-filters" role="group" aria-label="分类筛选"></div>
+        <div id="todo-list" class="todo-list"></div>
+      </section>
+
+      <section id="view-apps" class="view" data-view="apps">
+        <div class="apps-scroll">
+          <div class="apps-head">
+            <div>
+              <h3 class="apps-title">我的应用 <span id="my-apps-count">0</span></h3>
+              <p class="apps-subtitle">已添加的应用可一键打开，随时移除</p>
+            </div>
+          </div>
+          <div id="my-apps" class="my-apps"></div>
+
+          <div class="apps-store-head">
+            <h3 class="apps-title">应用库</h3>
+            <p class="apps-subtitle">以下能力均已随应用内置，点「获取」即可加入我的应用；无需联网下载</p>
+          </div>
+          <div id="app-store" class="app-store"></div>
+          <p class="apps-note">音乐、壁纸、角色为面板内分区；抠图是独立工作台（自选图片、保存 PNG）；画板、剪辑与雷霆战机在独立窗口打开。所有应用均为本机内置，不涉及第三方安装包。</p>
+        </div>
+      </section>
+
+      <section id="view-role" class="view" data-view="role">
+        <div class="role-app-scroll">
+          <p class="role-app-hint" id="role-app-hint"></p>
+
+          <div class="role-app-block">
+            <div class="role-app-block-head">
+              <h3 class="apps-title">我的角色 <span id="role-app-current" class="role-app-current">当前：内置形象</span></h3>
+              <button id="role-app-add-btn" class="role-app-add" type="button">＋ 上传角色</button>
+            </div>
+            <div id="role-wall" class="role-wall"></div>
+            <p id="role-wall-empty" class="role-app-empty">还没有自定义角色，点「＋ 上传角色」创建第一个。</p>
+          </div>
+
+          <div id="role-app-upload" class="role-app-block role-app-upload is-hidden">
+            <h3 class="apps-title">上传新角色</h3>
+            <input id="role-app-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+            <div class="role-app-previews">
+              <div class="role-app-preview"><span>原图</span><img id="role-app-original-preview" class="is-hidden" alt="" /></div>
+              <div class="role-app-preview"><span>去背预览</span><img id="role-app-cutout-preview" class="is-hidden" alt="" /></div>
+            </div>
+            <div class="role-app-tol">
+              <span>抠图容差</span>
+              <input id="role-app-tol" type="range" min="10" max="90" step="1" value="40" />
+              <b id="role-app-tol-value">40</b>
+            </div>
+            <div class="role-app-actions">
+              <button id="role-app-original-btn" class="ghost-btn" type="button">使用原图不抠图</button>
+              <button id="role-app-apply" type="button">应用为桌宠角色</button>
+              <button id="role-app-cancel-upload" class="ghost-btn" type="button">取消</button>
+            </div>
+          </div>
+
+          <div class="role-app-block">
+            <div class="role-app-block-head">
+              <h3 class="apps-title">内置形象 <span class="role-app-current" id="role-builtin-current">当前：暴富喵</span></h3>
+              <button id="role-goto-game" class="role-app-add" type="button">✈ 去玩雷霆战机</button>
+            </div>
+            <div class="role-mode-switch" role="group" aria-label="显示模式">
+              <button id="role-app-mode-2d" type="button">🖼 内置 2D 立绘</button>
+              <button id="role-app-mode-3d" type="button">🤖 3D 机甲</button>
+            </div>
+            <div id="role-builtin-grid" class="skin-grid role-builtin-grid" role="group" aria-label="内置形象选择">
+              <button class="skin-card is-active" type="button" data-role-skin="rich-cat">
+                <img class="role-skin-thumb" src="../pet/skins/rich-cat.png" alt="" draggable="false" /><span>暴富喵</span>
+              </button>
+              <button class="skin-card" type="button" data-role-skin="scientist-cat">
+                <img class="role-skin-thumb" src="../pet/skins/scientist-cat.png" alt="" draggable="false" /><span>物理喵</span>
+              </button>
+              <button class="skin-card" type="button" data-role-skin="steampunk-cat">
+                <img class="role-skin-thumb" src="../pet/skins/steampunk-cat.png" alt="" draggable="false" /><span>蒸汽喵</span>
+              </button>
+              <button class="skin-card" type="button" data-role-skin="naiwa-frog">
+                <img class="role-skin-thumb" src="../pet/skins/naiwa-frog.png" alt="" draggable="false" /><span>奶蛙</span>
+              </button>
+              <button class="skin-card" type="button" data-role-skin="xiaofeiyu">
+                <img class="role-skin-thumb" src="../pet/skins/xiaofeiyu.png" alt="" draggable="false" /><span>小肥鱼</span>
+              </button>
+            </div>
+            <div id="role-style3d-grid" class="style3d-grid is-hidden" role="group" aria-label="3D 机甲款式">
+              <button class="style3d-card is-active" type="button" data-role-style3d="vanguard-blue"><span class="style3d-swatch" style="--swatch:#2f6fed"></span><span>机甲蓝 · 先锋</span></button>
+              <button class="style3d-card" type="button" data-role-style3d="strike-red"><span class="style3d-swatch" style="--swatch:#e5484d"></span><span>烈焰红 · 突击</span></button>
+              <button class="style3d-card" type="button" data-role-style3d="phantom-black"><span class="style3d-swatch" style="--swatch:#2b303b"></span><span>潜行黑 · 幻影</span></button>
+              <button class="style3d-card" type="button" data-role-style3d="classic-purple"><span class="style3d-swatch" style="--swatch:#7c8cff"></span><span>经典 · 原型机</span></button>
+            </div>
+            <p class="settings-note">3D 机甲为原创设计，非官方授权角色。选择后立即生效并持久化。</p>
+          </div>
+
+          <div class="role-app-block">
+            <h3 id="role-style-title" class="apps-title">样式编辑（先选中一个角色）</h3>
+            <div class="role-style-body">
+              <div id="role-style-fields" class="role-style-fields"></div>
+              <div class="role-style-side">
+                <div class="role-style-preview-wrap"><img id="role-style-preview" class="is-hidden" alt="" /></div>
+                <label class="role-style-flip"><input id="role-style-flipx" type="checkbox" /> 水平翻转</label>
+                <button id="role-style-reset" class="ghost-btn" type="button">恢复默认样式</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="role-app-block role-grow">
+            <h3 class="apps-title">角色养成 <span class="role-grow-tip">为内置闯关游戏预留</span></h3>
+            <div class="role-grow-head">
+              <span id="role-grow-name" class="role-grow-name">角色</span>
+              <span id="role-grow-level" class="role-grow-level">Lv.1</span>
+            </div>
+            <div class="role-grow-bar"><div id="role-grow-bar" class="role-grow-bar-fill"></div></div>
+            <p class="role-grow-exp">经验 <span id="role-grow-exp">0</span> / <span id="role-grow-exp-next">100</span> · 可用属性点 <b id="role-grow-points">0</b></p>
+            <div id="role-attr-list" class="role-attr-list"></div>
+            <div class="role-grow-checkin">
+              <button id="role-checkin-btn" type="button">📅 每日签到 +20 经验</button>
+              <span id="role-checkin-info" class="role-checkin-info"></span>
+            </div>
+            <div id="role-task-list" class="role-task-list"></div>
+          </div>
+
+          <p class="apps-note">角色图片、样式与养成数据全部仅保存在本机，不联网、不上传。样式为后续内置闯关游戏提供展示与属性基础。</p>
+        </div>
+
+        <div id="role-app-rename-modal" class="about-modal is-hidden" role="dialog" aria-modal="true" aria-label="给角色改名">
+          <div class="about-panel rename-panel">
+            <div class="about-head"><span>给角色改名</span><button id="role-app-rename-cancel-x" class="icon-btn" type="button" aria-label="关闭">✕</button></div>
+            <label class="field"><span>角色名字（≤40 字）</span><input id="role-app-rename-input" type="text" maxlength="40" autocomplete="off" /></label>
+            <div class="settings-actions">
+              <button id="role-app-rename-cancel" class="ghost-btn" type="button">取消</button>
+              <button id="role-app-rename-save" type="button">保存</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-music" class="view" data-view="music">
+        <div class="type-switch music-src-switch" role="group" aria-label="音源">
+          <button id="music-src-local" class="type-btn is-active" type="button" data-src="local">本地曲库</button>
+          <button id="music-src-online" class="type-btn" type="button" data-src="online">在线音源</button>
+        </div>
+
+        <div class="music-hero">
+          <div class="music-cover" id="music-cover"><span class="music-cover-note">♪</span></div>
+          <div class="music-now">
+            <p class="music-title" id="music-title">未在播放</p>
+            <p class="music-artist" id="music-artist">选择歌曲开始播放</p>
+            <div class="music-lyrics" id="music-lyrics"></div>
+          </div>
+        </div>
+
+        <audio id="music-audio" preload="metadata"></audio>
+
+        <div class="music-progress">
+          <span id="music-time-cur">0:00</span>
+          <input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+          <span id="music-time-total">0:00</span>
+        </div>
+
+        <div class="music-controls">
+          <button id="music-mode" class="music-ctl-btn" type="button" title="循环模式">🔁 列表循环</button>
+          <button id="music-prev" class="music-ctl-btn" type="button" title="上一首">⏮</button>
+          <button id="music-play" class="music-ctl-play" type="button" title="播放 / 暂停">▶</button>
+          <button id="music-next" class="music-ctl-btn" type="button" title="下一首">⏭</button>
+          <button id="music-shuffle" class="music-ctl-btn" type="button" title="随机播放">🔀</button>
+        </div>
+
+        <div id="music-pane-local" class="music-pane">
+          <div class="music-dirs">
+            <button id="music-add-dir" class="ghost-btn" type="button">＋ 添加音乐文件夹</button>
+            <div id="music-dir-list" class="music-dir-list"></div>
+          </div>
+
+          <div id="music-list" class="music-list"></div>
+          <p class="settings-note music-note">播放你本机的音乐文件（mp3 / flac / wav / m4a / ogg），同名 .lrc 自动显示滚动歌词；全程本地播放、零联网。</p>
+        </div>
+
+        <div id="music-pane-online" class="music-pane is-hidden">
+          <div class="music-plugins">
+            <div class="music-plugin-head">
+              <button id="music-plugin-add" class="ghost-btn" type="button">＋ 安装音源插件</button>
+              <span class="music-plugin-tip">兼容 MusicFree 插件协议</span>
+            </div>
+            <div id="music-plugin-list" class="music-plugin-list"></div>
+          </div>
+          <form id="music-search-form" class="music-search">
+            <input id="music-search-input" type="text" maxlength="60" autocomplete="off" placeholder="搜索歌曲 / 歌手…" />
+            <button id="music-search-btn" type="submit">搜索</button>
+          </form>
+          <div id="music-search-list" class="music-list music-online-list"></div>
+          <p class="settings-note music-note">播放器本体不内置任何音源；音源由你自行安装的插件提供。请仅在授权范围内使用，插件产生的版权责任由使用者承担。</p>
+        </div>
+
+        <div class="music-playlists">
+          <div class="music-plugin-head">
+            <form id="music-playlist-form" class="music-search">
+              <input id="music-playlist-name" type="text" maxlength="30" autocomplete="off" placeholder="新歌单名称…" />
+              <button id="music-playlist-new" type="submit">新建</button>
+            </form>
+            <button id="music-playlist-del" class="ghost-btn is-hidden" type="button">🗑 删除歌单</button>
+          </div>
+          <div id="music-playlist-list" class="music-plugin-list"></div>
+          <div id="music-playlist-tracks" class="music-list music-online-list"></div>
+        </div>
+      </section>
+
+      <section id="view-wallpaper" class="view" data-view="wallpaper">
+        <div class="type-switch" role="group" aria-label="壁纸类型">
+          <button id="wp-kind-html" class="type-btn is-active" type="button" data-kind="html">网页壁纸</button>
+          <button id="wp-kind-video" class="type-btn" type="button" data-kind="video">视频壁纸</button>
+        </div>
+
+        <div id="wp-pane-html" class="wp-pane">
+          <div class="settings-card">
+            <h4 class="wp-card-title">默认天气壁纸 <span class="wp-badge">内置</span></h4>
+            <p class="settings-note">随应用自带的实时天气壁纸：自动定位城市、抓取天气并展示时钟，完全保留联网与交互能力。</p>
+            <div class="settings-actions">
+              <button id="wp-builtin" class="ghost-btn" type="button">使用默认天气壁纸</button>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h4 class="wp-card-title">本地网页壁纸</h4>
+            <p class="settings-note">选择本地 .html / .htm 文件作为壁纸（如自制天气、粒子动画页面），交互与联网能力完整保留。</p>
+            <div class="settings-actions">
+              <button id="wp-pick-html" class="ghost-btn" type="button">选择网页文件…</button>
+            </div>
+            <p id="wp-path-html" class="settings-note wp-path">未选择网页文件</p>
+          </div>
+        </div>
+
+        <div id="wp-pane-video" class="wp-pane is-hidden">
+          <div class="settings-card">
+            <h4 class="wp-card-title">本地视频壁纸</h4>
+            <p class="settings-note">选择本地 mp4 / webm / m4v / mov 视频，静音循环铺满全屏（类似 Wallpaper Engine 视频壁纸）。</p>
+            <div class="settings-actions">
+              <button id="wp-pick-video" class="ghost-btn" type="button">选择视频文件…</button>
+            </div>
+            <p id="wp-path-video" class="settings-note wp-path">未选择视频文件</p>
+          </div>
+        </div>
+
+        <div class="settings-card wp-footer">
+          <div class="settings-actions">
+            <button id="wp-apply" class="ghost-btn" type="button">应用壁纸</button>
+            <button id="wp-off" class="ghost-btn" type="button">关闭壁纸</button>
+          </div>
+          <p class="settings-note">壁纸嵌入桌面层（Wallpaper Engine 同款方案）：位于背景之上、图标之下，桌面图标照常显示与点击；铺满主屏、不抢焦点、不进任务栏，重启后自动恢复。</p>
+          <p id="wp-status" class="settings-note wp-status"></p>
+        </div>
+      </section>
+
+      <section id="view-settings" class="view" data-view="settings">
+        <div class="settings-scroll">
+          <h3 class="section-title">形象 <button id="settings-goto-role" class="ghost-btn" type="button" style="float:right;font-size:10px">在角色应用中管理 →</button></h3>
+          <div class="settings-card">
+            <div class="type-switch" role="group" aria-label="形象类型">
+              <button id="appearance-type-2d" class="type-btn is-active" type="button" data-type="2d">2D 立绘</button>
+              <button id="appearance-type-3d" class="type-btn" type="button" data-type="3d">3D 模型</button>
+            </div>
+            <div id="skin-grid" class="skin-grid" role="group" aria-label="皮肤选择">
+              <button class="skin-card is-active" type="button" data-skin="rich-cat">
+                <img class="skin-thumb" src="../pet/skins/rich-cat.png" alt="" draggable="false" /><span>暴富喵</span>
+              </button>
+              <button class="skin-card" type="button" data-skin="scientist-cat">
+                <img class="skin-thumb" src="../pet/skins/scientist-cat.png" alt="" draggable="false" /><span>物理喵</span>
+              </button>
+              <button class="skin-card" type="button" data-skin="steampunk-cat">
+                <img class="skin-thumb" src="../pet/skins/steampunk-cat.png" alt="" draggable="false" /><span>蒸汽喵</span>
+              </button>
+              <button class="skin-card" type="button" data-skin="naiwa-frog">
+                <img class="skin-thumb" src="../pet/skins/naiwa-frog.png" alt="" draggable="false" /><span>奶蛙</span>
+              </button>
+              <button class="skin-card" type="button" data-skin="xiaofeiyu">
+                <img class="skin-thumb" src="../pet/skins/xiaofeiyu.png" alt="" draggable="false" /><span>小肥鱼</span>
+              </button>
+            </div>
+            <div id="style3d-grid" class="style3d-grid is-hidden" role="group" aria-label="3D 款式选择">
+              <button class="style3d-card is-active" type="button" data-style3d="vanguard-blue"><span class="style3d-swatch" style="--swatch:#2f6fed"></span><span>机甲蓝 · 先锋</span></button>
+              <button class="style3d-card" type="button" data-style3d="strike-red"><span class="style3d-swatch" style="--swatch:#e5484d"></span><span>烈焰红 · 突击</span></button>
+              <button class="style3d-card" type="button" data-style3d="phantom-black"><span class="style3d-swatch" style="--swatch:#2b303b"></span><span>潜行黑 · 幻影</span></button>
+              <button class="style3d-card" type="button" data-style3d="classic-purple"><span class="style3d-swatch" style="--swatch:#7c8cff"></span><span>经典 · 原型机</span></button>
+            </div>
+            <p id="style3d-notice" class="settings-note mech-notice is-hidden">3D 机甲形象为原创设计，非官方授权角色。点卡片即时换装并持久化；经典款为升级前的紫色小球。</p>
+            <p class="settings-note">五款形象均为立绘素材（APNG 动图自动播放）；奶蛙待机会眨眼、环视，连续点两下还会捧腹大笑（素材来自开源项目 Naiwa，仅限个人非商业使用）；小肥鱼为用户提供的原创立绘；3D 形象由程序化几何体生成。切换后立即生效。</p>
+            <div class="settings-actions">
+              <button id="glb-load" class="ghost-btn" type="button" disabled>加载本地 .glb（P1）</button>
+              <button id="glb-reset" class="ghost-btn" type="button" disabled>重置为程序化形象</button>
+            </div>
+          </div>
+
+          <h3 class="section-title">AI 接口配置</h3>
+          <form id="ai-form" class="settings-card">
+            <label class="field">
+              <span>快速填入服务商</span>
+              <select id="ai-preset">
+                <option value="">— 手动填写 —</option>
+                <optgroup label="永久免费（推荐，手机号注册即可）">
+                  <option value="zhipu" data-base="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash" data-free="1" data-tip="open.bigmodel.cn 注册 → 控制台创建 API Key">智谱 GLM-4-Flash · 永久免费不限量 ★</option>
+                  <option value="spark" data-base="https://spark-api-open.xf-yun.com/v1" data-model="lite" data-free="1" data-tip="xfyun.cn 星火控制台 → 创建 APIKey/APISecret 拼成 Key">讯飞星火 Lite · 永久免费（QPS 2）</option>
+                  <option value="hunyuan" data-base="https://api.hunyuan.cloud.tencent.com/v1" data-model="hunyuan-lite" data-free="1" data-tip="cloud.tencent.com 混元控制台 → API Key">腾讯混元 Lite · 长期免费（限速）</option>
+                </optgroup>
+                <optgroup label="注册送额度（够用很久，之后按量付费）">
+                  <option value="siliconflow" data-base="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen2.5-7B-Instruct" data-tip="cloud.siliconflow.cn 注册送 2000 万 token">硅基流动 · 送 2000 万 token</option>
+                  <option value="modelscope" data-base="https://api-inference.modelscope.cn/v1" data-model="Qwen/Qwen2.5-7B-Instruct" data-tip="modelscope.cn 绑定阿里云账号，每日 2000 次免费">魔搭 ModelScope · 每日 2000 次</option>
+                  <option value="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat" data-tip="platform.deepseek.com 注册送试用额度，之后约 ¥1/百万 token">DeepSeek · 送额度，之后很便宜</option>
+                  <option value="kimi" data-base="https://api.moonshot.cn/v1" data-model="moonshot-v1-8k" data-tip="platform.moonshot.cn 实名送 15 元代金券">月之暗面 Kimi · 送 15 元</option>
+                  <option value="sensenova" data-base="https://api.sensenova.cn/compatible-mode/v1" data-model="SenseChat-5" data-tip="platform.sensenova.cn 公测期免费">商汤 SenseNova · 公测免费</option>
+                </optgroup>
+                <optgroup label="付费 / 官方接口">
+                  <option value="qwen" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-turbo" data-tip="百炼控制台，新用户有免费额度">通义千问（DashScope）</option>
+                  <option value="openai" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini" data-tip="platform.openai.com，需外网与外币卡">OpenAI 官方（需外网）</option>
+                </optgroup>
+              </select>
+            </label>
+            <label class="field">
+              <span>API Base URL</span>
+              <input id="ai-base-url" type="text" placeholder="https://api.openai.com/v1" />
+            </label>
+            <label class="field">
+              <span>API Key</span>
+              <input id="ai-key" type="password" autocomplete="off" placeholder="未配置，留空表示保持不变" />
+            </label>
+            <label class="field">
+              <span>模型名称</span>
+              <input id="ai-model" type="text" placeholder="gpt-4o-mini" />
+            </label>
+            <label class="field">
+              <span>超时（毫秒）</span>
+              <input id="ai-timeout" type="number" min="1000" step="1000" value="15000" />
+            </label>
+            <label class="field">
+              <span>回答风格</span>
+              <select id="ai-reply-style">
+                <option value="concise">简洁（≤80 字）</option>
+                <option value="detailed">详细（≤200 字）</option>
+              </select>
+            </label>
+            <div class="settings-actions">
+              <button id="ai-save" type="submit">保存 AI 设置</button>
+              <button id="ai-test" class="ghost-btn" type="button">测试连接</button>
+              <span id="settings-hint" class="settings-hint"></span>
+            </div>
+            <p class="settings-note">不想花钱就选「永久免费」里的 <strong>智谱 GLM-4-Flash</strong>：手机号注册 open.bigmodel.cn，控制台创建一个 API Key 粘进来即可，日常聊天完全够用。选好服务商会自动补地址与模型，再点「测试连接」确认真能通。Key 只存在本机设置文件里，不会随聊天内容外发。</p>
+          </form>
+
+          <h3 class="section-title">索引目录</h3>
+          <div class="settings-card">
+            <div id="index-dirs" class="dir-list"></div>
+            <form id="dir-form" class="inline-form">
+              <input id="dir-input" type="text" placeholder="新增目录绝对路径" />
+              <button type="submit">添加目录</button>
+            </form>
+            <div class="index-status-row">
+              <span id="index-status-text">索引状态加载中…</span>
+              <button id="index-rebuild" type="button">重新索引</button>
+            </div>
+          </div>
+
+          <h3 class="section-title">联网搜索</h3>
+          <div class="settings-card">
+            <label class="switch-row">
+              <input id="search-enabled" type="checkbox" checked />
+              <span>启用联网搜索（关闭则退回旧的非联网行为）</span>
+            </label>
+            <div class="type-switch" role="group" aria-label="搜索模式">
+              <button id="search-provider-public" class="type-btn is-active" type="button" data-provider="public">公开兜底</button>
+              <button id="search-provider-custom" class="type-btn" type="button" data-provider="custom">第三方 API（P1）</button>
+            </div>
+            <label class="field">
+              <span>搜索 Base URL（P1，暂不可用）</span>
+              <input id="search-base-url" type="text" placeholder="https://api.example.com/search" disabled />
+            </label>
+            <label class="field">
+              <span>搜索 Key（P1，仅本地保存）</span>
+              <input id="search-key" type="password" autocomplete="off" placeholder="未配置" disabled />
+            </label>
+            <label class="field">
+              <span>引擎类型（P1）</span>
+              <select id="search-engine" disabled>
+                <option value="generic">generic</option>
+                <option value="tavily">tavily</option>
+                <option value="serper">serper</option>
+              </select>
+            </label>
+            <p class="settings-note">公开搜索仅发送你输入的对话文本，文件名、路径与密钥永不联网。</p>
+          </div>
+
+          <h3 class="section-title">通用</h3>
+          <div class="settings-card">
+            <label class="switch-row">
+              <input id="opt-reminder" type="checkbox" checked />
+              <span>到点提醒（气泡 + 系统通知）</span>
+            </label>
+            <label class="switch-row">
+              <input id="opt-autolaunch" type="checkbox" />
+              <span>开机自启（登录 Windows 后自动运行）</span>
+            </label>
+            <label class="switch-row">
+              <input id="opt-intent-tag" type="checkbox" checked />
+              <span>显示回答策略标签（闲聊 / 问答 / 任务 / 联网）</span>
+            </label>
+          </div>
+
+          <h3 class="section-title">主题调色</h3>
+          <div class="settings-card">
+            <div class="field">
+              <span>预设主题</span>
+              <div id="theme-presets" class="preset-grid" role="group" aria-label="预设主题">
+                <button class="preset-card is-active" type="button" data-preset="deep-space">
+                  <span class="preset-dots"><i class="preset-dot" style="background:#7c8cff"></i><i class="preset-dot" style="background:#b18cff"></i></span>深空蓝</button>
+                <button class="preset-card" type="button" data-preset="warm-sun">
+                  <span class="preset-dots"><i class="preset-dot" style="background:#ff9f4d"></i><i class="preset-dot" style="background:#ffd166"></i></span>暖阳橙</button>
+                <button class="preset-card" type="button" data-preset="forest">
+                  <span class="preset-dots"><i class="preset-dot" style="background:#5cbf8a"></i><i class="preset-dot" style="background:#a3e635"></i></span>森林绿</button>
+                <button class="preset-card" type="button" data-preset="sakura">
+                  <span class="preset-dots"><i class="preset-dot" style="background:#ff9ec4"></i><i class="preset-dot" style="background:#c9a6ff"></i></span>樱花粉</button>
+                </div>
+            </div>
+            <div class="field">
+              <span>自定义配色</span>
+              <div class="color-grid">
+                <label class="color-field">主色<input type="color" data-color-key="primary" value="#7c8cff" /><span class="color-value"></span></label>
+                <label class="color-field">强调色<input type="color" data-color-key="accent" value="#b18cff" /><span class="color-value"></span></label>
+                <label class="color-field">背景<input type="color" data-color-key="bg" value="#10132b" /><span class="color-value"></span></label>
+                <label class="color-field">卡片<input type="color" data-color-key="card" value="#262b58" /><span class="color-value"></span></label>
+                <label class="color-field">文字<input type="color" data-color-key="ink" value="#eef1ff" /><span class="color-value"></span></label>
+                <label class="color-field">边框<input type="color" data-color-key="line" value="#969fff" /><span class="color-value"></span></label>
+                <label class="color-field">危险色<input type="color" data-color-key="danger" value="#ff8ba7" /><span class="color-value"></span></label>
+                <label class="color-field">次文字<input type="color" data-color-key="muted" value="#a4abd8" /><span class="color-value"></span></label>
+                <label class="color-field">次背景<input type="color" data-color-key="bgSoft" value="#191d3c" /><span class="color-value"></span></label>
+                <label class="color-field">深主色<input type="color" data-color-key="primaryDeep" value="#6a5cff" /><span class="color-value"></span></label>
+              </div>
+            </div>
+            <div class="bg-row">
+              <span>面板背景图</span>
+              <button id="theme-bg-upload" type="button">上传背景图</button>
+              <input id="theme-bg-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <button id="theme-bg-clear" type="button">清除背景图</button>
+              <span id="theme-bg-status">当前：无</span>
+            </div>
+            <p class="theme-note">实时预览：面板/聊天配色随改随变；背景图仅本机使用，已叠加遮罩保证文字可读。</p>
+            <div class="settings-actions">
+              <button id="theme-reset" class="ghost-btn" type="button">恢复默认</button>
+              <button id="theme-export" class="ghost-btn" type="button">导出主题 JSON</button>
+              <button id="theme-import" class="ghost-btn" type="button">导入主题</button>
+              <input id="theme-import-file" type="file" accept="application/json,.json" hidden />
+            </div>
+          </div>
+
+          <h3 class="section-title">我的角色</h3>
+          <div id="role-card" class="settings-card">
+            <div id="role-current" class="role-current">当前角色：内置皮肤</div>
+            <div class="role-list-head"><span>角色列表（上限 20）</span><span id="role-list-empty" class="role-list-empty">还没有自定义角色，上传一张图片试试。</span></div>
+            <div id="role-list" class="role-list"></div>
+            <p class="settings-note">支持 PNG / JPG / JPEG / WEBP，单文件 ≤10MB；图片仅在本机处理，不会联网上传。图片版权与合规性由上传者自行负责。改名后聊天自称会同步更新，历史消息不回溯。</p>
+            <div class="settings-actions">
+              <button id="role-upload-btn" type="button">上传角色图片</button>
+              <input id="role-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <button id="role-editor" class="ghost-btn" type="button" title="打开抠图工作台，吸色 / 橡皮 / 恢复笔刷手工精修">手动抠图</button>
+              <button id="role-original" class="ghost-btn" type="button">使用原图不抠图</button>
+            </div>
+            <div class="role-preview-grid">
+              <div class="role-preview"><span>原图预览</span><img id="role-original-preview" alt="" /><span class="role-preview-empty" id="role-original-empty">尚未选择图片</span></div>
+              <div class="role-preview"><span>去背后预览</span><img id="role-cutout-preview" alt="" /><span class="role-preview-empty" id="role-cutout-empty">等待抠图</span></div>
+            </div>
+            <div class="tolerance-row">
+              <span>容差</span>
+              <input id="role-tolerance" type="range" min="10" max="90" step="1" value="40" />
+              <span id="role-tolerance-value">40</span>
+            </div>
+            <div class="settings-actions">
+              <button id="role-apply" type="button">应用为桌宠角色</button>
+              <button id="role-reset" class="ghost-btn" type="button">重置为内置形象</button>
+            </div>
+          </div>
+
+          <h3 class="section-title">关于</h3>
+          <div class="settings-card">
+            <div class="settings-actions">
+              <button id="about-open" class="ghost-btn" type="button">关于与署名许可</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="about-modal" class="about-modal is-hidden" role="dialog" aria-modal="true" aria-label="关于与署名许可">
+    <div class="about-panel">
+      <div class="about-head"><span>关于 / 第三方署名许可</span><button id="about-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>
+      <p class="about-author">由 <strong>胡航</strong> 制作 · WorkBuddy Desktop Pet</p>
+      <pre id="about-body" class="about-body"></pre>
+    </div>
+  </div>
+
+  <div id="rename-modal" class="about-modal is-hidden" role="dialog" aria-modal="true" aria-label="给角色改名">
+    <div class="about-panel rename-panel">
+      <div class="about-head"><span>给角色改名</span><button id="rename-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>
+      <form id="rename-form" class="rename-form">
+        <label class="field">
+          <span>角色名字（≤40 字）</span>
+          <input id="rename-input" type="text" maxlength="40" autocomplete="off" />
+        </label>
+        <p class="settings-note">改名后聊天自称会同步更新，历史消息不回溯。</p>
+        <div class="settings-actions">
+          <button id="rename-cancel" class="ghost-btn" type="button">取消</button>
+          <button id="rename-save" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./panel.js"></script>
+</body>
+</html>

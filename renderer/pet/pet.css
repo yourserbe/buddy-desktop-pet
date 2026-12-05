@@ -1,0 +1,925 @@
+/* Buddy 宠物窗样式：蓝紫科技配色、纯 SVG/CSS 动画、透明命中区域 */
+
+:root {
+  /* 出厂配色（深空蓝）。pet.js 会消费 theme:changed 覆盖这十个键与派生 rgba 分量，
+     实现「桌宠窗也能跟着设置里的调色实时变化」。 */
+  --bg: #10132b;
+  --bg-soft: #191d3c;
+  --card: #262b58;
+  --line: #969fff;
+  --primary: #7c8cff;
+  --primary-deep: #6a5cff;
+  --accent: #b18cff;
+  --ink: #eef1ff;
+  --muted: #a4abd8;
+  --danger: #ff8ba7;
+  --bg-soft-rgb: 25, 29, 60;
+  --card-rgb: 38, 43, 88;
+  --line-rgb: 150, 159, 255;
+  --primary-rgb: 124, 140, 255;
+  --accent-rgb: 177, 140, 255;
+  --glass: rgba(25, 29, 60, 0.82);
+  /* 高不透明度玻璃底（alpha 0.93）：桌宠窗是透明 + alwaysOnTop，backdrop-filter 每帧都要
+     回读窗口背后的桌面内容再模糊，是整个窗口最贵的合成属性。气泡 / 快捷栏改用本变量（v3.6.1），
+     观感仍是深色玻璃卡片，合成开销从「每帧回读桌面」降到「一次普通填充」。
+     注意：这不是完全不透明 —— 仍有约 7% 未模糊的桌面内容会透出，只是省掉了模糊采样。
+     pet.js 的 applyPetTheme 会同步覆盖本变量，主题调色照常生效。 */
+  --glass-solid: rgba(25, 29, 60, 0.93);
+  --glass-border: rgba(150, 159, 255, 0.42);
+  --glow: 0 0 18px rgba(124, 140, 255, 0.28);
+}
+
+/* —— 四套原创皮肤配色：结构共用一份 SVG，仅覆盖 CSS 变量 —— */
+#buddy {
+  --skin-body-a: #7c8cff;
+  --skin-body-b: #6a5cff;
+  --skin-body-c: #9a5cff;
+  --skin-belly-a: #dfe6ff;
+  --skin-belly-b: #b9c6ff;
+  --skin-limb: #7c8cff;
+  --skin-cheek: #ff9ec7;
+  --skin-core: #ffffff;
+  --skin-glow: #c9b6ff;
+}
+
+/* 暗影黑金 */
+#buddy[data-skin="shadow-gold"] {
+  --skin-body-a: #4a4257;
+  --skin-body-b: #272331;
+  --skin-body-c: #14121c;
+  --skin-belly-a: #c8a968;
+  --skin-belly-b: #8c6f3d;
+  --skin-limb: #c9a761;
+  --skin-cheek: #d88a6a;
+  --skin-core: #f4d58d;
+  --skin-glow: #ffd98a;
+}
+
+/* 暴富金 */
+#buddy[data-skin="fortune-gold"] {
+  --skin-body-a: #ffe08a;
+  --skin-body-b: #f5b942;
+  --skin-body-c: #e08b2c;
+  --skin-belly-a: #fff6d8;
+  --skin-belly-b: #ffd98a;
+  --skin-limb: #f0a832;
+  --skin-cheek: #ff8f8f;
+  --skin-core: #fffdf0;
+  --skin-glow: #ffe98a;
+}
+
+/* 量子白 */
+#buddy[data-skin="quantum-white"] {
+  --skin-body-a: #ffffff;
+  --skin-body-b: #e6ecff;
+  --skin-body-c: #c3d2f5;
+  --skin-belly-a: #ffffff;
+  --skin-belly-b: #dce8ff;
+  --skin-limb: #b9cdf0;
+  --skin-cheek: #a8d8ff;
+  --skin-core: #8fd8ff;
+  --skin-glow: #a8e8ff;
+}
+
+/* 奶蛙（立绘素材缺失回退 SVG 时的近似配色） */
+#buddy[data-skin="naiwa-frog"] {
+  --skin-body-a: #ffe487;
+  --skin-body-b: #f7c948;
+  --skin-body-c: #eaa63d;
+  --skin-belly-a: #fff3d6;
+  --skin-belly-b: #ffe6a8;
+  --skin-limb: #caa27a;
+  --skin-cheek: #ffb08a;
+  --skin-core: #ffffff;
+  --skin-glow: #ffe9a8;
+}
+
+/* SVG 颜色全部接到 CSS 变量，四套皮肤共用同一份结构 */
+.skin-body-a { stop-color: var(--skin-body-a); }
+.skin-body-b { stop-color: var(--skin-body-b); }
+.skin-body-c { stop-color: var(--skin-body-c); }
+.skin-belly-a { stop-color: var(--skin-belly-a); }
+.skin-belly-b { stop-color: var(--skin-belly-b); }
+.skin-limb { stroke: var(--skin-limb); fill: var(--skin-limb); }
+.skin-cheek { fill: var(--skin-cheek); }
+.skin-core { fill: var(--skin-core); }
+.skin-glow { fill: var(--skin-glow); }
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+
+/* 透明窗口：容器不吞点击，仅 Buddy 与按钮接收指针事件 */
+.pet-root {
+  position: relative;
+  display: flex;
+  width: 220px;
+  height: 260px;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.bubble {
+  position: relative;
+  max-width: 200px;
+  margin-top: 14px;
+  padding: 9px 13px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(var(--primary-rgb), 0.26), rgba(var(--accent-rgb), 0.16)),
+    var(--glass-solid, var(--glass));
+  box-shadow:
+    0 12px 30px rgba(4, 6, 22, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    var(--glow);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.6;
+  letter-spacing: 0.2px;
+  text-align: center;
+  word-break: break-word;
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* 顶部一道细高光，玻璃卡片的质感来源 */
+.bubble::before {
+  position: absolute;
+  top: 1px;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.bubble::after {
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border-right: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-border);
+  border-bottom-right-radius: 3px;
+  background: var(--glass-solid, var(--glass));
+  content: "";
+  transform: rotate(45deg);
+}
+
+.bubble.is-hidden {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  pointer-events: none;
+}
+
+.buddy {
+  position: relative;
+  width: 172px;
+  height: 152px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}
+
+.buddy:focus-visible {
+  outline: 2px solid rgba(190, 176, 255, 0.8);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.buddy.is-dragging {
+  cursor: grabbing;
+}
+
+.buddy-shell {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: center bottom;
+  animation: breathe 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 10px 14px rgba(40, 24, 110, 0.35));
+}
+
+.buddy.is-dragging .buddy-shell {
+  animation: none;
+  /* 轻微抬起：角度和位移都要小，否则按下的瞬间视觉上会"跳一下"。 */
+  transform: rotate(-3deg) translateY(-3px) scale(1.03);
+  transition: transform 0.16s ease-out;
+}
+
+/* —— 立绘渲染位：四套立绘皮肤（含 APNG 动图），替代内置 SVG —— */
+.buddy-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center 78%;
+  user-select: none;
+  pointer-events: none;
+  /* 立绘是全身像，投影要暗而收敛；带紫色调的大模糊会像一圈"光晕" */
+  filter: drop-shadow(0 6px 8px rgba(8, 10, 34, 0.28));
+}
+
+.buddy-img.is-hidden {
+  display: none;
+}
+
+.buddy[data-image="1"] .buddy-shell {
+  display: none;
+}
+
+.buddy[data-image="1"] .buddy-img:not(.is-hidden) {
+  display: block;
+  animation: breathe 3.4s ease-in-out infinite;
+}
+
+/* 立绘下的动作反馈：整图做同样节奏的变换，与 SVG 皮肤手感一致 */
+.buddy[data-image="1"].anim-bounce .buddy-img {
+  animation: bounce 0.62s ease-in-out 2;
+}
+
+.buddy[data-image="1"].anim-tilt .buddy-img {
+  animation: tilt 0.9s ease-in-out;
+}
+
+/* 挥手改为「歪头 + 轻跳」组合：整图没有手臂可挥，但要有明显回应感 */
+.buddy[data-image="1"].anim-wave .buddy-img {
+  animation: img-wave 0.9s ease-in-out 2;
+}
+
+@keyframes img-wave {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(-8deg) translateY(-6px); }
+  55% { transform: rotate(6deg) translateY(0); }
+  80% { transform: rotate(-4deg) translateY(-4px); }
+}
+
+.buddy[data-image="1"].is-dragging .buddy-img {
+  animation: none;
+  transform: rotate(-3deg) translateY(-3px) scale(1.03);
+  transition: transform 0.16s ease-out;
+}
+
+/* 停靠态：立绘同样探头提示可戳醒 */
+.is-half-hidden .buddy[data-image="1"] .buddy-img {
+  animation: peek 2.2s ease-in-out infinite;
+}
+
+.is-half-hidden .buddy[data-image="1"].anim-wave .buddy-img {
+  animation: img-wave 0.9s ease-in-out 2;
+}
+
+/* —— 3D 渲染位：默认隐藏，切换时淡入；2D 路径零 3D 资源 —— */
+.buddy-3d {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 172px;
+  height: 152px;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+.buddy-3d.is-hidden,
+.buddy-shell.is-hidden {
+  display: none;
+}
+
+.buddy[data-mode="3d"] .buddy-3d:not(.is-hidden) {
+  animation: fade-in-3d 0.28s ease-out;
+}
+
+.buddy-loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 5px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: rgba(28, 30, 68, 0.82);
+  color: var(--ink);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.buddy-loading.is-hidden {
+  display: none;
+}
+
+@keyframes fade-in-3d {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.eyes-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.4s infinite;
+}
+
+.eyes-happy,
+.eyes-wink,
+.eyes-surprised,
+.mouth-wide,
+.mouth-o {
+  opacity: 0;
+}
+
+.mouth-smile,
+.eyes-open {
+  opacity: 1;
+}
+
+/* 表情：开心 / 眨眼 / 惊讶 */
+.expr-happy .eyes-open,
+.expr-happy .mouth-smile,
+.expr-happy .mouth-o {
+  opacity: 0;
+}
+
+.expr-happy .eyes-happy,
+.expr-happy .mouth-wide {
+  opacity: 1;
+}
+
+.expr-wink .eyes-open,
+.expr-wink .eyes-happy,
+.expr-wink .eyes-surprised,
+.expr-wink .mouth-smile,
+.expr-wink .mouth-o {
+  opacity: 0;
+}
+
+.expr-wink .eyes-wink,
+.expr-wink .mouth-wide {
+  opacity: 1;
+}
+
+.expr-surprised .eyes-open,
+.expr-surprised .eyes-happy,
+.expr-surprised .eyes-wink,
+.expr-surprised .mouth-smile,
+.expr-surprised .mouth-wide {
+  opacity: 0;
+}
+
+.expr-surprised .eyes-surprised,
+.expr-surprised .mouth-o {
+  opacity: 1;
+}
+
+/* 动作：跳动 / 歪头 / 挥手 */
+.anim-bounce .buddy-shell {
+  animation: bounce 0.62s ease-in-out 2;
+}
+
+.anim-tilt .buddy-shell {
+  animation: tilt 0.9s ease-in-out;
+}
+
+.anim-wave .arm-right {
+  animation: wave 0.65s ease-in-out 2;
+  transform-box: fill-box;
+  transform-origin: left top;
+}
+
+.anim-wave .buddy-shell {
+  animation: breathe 3.4s ease-in-out infinite;
+}
+
+.antenna-light {
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+.core {
+  animation: pulse 2.8s ease-in-out infinite;
+}
+
+.quick-bar.is-hidden-by-setting {
+  display: none;
+}
+
+.quick-bar {
+  display: flex;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 5px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.01)),
+    var(--glass-solid, var(--glass));
+  box-shadow:
+    0 10px 26px rgba(4, 6, 22, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    var(--glow);
+  pointer-events: auto;
+}
+
+.quick-btn {
+  position: relative;
+  display: flex;
+  min-width: 62px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 7px 5px;
+  border: 1px solid rgba(var(--line-rgb), 0.28);
+  border-radius: 12px;
+  background: rgba(var(--card-rgb), 0.58);
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+    transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.quick-key-badge {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  z-index: 2;
+  padding: 2px 4px;
+  border: 1px solid rgba(var(--accent-rgb), .72);
+  border-radius: 5px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  font: 8px/1 Consolas, monospace;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(4, 6, 22, .5), 0 0 8px rgba(var(--accent-rgb), .26);
+  pointer-events: none;
+}
+
+.quick-icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.quick-icon path[stroke-width] {
+  fill: none;
+  stroke: currentColor;
+}
+
+.quick-btn:hover {
+  border-color: rgba(var(--primary-rgb), 0.78);
+  background: rgba(var(--primary-rgb), 0.22);
+  box-shadow: 0 6px 14px rgba(var(--primary-rgb), 0.28);
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.quick-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.quick-btn.is-active {
+  border-color: rgba(255, 255, 255, 0.52);
+  background: linear-gradient(135deg, var(--primary), var(--primary-deep));
+  box-shadow: 0 0 18px rgba(var(--primary-rgb), 0.62);
+  color: #fff;
+}
+
+.quick-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* v3.6.2：自由 / 停留 模式开关（快捷栏正中）。外观与 quick-btn 同族，但配色独立，
+   方便一眼看出「当前是自由活动还是停留」。 */
+.quick-mode-btn {
+  position: relative;
+  display: flex;
+  min-width: 62px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 7px 5px;
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 12px;
+  background: rgba(var(--card-rgb), 0.58);
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+    transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.quick-mode-btn:hover {
+  border-color: rgba(var(--accent-rgb), 0.9);
+  background: rgba(var(--accent-rgb), 0.18);
+  box-shadow: 0 6px 14px rgba(var(--accent-rgb), 0.26);
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.quick-mode-btn:active { transform: translateY(0) scale(0.96); }
+
+.quick-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 默认（停留）：显示图钉，隐藏脚印 */
+.quick-mode-btn .mode-icon-free { display: none; }
+.quick-mode-btn .mode-icon-stay { display: inline; }
+
+/* 自由活动：整颗按钮点亮，图标换成脚印 */
+.quick-mode-btn[data-mode="free"] {
+  border-color: rgba(var(--primary-rgb), 0.85);
+  background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.34), rgba(var(--accent-rgb), 0.22));
+  box-shadow: 0 0 16px rgba(var(--primary-rgb), 0.42);
+  color: var(--ink);
+}
+
+.quick-mode-btn[data-mode="free"] .mode-icon-stay { display: none; }
+.quick-mode-btn[data-mode="free"] .mode-icon-free { display: inline; }
+
+/* 自由活动行走时的轻微弹跳（只在真的在移动时加类） */
+.quick-mode-btn.is-walking .quick-icon { animation: mode-walk 0.5s ease-in-out infinite; }
+
+@keyframes mode-walk {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* v3.6.3：自由活动行走期间去掉立绘投影。
+   投影是 filter，窗口每帧移动时它要跟着重新栅格化，是行走卡顿的主要渲染开销；
+   停下后立刻恢复，视觉上只在「走路」时少一圈阴影。 */
+body.is-roaming .buddy-img,
+body.is-roaming .buddy-shell {
+  filter: none;
+}
+
+.is-half-hidden .bubble,
+.is-half-hidden .quick-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 停靠态：Buddy 本体保持清醒地"探头"，轻轻晃动提示可戳醒 */
+.is-half-hidden .buddy-shell {
+  animation: peek 2.2s ease-in-out infinite;
+}
+
+/* 停靠态被戳醒时，波形动画优先于探头动画 */
+.is-half-hidden .anim-wave .buddy-shell {
+  animation: wave 0.65s ease-in-out 2;
+}
+
+@keyframes peek {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  50% { transform: rotate(3deg) translateX(2px); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.025, 0.975); }
+}
+
+@keyframes blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.08); }
+  97% { transform: scaleY(1); }
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-16px) scale(1.04, 0.96); }
+  70% { transform: translateY(0) scale(0.96, 1.04); }
+}
+
+@keyframes tilt {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-11deg); }
+  65% { transform: rotate(9deg); }
+}
+
+@keyframes wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-38deg); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* v3.4.4：桌宠文件互动 —— 举起的文件以桌面图标样式显示在角色左侧 */
+.carried-file {
+  position: absolute;
+  /* 角色居中占 172px，左侧留白约 24px；图标悬浮在角色左手边。 */
+  top: 92px;
+  left: -6px;
+  z-index: 8;
+  display: flex;
+  width: 74px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition: opacity 0.2s ease, transform 0.25s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.carried-file:hover {
+  border-color: var(--glass-border);
+  background: var(--glass);
+  transform: translateY(-2px) scale(1.03);
+}
+.carried-file.is-hidden { opacity: 0; transform: translateY(14px) scale(0.82); pointer-events: none; }
+.carried-file-icon {
+  display: grid;
+  width: 44px;
+  height: 50px;
+  flex: 0 0 44px;
+  place-items: center;
+  border: 1px solid rgba(var(--line-rgb), 0.5);
+  border-radius: 4px;
+  background: linear-gradient(160deg, rgba(255,255,255,0.95), rgba(214,222,255,0.92));
+  color: #5b6bb5;
+  font-size: 22px;
+  box-shadow: 0 6px 14px rgba(4, 6, 22, 0.4);
+}
+.carried-file-name {
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 两行显示，与桌面图标文件名一致 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+  word-break: break-all;
+}
+.carried-file-hint {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgba(var(--primary-rgb), 0.9);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1.4;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.carried-file:hover .carried-file-hint { opacity: 1; }
+.buddy.is-carrying .buddy-shell,
+.buddy.is-carrying .buddy-img { animation: carry-bob 1.8s ease-in-out infinite; }
+.buddy.is-destroying { animation: buddy-fall 0.62s cubic-bezier(.5,0,.9,.45) forwards; }
+.buddy.is-smashing .buddy-shell,
+.buddy.is-smashing .buddy-img { animation: buddy-squash 0.34s ease-out; }
+.smash-fx {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  z-index: 9;
+  width: 120px;
+  height: 80px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.smash-fx.is-hidden { display: none; }
+.smash-fx i {
+  position: absolute;
+  top: 38px;
+  left: 56px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #ffd166;
+  box-shadow: 0 0 12px #ff8ba7;
+  animation: smash-particle 0.72s ease-out forwards;
+}
+.smash-fx i:nth-child(2) { --dx:-48px; --dy:-34px; background:#ff8ba7; animation-delay:.02s; }
+.smash-fx i:nth-child(3) { --dx:44px; --dy:-40px; animation-delay:.04s; }
+.smash-fx i:nth-child(4) { --dx:-58px; --dy:8px; background:#69c4a2; animation-delay:.01s; }
+.smash-fx i:nth-child(5) { --dx:56px; --dy:12px; background:#b18cff; animation-delay:.03s; }
+.smash-fx i:nth-child(6) { --dx:8px; --dy:-58px; animation-delay:.05s; }
+.smash-fx i:nth-child(1) { --dx:-12px; --dy:-46px; }
+
+/* v3.4.2：大嘴巴吞吐文件互动 */
+.chomp-fx {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  z-index: 12;
+  width: 150px;
+  height: 112px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.chomp-fx.is-hidden { display: none; }
+.chomp-mouth {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  width: 92px;
+  height: 72px;
+  overflow: hidden;
+  border: 5px solid #ff9db5;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 85%, #7b2548, #1c1028 70%);
+  box-shadow: 0 0 22px rgba(255,139,167,.55), inset 0 6px 0 rgba(255,255,255,.9);
+  transform: translateX(-50%) scaleY(.32);
+}
+.chomp-mouth::before,
+.chomp-mouth::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 36%;
+  height: 16px;
+  background: white;
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 30% 100%);
+}
+.chomp-mouth::before { left: 6%; }
+.chomp-mouth::after { right: 6%; transform: scaleX(-1); }
+.chomp-tongue {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  width: 58px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ff8ba7, #d94f7d);
+  transform: translateX(-50%);
+}
+.chomp-file {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  width: 44px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.6);
+  border-radius: 8px;
+  background: linear-gradient(145deg, #8a6bff, #4d8fe8);
+  box-shadow: 0 8px 18px rgba(0,0,0,.42);
+  color: white;
+  font-size: 22px;
+  opacity: 0;
+}
+.chomp-fx.is-active .chomp-mouth { animation: chomp-open 2.4s ease-in-out forwards; }
+.chomp-fx.is-active .chomp-file { animation: chomp-file 2.4s cubic-bezier(.4,0,.2,1) forwards; }
+.buddy.is-chomping .buddy-shell,
+.buddy.is-chomping .buddy-img { animation: chomp-wiggle 0.48s ease-in-out 4; }
+
+.file-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  background: rgba(6, 8, 24, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.file-confirm.is-hidden { display: none; }
+.file-confirm-card {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid rgba(255,139,167,0.5);
+  border-radius: 13px;
+  background: linear-gradient(150deg, #2a1930, #17172b);
+  box-shadow: 0 16px 40px rgba(0,0,0,.5), 0 0 24px rgba(255,139,167,.16);
+  color: #f6f2ff;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.file-confirm-card > b { display: block; margin-bottom: 6px; color: #ff9db5; font-size: 13px; }
+.file-confirm-card p { margin: 4px 0; word-break: break-all; }
+.file-confirm-warn { color: #ffc0cd; }
+.file-confirm-card label { display: block; margin-top: 9px; color: #cfc7e6; }
+.file-confirm-card input {
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px 8px;
+  border: 1px solid #5b466c;
+  border-radius: 7px;
+  outline: none;
+  background: #100e1d;
+  color: white;
+  font: inherit;
+}
+.file-confirm-card input:focus { border-color: #ff8ba7; box-shadow: 0 0 0 2px rgba(255,139,167,.16); }
+.file-confirm-actions { display: flex; gap: 7px; margin-top: 10px; }
+.file-confirm-actions button {
+  flex: 1;
+  padding: 6px;
+  border: 1px solid #514468;
+  border-radius: 7px;
+  background: #24203a;
+  color: #eee8ff;
+  font: inherit;
+  cursor: pointer;
+}
+.file-confirm-actions #file-confirm-ok { border-color: #a83f5b; background: linear-gradient(135deg, #c84d70, #8f2949); }
+.file-confirm-actions #file-confirm-ok:disabled { opacity: .4; cursor: not-allowed; }
+@keyframes carry-bob { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1deg); } }
+@keyframes buddy-fall { 0% { transform: translateY(-80px) rotate(-8deg); } 70% { transform: translateY(118px) rotate(5deg); } 100% { transform: translateY(126px) rotate(0); } }
+@keyframes buddy-squash { 0% { transform: scale(1); } 45% { transform: scale(1.16,.72) translateY(18px); } 100% { transform: scale(1); } }
+@keyframes smash-particle { 0% { opacity: 1; transform: translate(0,0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx),var(--dy)) rotate(240deg); } }
+@keyframes chomp-open {
+  0%, 100% { transform: translateX(-50%) scaleY(.32); }
+  16% { transform: translateX(-50%) scaleY(1.18); }
+  52% { transform: translateX(-50%) scaleY(.22); }
+  78% { transform: translateX(-50%) scaleY(1.24); }
+}
+@keyframes chomp-file {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-28px) scale(.5) rotate(-12deg); }
+  14% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1) rotate(0); }
+  46% { opacity: 1; transform: translateX(-50%) translateY(50px) scale(.28) rotate(18deg); }
+  60% { opacity: 0; transform: translateX(-50%) translateY(54px) scale(.08) rotate(20deg); }
+  72% { opacity: 0; transform: translateX(-50%) translateY(54px) scale(.08) rotate(20deg); }
+  90% { opacity: 1; transform: translateX(-50%) translateY(-2px) scale(1) rotate(-8deg); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-30px) scale(.7) rotate(-20deg); }
+}
+@keyframes chomp-wiggle {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  25% { transform: translateX(-4px) rotate(-3deg); }
+  75% { transform: translateX(4px) rotate(3deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buddy-shell,
+  .buddy-img,
+  .eyes-group,
+  .antenna-light,
+  .core,
+  .buddy.is-carrying .buddy-shell,
+  .buddy.is-carrying .buddy-img,
+  .buddy.is-destroying,
+  .buddy.is-chomping .buddy-shell,
+  .buddy.is-chomping .buddy-img,
+  .chomp-fx.is-active .chomp-mouth,
+  .chomp-fx.is-active .chomp-file,
+  .smash-fx i {
+    animation: none;
+  }
+}
+
+/* 文件拖入提示：整窗高亮，明确「松手即可接收」 */
+body.is-file-over .pet-root::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 2px dashed rgba(124, 140, 255, 0.9);
+  border-radius: 18px;
+  background: rgba(124, 140, 255, 0.12);
+  pointer-events: none;
+  animation: file-over-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes file-over-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

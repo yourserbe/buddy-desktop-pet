@@ -1,0 +1,157 @@
+classDiagram
+    class Settings {
+      +ai: AIConfig
+      +indexDirs: string[]
+      +general: GeneralConfig
+    }
+    class AIConfig {
+      +baseUrl: string
+      +apiKey: string
+      +model: string
+      +timeoutMs: number
+    }
+    class GeneralConfig {
+      +reminderEnabled: boolean
+      +autoLaunch: boolean
+    }
+    class Todo {
+      +id: string
+      +title: string
+      +dueAt: number
+      +done: boolean
+      +reminded: boolean
+      +createdAt: number
+    }
+    class ChatMessage {
+      +id: string
+      +role: string
+      +text: string
+      +ts: number
+      +kind: string
+      +files: FileHit[]
+    }
+    class ChatTurn {
+      +reply: string
+      +usedAI: boolean
+      +fallbackReason: string
+      +kind: string
+      +files: FileHit[]
+    }
+    class FileEntry {
+      +id: string
+      +name: string
+      +path: string
+      +ext: string
+      +mtime: number
+      +size: number
+    }
+    class FileHit {
+      +score: number
+    }
+    class FileIndex {
+      +version: number
+      +builtAt: number
+      +roots: string[]
+      +entries: FileEntry[]
+    }
+    class ParsedQuery {
+      +intent: string
+      +keywords: string[]
+      +timeRange: TimeRange
+    }
+    class TimeRange {
+      +from: number
+      +to: number
+    }
+
+    class Store {
+      -userDataDir: string
+      +read(key, fallback)
+      +write(key, value)
+      +getSettings()
+      +setSettings(patch)
+      +getIndex()
+      +setIndex(index)
+      +maskSettings(settings)
+    }
+    class WindowManager {
+      -petWindow: BrowserWindow
+      -panelWindow: BrowserWindow
+      +createPetWindow()
+      +createPanelWindow()
+      +moveBy(dx, dy)
+      +drop(p)
+      +restore()
+      +snapToEdge(edge)
+      +hideToTray()
+      +openPanel(view)
+      -anchorPanel()
+    }
+    class TrayManager {
+      +create(winMgr)
+      +toggleShow()
+      +quit()
+    }
+    class AIService {
+      +chat(text, aiCfg): Promise~ChatTurn~
+      -callOpenAI(text, cfg)
+      -withTimeout(promise, ms)
+    }
+    class RulesEngine {
+      +reply(text): string
+      -matchGreeting()
+      -matchTime()
+      -matchFAQ()
+      -matchGuide()
+      -fallback()
+    }
+    class NLPParser {
+      +parse(text): ParsedQuery
+      -detectIntent()
+      -extractKeywords()
+      -resolveRelativeTime()
+    }
+    class FileIndexer {
+      +build(roots): Promise~FileIndex~
+      +status()
+      +search(parsed): FileHit[]
+      +open(path, reveal)
+      -shouldSkip(name)
+    }
+    class TodoService {
+      +list(): Todo[]
+      +add(title, dueAt): Todo
+      +toggle(id): Todo
+      +remove(id)
+      +scheduleReminders()
+      -fireReminder(todo)
+    }
+    class Notifier {
+      +send(title, body)
+    }
+    class IPCController {
+      +registerAll()
+      -wrap(handler)
+    }
+
+    Settings *-- AIConfig
+    Settings *-- GeneralConfig
+    FileIndex *-- FileEntry
+    FileHit --|> FileEntry
+    ChatMessage o-- FileHit
+    ChatTurn o-- FileHit
+    ParsedQuery o-- TimeRange
+
+    IPCController ..> Store
+    IPCController ..> AIService
+    IPCController ..> TodoService
+    IPCController ..> FileIndexer
+    IPCController ..> WindowManager
+    IPCController ..> NLPParser
+    AIService ..> RulesEngine
+    AIService ..> Store
+    NLPParser ..> FileIndexer
+    TodoService ..> Store
+    TodoService ..> Notifier
+    WindowManager ..> TrayManager
+    FileIndexer ..> Store

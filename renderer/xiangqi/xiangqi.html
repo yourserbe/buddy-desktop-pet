@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; worker-src 'self'; connect-src 'none'" />
+  <title>象棋 · 楚河汉界</title>
+  <link rel="stylesheet" href="xiangqi.css" />
+  <link rel="stylesheet" href="../pvp/pvp-ui.css" />
+</head>
+<body>
+  <div class="xq-app">
+    <header class="ui-winbar">
+      <div class="brand"><span class="brand-mark">象</span><span>楚河汉界 · 中国象棋</span></div>
+      <div class="spacer"></div>
+      <div class="win-controls">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化"><span></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原"><span></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭">✕</button>
+      </div>
+    </header>
+
+    <main class="xq-layout">
+      <section class="board-panel">
+        <div class="board-head">
+          <div><span class="eyebrow">CHINESE CHESS</span><h1>楚河汉界</h1></div>
+          <div class="turn-pill" id="xq-turn"><i></i><span>红方走棋</span></div>
+        </div>
+        <div class="board-wrap">
+          <canvas id="xq-board" width="540" height="600" aria-label="中国象棋棋盘"></canvas>
+          <div id="xq-pieces" class="pieces"></div>
+        </div>
+        <div class="board-foot"><span>点击棋子查看合法走法，再点击亮点落子</span><span id="xq-check">将军提示会自动高亮</span></div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="card hero-card">
+          <span class="eyebrow">对局设置</span>
+          <h2>选择你的挑战</h2>
+          <label class="field-label" for="xq-mode">对局模式</label>
+          <select id="xq-mode">
+            <option value="single" selected>单机 · 对战 AI</option>
+            <option value="pvp">联机 · 双人对弈</option>
+          </select>
+          <label class="field-label" for="xq-difficulty">AI 难度</label>
+          <select id="xq-difficulty">
+            <option value="easy">简单 · 适合入门</option>
+            <option value="normal" selected>普通 · 稳步攻防</option>
+            <option value="hard">困难 · 深度计算</option>
+            <option value="unbeatable">无法击败 · 最强引擎</option>
+          </select>
+          <div class="difficulty-desc" id="xq-difficulty-desc">兼顾棋力与思考速度，适合日常对局。</div>
+          <button class="primary" id="xq-new" type="button">开始新对局</button>
+          <button id="xq-surrender" type="button">联机认输</button>
+        </section>
+
+        <section class="card pvp-card" id="xq-pvp" hidden></section>
+
+        <section class="card status-card">
+          <div class="status-row"><span>当前局面</span><b id="xq-status">等待红方走棋</b></div>
+          <div class="status-row"><span>已走回合</span><b id="xq-ply">0</b></div>
+          <div class="status-row"><span>引擎思考</span><b id="xq-engine">—</b></div>
+          <div class="actions">
+            <button id="xq-undo" type="button">悔棋</button>
+            <button id="xq-flip" type="button">翻转棋盘</button>
+          </div>
+        </section>
+
+        <section class="card history-card">
+          <div class="card-title"><span>棋谱记录</span><small id="xq-history-count">0 手</small></div>
+          <ol id="xq-history" class="history-list"><li class="empty">新对局尚未开始</li></ol>
+        </section>
+
+        <section class="rules-card">
+          <b>行棋规则</b>
+          <p>马走日、象走田、炮隔子打、车直线、兵过河可横走。将帅不能照面，不能走出九宫。</p>
+        </section>
+      </aside>
+    </main>
+    <div id="xq-toast" class="toast"></div>
+  </div>
+  <script type="module" src="xiangqi.js"></script>
+</body>
+</html>

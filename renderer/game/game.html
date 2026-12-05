@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>雷霆战机</title>
+  <link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="ui-winbar" data-win="game">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>雷霆战机</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+    <header class="game-head">
+      <div class="brand"><span class="brand-icon">✈</span><b>雷霆战机</b><span class="brand-sub">THUNDER STRIKER</span></div>
+      <div class="wallet">
+        <span class="wallet-item coin" title="金币">◈ <b id="wallet-coins">0</b></span>
+        <span class="wallet-item gem" title="钻石">◆ <b id="wallet-gems">0</b></span>
+        <span class="wallet-item exp" title="改装经验：升级战机与配件">🧪 <b id="wallet-exp">0</b></span>
+        <span class="wallet-item role" id="wallet-role" title="当前出战角色">Lv.1</span>
+      </div>
+      <button id="btn-home" class="head-btn" type="button">⌂ 主菜单</button>
+    </header>
+
+    <main class="game-main">
+      <!-- ───────── 主菜单 ───────── -->
+      <section id="screen-home" class="screen is-active">
+        <div class="home-hero">
+          <div class="home-title">雷霆战机</div>
+          <div class="home-sub" id="home-sub">第一章 · 云层防线</div>
+          <div class="home-ship"><canvas id="home-canvas" width="280" height="200"></canvas></div>
+        </div>
+        <div class="home-actions">
+          <button id="home-start" class="big-btn primary" type="button">⚔ 开始闯关</button>
+          <div class="home-grid">
+            <button id="home-quests" class="big-btn" type="button">📜 任务<span id="home-quests-badge" class="badge is-hidden">0</span></button>
+            <button id="home-endless" class="big-btn" type="button">♾ 无尽模式</button>
+            <button id="home-dungeons" class="big-btn" type="button">🗝 每日副本</button>
+            <button id="home-codex" class="big-btn" type="button">📖 飞机图鉴</button>
+            <button id="home-profile" class="big-btn span-2" type="button">👤 角色形象 · 宝箱 <span id="home-chest-count">0/5</span></button>
+            <button id="home-hangar" class="big-btn" type="button">🛠 机库 · 改装</button>
+            <button id="home-shop" class="big-btn" type="button">🎁 宝箱商店</button>
+          </div>
+        </div>
+        <div class="home-foot">
+          <span>当前出战：<b id="home-plane">猎鹰</b></span>
+          <span id="home-progress">已通关 0 / 60 关</span>
+        </div>
+      </section>
+
+      <!-- ───────── 关卡选择 ───────── -->
+      <section id="screen-levels" class="screen">
+        <div class="screen-head">
+          <h2>⚔ 战役关卡</h2>
+          <div class="head-actions">
+            <button id="levels-story" class="back-btn" type="button">📖 剧情回顾</button>
+            <button class="back-btn" type="button" data-go="home">← 返回</button>
+          </div>
+        </div>
+        <div id="difficulty-bar" class="difficulty-bar" role="tablist" aria-label="难度选择"></div>
+        <div id="level-list" class="level-list"></div>
+        <p class="screen-note">通关解锁下一关。首次通关奖励宝箱与钻石，重打只奖励金币。困难 / 英雄需达成解锁条件，各档进度独立。Boss 关开战前会先看作战简报。</p>
+      </section>
+
+      <!-- ───────── 飞机图鉴 ───────── -->
+      <section id="screen-codex" class="screen">
+        <div class="screen-head">
+          <h2>📖 飞机图鉴</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div id="codex-summary" class="codex-summary"></div>
+        <div id="codex-grid" class="codex-grid"></div>
+        <p class="screen-note">每架战机都有独立外形（机翼、尾撑、变后掠翼、飞翼、鸭翼、星环各不一样），三台机甲由不同战机的形态特点融合而成，并各有战斗特性。未获得的机型显示为黑色剪影并挂锁。R / SR 可从普通宝箱与首通宝箱开出，SSR / UR 需要高级宝箱或高品质通关宝箱，机甲由两架不同的满级战机合成。</p>
+      </section>
+
+      <!-- ───────── 任务 ───────── -->
+      <section id="screen-quests" class="screen">
+        <div class="screen-head">
+          <h2>📜 任务</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div class="quest-tabs">
+          <button class="tab is-active" type="button" data-quest-tab="main">主线任务</button>
+          <button class="tab" type="button" data-quest-tab="daily">日常任务 · 每日 0 点重置</button>
+        </div>
+        <div id="quest-list" class="quest-list"></div>
+        <p class="screen-note">任务进度由战斗、开箱、改装、副本自动累计；主线需按顺序领取。奖励含金币、钻石、改装经验与宝箱。</p>
+      </section>
+
+      <!-- ───────── 无尽模式 ───────── -->
+      <section id="screen-endless" class="screen">
+        <div class="screen-head">
+          <h2>♾ 无尽模式</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div class="mode-card">
+          <div class="mode-icon">♾</div>
+          <h3>波次无限 · 打到阵亡为止</h3>
+          <p class="muted">敌机会一波比一波厚、一波比一波快。没有终点，只有你能撑到第几波。阵亡后按抵达波次结算金币、钻石与改装经验。</p>
+          <div id="endless-best" class="mode-stats"></div>
+          <button id="endless-start" class="big-btn primary" type="button">开始挑战</button>
+        </div>
+        <div class="mode-tips">
+          <p>· 每 3 波额外给 1 钻石，改装经验随波次线性增长。</p>
+          <p>· 无尽成绩计入日常任务「无尽一游」与主线「无尽试炼」。</p>
+        </div>
+      </section>
+
+      <!-- ───────── 每日副本 ───────── -->
+      <section id="screen-dungeons" class="screen">
+        <div class="screen-head">
+          <h2>🗝 每日副本</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div id="dungeon-list" class="dungeon-list"></div>
+        <p class="screen-note">每日 0 点重置。开始挑战即消耗 1 次，中途退出不退还；钻石可购买额外次数（每日最多 5 次）。</p>
+      </section>
+
+      <!-- ───────── 角色形象 · 游戏账号 ───────── -->
+      <section id="screen-profile" class="screen">
+        <div class="screen-head">
+          <h2>👤 角色形象 · 游戏账号</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div class="profile-grid">
+          <div class="profile-card">
+            <div class="profile-avatar">
+              <img id="profile-avatar-img" alt="桌宠形象" />
+              <span id="profile-avatar-fallback">🐱</span>
+            </div>
+            <b id="profile-name" class="profile-name">我的桌宠</b>
+            <div id="profile-skin" class="muted">内置形象</div>
+            <div class="profile-level">Lv.<b id="profile-level">1</b> · 经验 <span id="profile-exp">0 / 100</span> · 属性点 <b id="profile-points">0</b></div>
+            <div id="profile-attrs" class="profile-attrs"></div>
+          </div>
+          <div class="profile-col">
+            <div class="profile-box">
+              <h3>📅 每日签到</h3>
+              <p id="profile-checkin" class="muted">连续签到 0 天</p>
+              <button id="profile-checkin-btn" class="action-btn" type="button">今日签到 +20 经验</button>
+            </div>
+            <div class="profile-box">
+              <h3>✅ 桌宠每日任务</h3>
+              <div id="profile-tasks" class="task-list"></div>
+            </div>
+            <div class="profile-box">
+              <h3>✈ 属性加成当前战机</h3>
+              <div id="profile-plane" class="muted">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="chest-head">
+          <h3>🎁 宝箱存放栏 <span id="chest-count" class="muted">0 / 5</span></h3>
+          <span class="muted">通关宝箱自动存入，倒计时结束后点击开启</span>
+        </div>
+        <div id="chest-slots" class="chest-slots"></div>
+        <p class="screen-note">青铜 60 秒 · 白银 5 分钟 · 黄金 10 分钟 · 钻石 1 小时 · 传奇 3 小时。存放栏最多 5 个，满了以后新宝箱自动折算金币与钻石。</p>
+      </section>
+
+      <!-- ───────── 战斗 ───────── -->
+      <section id="screen-battle" class="screen battle-screen">
+        <div class="battle-wrap">
+          <div class="battle-hud">
+            <span id="battle-level">1-1 云端巡逻</span>
+            <span id="battle-mode" class="hud-mode is-hidden">无尽 · 第 1 波</span>
+            <span class="hud-hp">HP <b id="battle-hp">100</b>/<span id="battle-hpmax">100</span></span>
+            <span>分数 <b id="battle-score">0</b></span>
+            <button id="battle-pause" class="hud-btn" type="button">⏸ 暂停</button>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="game-canvas" width="480" height="800"></canvas>
+            <!-- Boss 专属独立血条：固定在战场顶部、条上是 Boss 名字，不与小兵血条混用 -->
+            <div id="boss-health" class="boss-health is-hidden" aria-live="polite">
+              <div class="boss-health-top">
+                <span class="boss-health-tag">⚠ BOSS</span>
+                <span id="boss-health-name">—</span>
+                <span id="boss-health-num">0 / 0</span>
+              </div>
+              <div class="boss-health-track"><i id="boss-health-fill"></i><span class="boss-health-grid"></span></div>
+            </div>
+            <div id="battle-overlay" class="battle-overlay is-hidden">
+              <div id="battle-overlay-title">暂停</div>
+              <p id="battle-overlay-tip">按 P 或点击继续</p>
+              <button id="battle-resume" class="big-btn primary" type="button">继续战斗</button>
+              <button id="battle-quit" class="big-btn" type="button">退出关卡</button>
+            </div>
+          </div>
+          <p class="battle-tip">方向键 / WASD 移动 · 鼠标锁定在战场内，指针已换成科技准星 · 自动射击 · P 暂停 · 拾取 ⚡ 超频 / ✚ 治疗 / ⛨ 护盾</p>
+        </div>
+      </section>
+
+      <!-- ───────── 结算 ───────── -->
+      <section id="screen-result" class="screen">
+        <div class="result-card">
+          <div id="result-title" class="result-title">任务完成</div>
+          <div id="result-stars" class="result-stars">★★★</div>
+          <div class="result-stats">
+            <div><span>得分</span><b id="result-score">0</b></div>
+            <div><span>击落</span><b id="result-kills">0</b></div>
+            <div><span>金币</span><b id="result-coins">+0</b></div>
+            <div><span>钻石</span><b id="result-gems">+0</b></div>
+            <div><span>改装经验</span><b id="result-exp">+0</b></div>
+          </div>
+          <div id="result-box" class="result-box is-hidden">🎁 首次通关奖励：普通宝箱 ×1（去商店开启）</div>
+          <div class="result-actions">
+            <button id="result-chests" class="big-btn is-hidden" type="button">🎁 去宝箱存放栏</button>
+            <button id="result-next" class="big-btn primary" type="button">下一关</button>
+            <button id="result-retry" class="big-btn" type="button">再打一次</button>
+            <button id="result-back" class="big-btn" type="button">返回关卡</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───────── 机库 ───────── -->
+      <section id="screen-hangar" class="screen">
+        <div class="screen-head">
+          <h2>🛠 机库</h2>
+          <button class="back-btn" type="button" data-go="home">← 返回</button>
+        </div>
+        <div class="hangar-grid">
+          <div class="hangar-col">
+            <h3>我的战机 <span id="hangar-count" class="muted"></span></h3>
+            <div id="plane-list" class="plane-list"></div>
+          </div>
+          <div class="hangar-col">
+            <h3>合成工坊</h3>
+            <div id="selected-plane" class="selected-plane">点左侧战机查看详情</div>
+            <div class="synth-box">
+              <label>材料 A <select id="synth-a"></select></label>
+              <label>材料 B <select id="synth-b"></select></label>
+              <div class="synth-actions">
+                <button id="btn-synth-plane" class="action-btn" type="button">同款合成升级</button>
+                <button id="btn-synth-mech" class="action-btn" type="button">满级合成机甲</button>
+              </div>
+              <label class="mech-upgrade">机甲升级材料 <select id="mech-material"></select></label>
+              <button id="btn-upgrade-mech" class="action-btn" type="button">机甲升级（消耗满级战机 + 金币）</button>
+            </div>
+            <div id="wargod-panel" class="wargod-panel"></div>
+            <h3>配件仓库</h3>
+            <div id="part-list" class="part-list"></div>
+            <h3>改装升级 <span class="muted">改装经验 + 金币</span></h3>
+            <div id="upgrade-box" class="upgrade-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───────── 商店 ───────── -->
+      <section id="screen-shop" class="screen">
+        <div class="screen-head">
+          <h2>🎁 宝箱商店</h2>
+          <div class="head-actions">
+            <button id="shop-to-chests" class="back-btn" type="button">🎁 去宝箱存放栏</button>
+            <button class="back-btn" type="button" data-go="home">← 返回</button>
+          </div>
+        </div>
+        <button id="shop-odds" class="odds-entry" type="button">📊 奖池概率</button>
+        <div class="shop-grid">
+          <article class="shop-card normal">
+            <div class="shop-icon">📦</div>
+            <h3>普通宝箱</h3>
+            <p>R / SR / SSR 战机与配件，附带金币钻石。</p>
+            <div class="shop-price">◈ 200 金币</div>
+            <button class="buy-btn" type="button" data-box="normal" data-currency="coin" data-count="1">单抽 ×1</button>
+            <button class="buy-btn ten" type="button" data-box="normal" data-currency="coin" data-count="10">十连抽 ×10</button>
+          </article>
+          <article class="shop-card premium">
+            <div class="shop-icon">💎</div>
+            <h3>高级宝箱</h3>
+            <p>SR / SSR / UR 战机与配件，高稀有度产出。</p>
+            <div class="shop-price">◆ 60 钻石</div>
+            <button class="buy-btn premium" type="button" data-box="premium" data-currency="diamond" data-count="1">单抽 ×1</button>
+            <button class="buy-btn premium ten" type="button" data-box="premium" data-currency="diamond" data-count="10">十连抽 ×10</button>
+          </article>
+        </div>
+        <div class="shop-note">
+          <p>稀有度：<b class="r-R">R</b> &lt; <b class="r-SR">SR</b> &lt; <b class="r-SSR">SSR</b> &lt; <b class="r-UR">UR</b>。同款同级战机可合成升级，5 次满级（Lv.6）；两架不同款满级战机可合成机甲战机，机甲满级 Lv.10。</p>
+          <p>金币与钻石均来自闯关，全部本地存档，不涉及任何联网付费。</p>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast"></div>
+
+
+    <!-- 章节剧情弹层：3D 机甲 AI 与桌宠对话 -->
+    <div id="story-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel story-panel">
+        <div class="story-head">
+          <span id="story-chapter" class="muted">第一章 · 云层防线</span>
+          <button id="story-skip" class="story-skip" type="button">跳过剧情 ✕</button>
+        </div>
+        <div class="story-stage">
+          <div id="story-avatar" class="story-avatar">🤖</div>
+          <div class="story-bubble">
+            <b id="story-speaker">铁砧</b>
+            <p id="story-text"></p>
+          </div>
+        </div>
+        <div id="story-progress" class="story-progress"></div>
+        <button id="story-next" class="big-btn primary" type="button">继续 ▶</button>
+      </div>
+    </div>
+
+    <!-- Boss 作战简报弹层 -->
+    <div id="boss-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel boss-panel">
+        <div class="boss-head">
+          <div id="boss-icon" class="boss-icon">🛡</div>
+          <div>
+            <div id="boss-name" class="boss-name">钢铁指挥官 · 泰坦-01</div>
+            <div id="boss-title" class="muted">第一章最终关 · 旗舰守卫</div>
+          </div>
+        </div>
+        <div id="boss-traits" class="boss-traits"></div>
+        <h4>技能特性</h4>
+        <ul id="boss-skills" class="boss-skills"></ul>
+        <h4>打法要点</h4>
+        <ol id="boss-tips" class="boss-tips"></ol>
+        <details class="boss-dialogue">
+          <summary>💬 战前对话</summary>
+          <div id="boss-dialogue"></div>
+        </details>
+        <div class="boss-actions">
+          <button id="boss-fight" class="big-btn primary" type="button">开战</button>
+          <button id="boss-cancel" class="big-btn" type="button">撤退</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 开箱奖励弹层 -->
+    <div id="box-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel">
+        <div class="modal-title">宝箱开启！</div>
+        <div id="box-reward-icon" class="reward-icon">🎉</div>
+        <div id="box-reward-name" class="reward-name"></div>
+        <div id="box-reward-detail" class="reward-detail"></div>
+        <button id="box-close" class="big-btn primary" type="button">收下奖励</button>
+      </div>
+    </div>
+
+    <!-- 奖池概率弹层：数值全部由主进程 catalog.boxes 派生 -->
+    <div id="odds-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel odds-panel">
+        <div id="odds-title" class="modal-title">奖池概率</div>
+        <div class="odds-tabs" id="odds-tabs"></div>
+        <div id="odds-body" class="odds-body"></div>
+        <p id="odds-note" class="odds-note"></p>
+        <button id="odds-close" class="big-btn primary" type="button">知道了</button>
+      </div>
+    </div>
+
+    <!-- 十连结果弹层：10 张卡片一次展示 -->
+    <div id="box10-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel box10-panel">
+        <div class="modal-title">十连结果</div>
+        <div id="box10-grid" class="box10-grid"></div>
+        <button id="box10-close" class="big-btn primary" type="button">全部收下</button>
+      </div>
+    </div>
+
+    <!-- 熔炼二次确认弹层 -->
+    <div id="smelt-modal" class="modal is-hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel smelt-panel">
+        <div class="modal-title">熔炼确认</div>
+        <p id="smelt-detail" class="smelt-detail"></p>
+        <p class="screen-note">熔炼不可撤销，出战飞机与机甲不可熔炼。</p>
+        <div class="smelt-actions">
+          <button id="smelt-cancel" class="big-btn" type="button">取消</button>
+          <button id="smelt-confirm" class="big-btn primary" type="button">确认熔炼</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

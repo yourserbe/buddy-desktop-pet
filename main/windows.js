@@ -1,0 +1,690 @@
+'use strict';
+
+/**
+ * 窗口管理：宠物窗（透明/无边框/置顶）与单一复用的面板窗。
+ * 贴边吸附判定、面板锚定均在 main 进程以主屏 workArea 为准。
+ */
+
+const path = require('node:path');
+const { BrowserWindow, screen } = require('electron');
+const {
+  IPC,
+  VIEWS,
+  EDGE_SNAP,
+  DRAG_TICK_MS,
+  DRAG_TICK_MIN_MS,
+  DRAG_TICK_MAX_MS,
+  HALF_VISIBLE_PX,
+  HIDDEN_OPACITY
+} = require('./constants');
+
+/**
+ * 拖拽跟随节拍（毫秒）。
+ *
+ * 历史缺陷：DRAG_TICK_MS 曾忘记从 constants.js 导出，这里解构得到 undefined，
+ * `setInterval(fn, undefined)` 被 Node 视为 1ms，实测 ~99Hz 驱动 setPosition，
+ * 与系统光标渲染争抢 → 拖拽时光标发飘、桌宠卡顿。
+ * 这里做二次钳制：即使常量再次缺失/被改坏，也绝不会退回 1ms 的失控高频。
+ * @type {number}
+ */
+const DRAG_TICK_SAFE_MS = (() => {
+  const DEFAULT_MS = 16;
+  // 绝对下限：无论常量被改成什么，都不允许低于 8ms（≈125Hz），
+  // 否则会重新退回与系统光标渲染争抢的高频 setPosition。
+  const ABSOLUTE_FLOOR_MS = 8;
+  const raw = Number(DRAG_TICK_MS);
+  const low = Number.isFinite(Number(DRAG_TICK_MIN_MS)) ? Number(DRAG_TICK_MIN_MS) : DEFAULT_MS;
+  const high = Number.isFinite(Number(DRAG_TICK_MAX_MS)) ? Number(DRAG_TICK_MAX_MS) : DEFAULT_MS;
+  // 上下界自身也必须是有限值，否则 Math.min/Math.max 会产出 NaN → setInterval 退回 1ms。
+  if (!Number.isFinite(raw)) return DEFAULT_MS;
+  const clamped = Math.min(Math.max(low, high), Math.max(Math.min(low, high), Math.round(raw)));
+  if (!Number.isFinite(clamped)) return DEFAULT_MS;
+  return Math.max(ABSOLUTE_FLOOR_MS, clamped);
+})();
+
+const PRELOAD_PATH = path.join(__dirname, '..', 'preload', 'preload.js');
+const PET_URL = 'buddy://app/pet/pet.html';
+const PANEL_URL = 'buddy://app/panel/panel.html';
+/** 抠图工作台（编辑器）页面。 */
+const EDITOR_URL = 'buddy://app/cutout-editor/editor.html';
+
+/**
+ * 数值区间限制。
+ * @param {number} value 输入值
+ * @param {number} min 最小值
+ * @param {number} max 最大值
+ * @returns {number} 限制后的值
+ */
+function clamp(value, min, max) {
+  const low = Math.min(min, max);
+  const high = Math.max(min, max);
+  return Math.min(Math.max(value, low), high);
+}
+
+/**
+ * 创建窗口管理器。
+ * @returns {object} WindowManager
+ */
+function createWindowManager() {
+  /** @type {BrowserWindow|null} */
+  let petWindow = null;
+  /** @type {BrowserWindow|null} */
+  let panelWindow = null;
+  /** @type {BrowserWindow|null} 抠图工作台（编辑器）单例窗。 */
+  let editorWindow = null;
+  /** @type {string|null} */
+  let hiddenEdge = null;
+  /** @type {object|null} */
+  let preHideBounds = null;
+  /**
+   * 上一次真正下发给系统的鼠标穿透状态（含 forward 标志）。
+   * 用于去重：setIgnoreMouseEvents 是系统级窗口属性变更，重复下发同一状态
+   * 既浪费 IPC/系统调用，又会在 Windows 上造成无谓的命中测试翻转。
+   * @type {{ignore: boolean, forward: boolean}|null}
+   */
+  let appliedMouseIgnore = null;
+
+  /**
+   * 下发鼠标穿透状态（带去重）。
+   *
+   * ⚠️ forward 必须恒为 true（v3.7.1 修复）。
+   *
+   * 旧实现允许调用方传 forward=false（moveToScreen / snapToEdge / restore /
+   * setMouseIgnored 的半隐藏分支都这么传），一旦下发 `setIgnoreMouseEvents(false)`
+   * （不带 options），窗口就变成「不穿透 **且不转发鼠标移动**」：
+   *   - 渲染层再也收不到 pointermove，`commitMousePassThrough` 只能停在最后一次的
+   *     旧坐标上，而 `mouseIgnored` 缓存仍是 true，于是永远不会再发「变穿透」；
+   *   - 结果是 220x260 的整块透明矩形**永久**吃掉桌面点击，用户只能退出软件恢复。
+   *   这正是「举起文件后屏幕一大片点不了」的根因。
+   *
+   * 因此这里不再接受 forward 参数：无论「变可交互」还是「变穿透」，都带
+   * { forward: true }。forward 只影响「穿透时是否仍把鼠标移动转发给窗口」，
+   * 保持 true 不会让窗口吞点击，只保证渲染层永远能自己切回穿透。
+   *
+   * @param {boolean} ignore 是否穿透
+   * @returns {void}
+   */
+  function applyIgnoreMouseEvents(ignore) {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const nextIgnore = Boolean(ignore);
+    if (appliedMouseIgnore && appliedMouseIgnore.ignore === nextIgnore) return;
+    petWindow.setIgnoreMouseEvents(nextIgnore, { forward: true });
+    appliedMouseIgnore = { ignore: nextIgnore, forward: true };
+  }
+
+  /** @returns {object} 主屏工作区 */
+  function getWorkArea() {
+    try {
+      return screen.getPrimaryDisplay().workArea;
+    } catch {
+      return { x: 0, y: 0, width: 1280, height: 720 };
+    }
+  }
+
+  /**
+   * 取「指定屏幕坐标所在显示器」的工作区（v3.7.1）。
+   *
+   * 旧实现无论目标在哪都用主屏 workArea 做 clamp，多屏环境下文件在副屏时
+   * Buddy 会被强行拉回主屏（用户看到的「乱定位」）。这里按点定位显示器，
+   * 点不落在任何显示器上（异常坐标）时回退主屏，绝不抛错。
+   *
+   * @param {number} x 屏幕逻辑坐标 X
+   * @param {number} y 屏幕逻辑坐标 Y
+   * @returns {object} 该显示器的工作区
+   */
+  function getWorkAreaForPoint(x, y) {
+    try {
+      if (Number.isFinite(x) && Number.isFinite(y)
+          && typeof screen.getDisplayNearestPoint === 'function') {
+        const display = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) });
+        if (display && display.workArea && display.workArea.width > 0 && display.workArea.height > 0) {
+          return display.workArea;
+        }
+      }
+    } catch { /* 读不到显示器信息时回退主屏 */ }
+    return getWorkArea();
+  }
+
+  /** @returns {object} Electron webPreferences 安全基线 */
+  function webPreferences() {
+    return {
+      preload: PRELOAD_PATH,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: false
+    };
+  }
+
+  /** @returns {BrowserWindow} 宠物窗（复用） */
+  function createPetWindow() {
+    if (petWindow && !petWindow.isDestroyed()) return petWindow;
+    const workArea = getWorkArea();
+    // 新窗口的穿透状态必须从「未知」重新起步，否则去重缓存会让首次下发被跳过。
+    appliedMouseIgnore = null;
+    petWindow = new BrowserWindow({
+      width: 220,
+      height: 260,
+      x: Math.round(workArea.x + workArea.width - 250),
+      y: Math.round(workArea.y + workArea.height - 290),
+      transparent: true,
+      frame: false,
+      resizable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      fullscreenable: false,
+      show: true,
+      webPreferences: webPreferences()
+    });
+    petWindow.loadURL(PET_URL);
+    return petWindow;
+  }
+
+  /** @returns {BrowserWindow} 面板窗（复用） */
+  function createPanelWindow() {
+    if (panelWindow && !panelWindow.isDestroyed()) return panelWindow;
+    panelWindow = new BrowserWindow({
+      width: 480,
+      height: 640,
+      minWidth: 400,
+      minHeight: 480,
+      frame: false,
+      backgroundColor: '#10132b',
+      resizable: true,
+      alwaysOnTop: false,
+      skipTaskbar: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    panelWindow.loadURL(`${PANEL_URL}?view=chat`);
+    return panelWindow;
+  }
+
+  /**
+   * 打开或聚焦「抠图工作台」窗口（单例）。
+   *
+   * 编辑器是独立页面（renderer/cutout-editor/），与画板 / 剪辑工具窗同一套安全基线：
+   * contextIsolation + sandbox + 白名单 preload；普通系统边框便于用户拖拽与最小化。
+   * 图片数据不经过窗口创建参数，只存在主进程会话里，由编辑器用白名单 IPC 主动取回，
+   * 避免把十几 MB 的 dataURL 塞进 URL。
+   *
+   * @param {{onClosed?: function}} [options] onClosed 仅在新建窗口时绑定一次
+   * @returns {{window: BrowserWindow|null, created: boolean}} 窗口句柄与是否新建
+   */
+  function createEditorWindow(options = {}) {
+    if (editorWindow && !editorWindow.isDestroyed()) {
+      return { window: editorWindow, created: false };
+    }
+    editorWindow = new BrowserWindow({
+      width: 960,
+      height: 680,
+      minWidth: 820,
+      minHeight: 560,
+      title: '抠图工作台',
+      backgroundColor: '#10132b',
+      // v2.8.0：无框 + 自绘科技风标题栏（File/Edit 菜单随之消失）。
+      frame: false,
+      autoHideMenuBar: true,
+      resizable: true,
+      alwaysOnTop: false,
+      skipTaskbar: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    editorWindow.loadURL(EDITOR_URL);
+    editorWindow.once('ready-to-show', () => {
+      if (editorWindow && !editorWindow.isDestroyed()) editorWindow.show();
+    });
+    editorWindow.on('closed', () => {
+      editorWindow = null;
+      if (typeof options.onClosed === 'function') options.onClosed();
+    });
+    return { window: editorWindow, created: true };
+  }
+
+  /**
+   * 让已打开的编辑器窗口重新加载（用于面板换了另一张图再点「手动抠图」）。
+   * 未打开或已销毁时静默返回。
+   */
+  function reloadEditorWindow() {
+    if (!editorWindow || editorWindow.isDestroyed()) return;
+    const contents = editorWindow.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    contents.reload();
+    editorWindow.focus();
+  }
+
+  /** 关闭抠图工作台（未打开时静默返回）。 */
+  function closeEditorWindow() {
+    if (!editorWindow || editorWindow.isDestroyed()) {
+      editorWindow = null;
+      return;
+    }
+    const win = editorWindow;
+    editorWindow = null;
+    win.close();
+  }
+
+  /** @type {NodeJS.Timeout|null} */
+  let dragTimer = null;
+  /** 抓取点相对窗口左上角的偏移（DIP），拖拽全程保持不变。 */
+  let dragOffset = { x: 0, y: 0 };
+
+  /**
+   * 开始拖拽跟随。
+   *
+   * 为什么放在主进程：渲染进程拿不到可靠的屏幕坐标。
+   *  - PointerEvent.screenX/screenY 在本版 Electron 实测恒等于 clientX/clientY（假值）；
+   *  - window.screenX 与 clientX 相加虽能凑出屏幕坐标，但窗口位置回报相对事件存在
+   *    不确定的滞后，二者一旦错帧就会把位移放大（实测出现过 120px 拖出 376px 的过冲）。
+   * 主进程的 screen.getCursorScreenPoint() 直接读操作系统光标，与 setPosition 同一套
+   * DIP 坐标，不存在换算与错帧，是唯一可靠的事实源。
+   *
+   * 每 tick 都用「光标 − 偏移」算绝对位置，不做增量累加，因此不会漂移、不会震荡。
+   */
+  function dragStart() {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    dragStop();
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = petWindow.getBounds();
+    if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) ||
+        !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)) return;
+    dragOffset = { x: cursor.x - bounds.x, y: cursor.y - bounds.y };
+    // 兜底：抓取点必须落在窗口内（含少量容差）。若系统光标读数异常（远程会话、无显示
+    // 器等环境会返回漂移值），按窗口中心起拖，避免第一帧把窗口甩到天边。
+    const insideX = dragOffset.x >= -40 && dragOffset.x <= bounds.width + 40;
+    const insideY = dragOffset.y >= -40 && dragOffset.y <= bounds.height + 40;
+    if (!insideX || !insideY) {
+      dragOffset = { x: Math.round(bounds.width / 2), y: Math.round(bounds.height / 2) };
+    }
+    dragTimer = setInterval(() => {
+      if (!petWindow || petWindow.isDestroyed()) {
+        dragStop();
+        return;
+      }
+      const point = screen.getCursorScreenPoint();
+      const [x, y] = petWindow.getPosition();
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          !Number.isFinite(dragOffset.x) || !Number.isFinite(dragOffset.y)) return;
+      const nextX = Math.round(point.x - dragOffset.x);
+      const nextY = Math.round(point.y - dragOffset.y);
+      if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;
+      // 位置没变就不下发，省掉无意义的 setPosition 调用（点击、静止按住时）。
+      if (nextX !== x || nextY !== y) petWindow.setPosition(nextX, nextY);
+    }, DRAG_TICK_SAFE_MS);
+    // 拖拽期间不参与 unref 计时，避免应用因没有活跃句柄而提前退出。
+    if (typeof dragTimer.unref === 'function') dragTimer.unref();
+  }
+
+  /** 停止拖拽跟随（幂等）。 */
+  function dragStop() {
+    if (!dragTimer) return;
+    clearInterval(dragTimer);
+    dragTimer = null;
+  }
+
+  /**
+   * 结束拖拽：立即停止跟随，并按真实光标位置做贴边判定。
+   * @param {{snap?: boolean}} [options] snap=false 时只停止跟随（拖拽被取消）
+   * @returns {{snapped: boolean, edge?: string}} 判定结果
+   */
+  function dragEnd(options = {}) {
+    dragStop();
+    if (options && options.snap === false) return { snapped: false };
+    const point = screen.getCursorScreenPoint();
+    return drop({ screenX: point.x, screenY: point.y });
+  }
+
+  /**
+   * 增量移动宠物窗（逻辑坐标）。
+   * @param {number} dx 水平增量
+   * @param {number} dy 垂直增量
+   */
+  function moveBy(dx, dy) {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const [x, y] = petWindow.getPosition();
+    const nextX = Math.round(x + (Number(dx) || 0));
+    const nextY = Math.round(y + (Number(dy) || 0));
+    // v3.6.3：自由活动每帧位移不足 1px 时取整后原地不动。
+    // 位置没变就不下发 —— 多余的 setPosition 会让 Windows 重新合成桌面图层，
+    // 表现为桌面 / 任务栏无谓刷新。
+    if (nextX === x && nextY === y) return;
+    petWindow.setPosition(nextX, nextY);
+  }
+
+  /**
+   * 让桌宠平滑走到指定屏幕坐标（文件互动动画由主进程驱动，避免渲染层坐标不可信）。
+   *
+   * v3.7.1 两处修复：
+   *  1. **不再下发 forward:false**。旧实现在这里强制「不穿透且不转发」，举起动画
+   *     一结束窗口就再也收不到 pointermove，渲染层穿透判定死锁，整块矩形永久
+   *     吞掉桌面点击（必须退出软件才恢复）。
+   *  2. **按目标点所在显示器取工作区**。旧实现恒用主屏 workArea 做 clamp，
+   *     文件在副屏 / 壁纸跨屏时会把 Buddy 强行拉回主屏，表现为「乱定位」。
+   *
+   * @param {number} screenX 目标点 X（屏幕逻辑坐标）
+   * @param {number} screenY 目标点 Y（屏幕逻辑坐标）
+   * @param {number} duration 时长（毫秒）
+   * @returns {Promise<void>} 移动完成
+   */
+  function moveToScreen(screenX, screenY, duration = 800) {
+    if (!petWindow || petWindow.isDestroyed()) return Promise.resolve();
+    const targetScreenX = Number(screenX);
+    const targetScreenY = Number(screenY);
+    // 文件互动请求偶尔会缺坐标；NaN 传给 BrowserWindow.setPosition 会触发
+    // Electron 主进程未捕获异常弹窗。缺坐标时保持原地，绝不执行非法移动。
+    if (!Number.isFinite(targetScreenX) || !Number.isFinite(targetScreenY)) return Promise.resolve();
+    dragStop();
+    restore();
+    petWindow.setOpacity(1);
+    // 移动期间保持可接收（Buddy 要能被点到），但**必须带 forward**，
+    // 否则移动结束后渲染层再也收不到指针事件，穿透无法恢复。
+    applyIgnoreMouseEvents(false);
+    const workArea = getWorkAreaForPoint(targetScreenX, targetScreenY);
+    const bounds = petWindow.getBounds();
+    const targetX = clamp(targetScreenX - bounds.width / 2, workArea.x, workArea.x + workArea.width - bounds.width);
+    const targetY = clamp(targetScreenY - bounds.height + 24, workArea.y, workArea.y + workArea.height - bounds.height);
+    const startX = bounds.x;
+    const startY = bounds.y;
+    const ms = Math.max(0, Math.min(5000, Number(duration) || 0));
+    if (!ms) {
+      petWindow.setPosition(Math.round(targetX), Math.round(targetY));
+      notifyPassthroughRefresh();
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const startedAt = Date.now();
+      const timer = setInterval(() => {
+        if (!petWindow || petWindow.isDestroyed()) {
+          clearInterval(timer);
+          resolve();
+          return;
+        }
+        const t = Math.min(1, (Date.now() - startedAt) / ms);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const nextX = Math.round(startX + (targetX - startX) * eased);
+        const nextY = Math.round(startY + (targetY - startY) * eased);
+        if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) {
+          clearInterval(timer);
+          notifyPassthroughRefresh();
+          resolve();
+          return;
+        }
+        petWindow.setPosition(nextX, nextY);
+        if (t >= 1) {
+          clearInterval(timer);
+          // 走完了：必须让渲染层按新位置重判穿透，否则它仍按旧坐标认为
+          // 「指针在可交互元素上」，留下一块永久吞点击的透明矩形。
+          notifyPassthroughRefresh();
+          resolve();
+        }
+      }, 16);
+    });
+  }
+
+  /**
+   * 通知渲染层「窗口位置已变，立即重判穿透」（v3.7.1）。
+   *
+   * 渲染层的命中判定基于窗口内坐标（clientX/clientY），窗口被主进程移动后
+   * 这些坐标全部失效；不重判就会留下吞点击的死区。发送失败不影响主流程。
+   * @returns {void}
+   */
+  function notifyPassthroughRefresh() {
+    try {
+      sendToPet(IPC.PET_PASSTHROUGH_REFRESH, { at: Date.now() });
+    } catch { /* 通知失败不改变窗口状态 */ }
+  }
+
+  /**
+   * 贴边半隐藏。
+   * @param {'left'|'right'|'top'|'bottom'} edge 吸附边
+   * @param {object} [bounds] 原始窗口位置
+   */
+  function snapToEdge(edge, bounds) {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    dragStop();
+    const workArea = getWorkArea();
+    const current = bounds || petWindow.getBounds();
+    if (!hiddenEdge) preHideBounds = { ...current };
+
+    let x = current.x;
+    let y = current.y;
+    if (edge === 'left') {
+      x = workArea.x - (current.width - HALF_VISIBLE_PX);
+      y = clamp(y, workArea.y, workArea.y + workArea.height - current.height);
+    } else if (edge === 'right') {
+      x = workArea.x + workArea.width - HALF_VISIBLE_PX;
+      y = clamp(y, workArea.y, workArea.y + workArea.height - current.height);
+    } else if (edge === 'top') {
+      y = workArea.y - (current.height - HALF_VISIBLE_PX);
+      x = clamp(x, workArea.x, workArea.x + workArea.width - current.width);
+    } else if (edge === 'bottom') {
+      y = workArea.y + workArea.height - HALF_VISIBLE_PX;
+      x = clamp(x, workArea.x, workArea.x + workArea.width - current.width);
+    } else {
+      return;
+    }
+
+    petWindow.setPosition(Math.round(x), Math.round(y));
+    petWindow.setOpacity(HIDDEN_OPACITY);
+    // 保持接收鼠标事件，露出的小块才能触发 pointerenter 恢复。
+    applyIgnoreMouseEvents(false);
+    hiddenEdge = edge;
+  }
+
+  /** 从半隐藏恢复完整显示并回到吸附前位置。 */
+  function restore() {
+    if (!petWindow || petWindow.isDestroyed() || !hiddenEdge) return;
+    dragStop();
+    petWindow.setOpacity(1);
+    if (preHideBounds) {
+      const workArea = getWorkArea();
+      const bounds = petWindow.getBounds();
+      const x = clamp(preHideBounds.x, workArea.x, workArea.x + workArea.width - bounds.width);
+      const y = clamp(preHideBounds.y, workArea.y, workArea.y + workArea.height - bounds.height);
+      petWindow.setPosition(Math.round(x), Math.round(y));
+    }
+    hiddenEdge = null;
+    preHideBounds = null;
+  }
+
+  /**
+   * 拖拽松手判定：鼠标或窗口边缘进入 40px 范围内即吸附。
+   * @param {{screenX: number, screenY: number, width?: number, height?: number}} payload 松手信息
+   * @returns {{snapped: boolean, edge?: string}} 判定结果
+   */
+  function drop(payload = {}) {
+    if (!petWindow || petWindow.isDestroyed()) return { snapped: false };
+    const workArea = getWorkArea();
+    const bounds = petWindow.getBounds();
+    const cursorX = Number.isFinite(payload.screenX) ? payload.screenX : bounds.x + bounds.width / 2;
+    const cursorY = Number.isFinite(payload.screenY) ? payload.screenY : bounds.y + bounds.height / 2;
+
+    const distances = {
+      left: Math.min(Math.abs(cursorX - workArea.x), Math.abs(bounds.x - workArea.x)),
+      right: Math.min(
+        Math.abs(workArea.x + workArea.width - cursorX),
+        Math.abs(workArea.x + workArea.width - (bounds.x + bounds.width))
+      ),
+      top: Math.min(Math.abs(cursorY - workArea.y), Math.abs(bounds.y - workArea.y)),
+      bottom: Math.min(
+        Math.abs(workArea.y + workArea.height - cursorY),
+        Math.abs(workArea.y + workArea.height - (bounds.y + bounds.height))
+      )
+    };
+
+    let edge = null;
+    let best = EDGE_SNAP;
+    for (const key of Object.keys(distances)) {
+      if (distances[key] < best) {
+        best = distances[key];
+        edge = key;
+      }
+    }
+    if (!edge) return { snapped: false };
+    snapToEdge(edge, bounds);
+    return { snapped: true, edge };
+  }
+
+  /** 隐藏到托盘（面板一并隐藏）。 */
+  function hideToTray() {
+    if (petWindow && !petWindow.isDestroyed()) petWindow.hide();
+    if (panelWindow && !panelWindow.isDestroyed()) panelWindow.hide();
+  }
+
+  /** 从托盘显示宠物窗。 */
+  function show() {
+    if (!petWindow || petWindow.isDestroyed()) createPetWindow();
+    restore();
+    petWindow.show();
+  }
+
+  /** @returns {boolean} 宠物窗是否可见 */
+  function isVisible() {
+    return Boolean(petWindow && !petWindow.isDestroyed() && petWindow.isVisible());
+  }
+
+  /** @returns {boolean} 是否处于贴边半隐藏状态 */
+  function isHidden() {
+    return Boolean(hiddenEdge);
+  }
+
+  /** 将面板锚定到宠物窗右侧（空间不足放左侧），并 clamp 到 workArea。 */
+  function anchorPanel() {
+    if (!panelWindow || panelWindow.isDestroyed()) return;
+    const workArea = getWorkArea();
+    const petBounds = petWindow && !petWindow.isDestroyed()
+      ? petWindow.getBounds()
+      : { x: workArea.x + 40, y: workArea.y + 40, width: 220, height: 260 };
+    const panelBounds = panelWindow.getBounds();
+
+    let x = petBounds.x + petBounds.width + 12;
+    if (x + panelBounds.width > workArea.x + workArea.width) {
+      x = petBounds.x - panelBounds.width - 12;
+    }
+    x = clamp(x, workArea.x, workArea.x + workArea.width - panelBounds.width);
+    const y = clamp(petBounds.y, workArea.y, workArea.y + workArea.height - panelBounds.height);
+    panelWindow.setPosition(Math.round(x), Math.round(y));
+  }
+
+  /**
+   * 打开或复用面板并切换视图。
+   * @param {string} view chat / todo / settings
+   */
+  function openPanel(view) {
+    const targetView = VIEWS.includes(view) ? view : 'chat';
+    if (!panelWindow || panelWindow.isDestroyed()) createPanelWindow();
+    anchorPanel();
+    if (!panelWindow.isVisible()) panelWindow.show();
+    panelWindow.focus();
+    const sendView = () => sendToPanel(IPC.PANEL_SET_VIEW, { view: targetView });
+    if (panelWindow.webContents.isLoading()) {
+      panelWindow.webContents.once('did-finish-load', sendView);
+    } else {
+      sendView();
+    }
+  }
+
+  /**
+   * 向宠物窗推送事件。
+   * @param {string} channel IPC 事件通道
+   * @param {object} payload 事件负载
+   */
+  function sendToPet(channel, payload) {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const contents = petWindow.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    contents.send(channel, payload);
+  }
+
+  /**
+   * v3.4.4：切换宠物窗鼠标穿透。
+   * ignore=true 时鼠标事件落到桌面，仅用 forward 保留移动监听，
+   * 让渲染层能判定何时重新进入角色 / 按钮的可交互区域。
+   *
+   * forward:true 不可关闭：一旦窗口真正穿透，渲染层就再也收不到任何指针事件，
+   * 也就永远无法把窗口切回「可交互」，动态穿透会变成单向死锁。
+   * 真正造成光标异常的是「高频反复翻转」，而不是 forward 本身，
+   * 因此这里做状态去重：与上次下发完全相同就不再触碰系统级窗口属性。
+   */
+  function setMouseIgnored(ignore) {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    // 半隐藏态露出的一小块必须始终可接收事件以触发 pointerenter 恢复。
+    // 注意：这里也必须走 forward:true，否则窗口会变成「不转发」，渲染层再也
+    // 收不到 pointermove，动态穿透就此死锁（v3.7.1）。
+    if (hiddenEdge) {
+      applyIgnoreMouseEvents(false);
+      return;
+    }
+    applyIgnoreMouseEvents(Boolean(ignore));
+  }
+
+  /**
+   * 向面板窗推送事件。
+   * @param {string} channel IPC 事件通道
+   * @param {object} payload 事件负载
+   */
+  function sendToPanel(channel, payload) {
+    if (!panelWindow || panelWindow.isDestroyed()) return;
+    const contents = panelWindow.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    contents.send(channel, payload);
+  }
+
+  /**
+   * 统一事件分发（主进程 → 渲染进程）。
+   * @param {string} channel 事件通道
+   * @param {object} payload 事件负载
+   */
+  function send(channel, payload) {
+    if (channel === IPC.PET_REMIND || channel === IPC.PET_EMOTE || channel === IPC.FILE_INTERACTION_EVENT) {
+      sendToPet(channel, payload);
+    } else if (channel === IPC.APPEARANCE_CHANGED) {
+      // 换肤需要宠物窗即时生效，同时让面板预览保持一致；窗口已销毁时静默返回。
+      sendToPet(channel, payload);
+      sendToPanel(channel, payload);
+    } else if (channel === IPC.THEME_CHANGED) {
+      // 主题只作用于界面容器：双窗即时应用；宠物窗的角色立绘不受影响。
+      sendToPet(channel, payload);
+      sendToPanel(channel, payload);
+    } else if (channel === IPC.ROLE_EDITOR_RESULT) {
+      // 抠图工作台产物只回面板：编辑器窗口自己不需要收到，宠物窗也不参与。
+      sendToPanel(channel, payload);
+    } else {
+      sendToPanel(channel, payload);
+    }
+  }
+
+  return {
+    createPetWindow,
+    createPanelWindow,
+    createEditorWindow,
+    reloadEditorWindow,
+    closeEditorWindow,
+    moveBy,
+    moveToScreen,
+    dragStart,
+    dragEnd,
+    dragStop,
+    drop,
+    restore,
+    snapToEdge,
+    hideToTray,
+    show,
+    isVisible,
+    isHidden,
+    setMouseIgnored,
+    openPanel,
+    anchorPanel,
+    send,
+    sendToPet,
+    sendToPanel,
+    getPetWindow: () => petWindow,
+    getPanelWindow: () => panelWindow,
+    getEditorWindow: () => editorWindow
+  };
+}
+
+module.exports = { createWindowManager, clamp };

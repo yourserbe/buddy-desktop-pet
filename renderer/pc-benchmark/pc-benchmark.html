@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>硬件概览 · 本机配置与跑分</title>
+  <link rel="stylesheet" href="pc-benchmark.css" />
+</head>
+<body>
+  <div id="pb-app">
+    <header class="ui-winbar" data-win="pc-benchmark">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy 硬件概览</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <div class="pb-banner">
+      <span class="pb-banner-icon">◈</span>
+      <div><b>本机检测 · 完全离线：</b>只读取系统信息，不联网、不上传任何硬件数据、不修改任何设置。<b>分数与「击败占比」为内置基准库的离线估算</b>，不是在线排行榜。</div>
+    </div>
+
+    <div class="pb-layout">
+      <aside class="pb-side">
+        <section class="pb-card pb-score-card">
+          <div class="pb-score-label">本机综合得分</div>
+          <div class="pb-score-value" id="pb-score">—</div>
+          <div class="pb-score-bar"><i id="pb-score-fill"></i></div>
+          <div class="pb-score-title" id="pb-title">正在检测…</div>
+          <div class="pb-beat">击败全球约 <b id="pb-percentile">—</b>% 的电脑</div>
+          <div class="pb-offline">内置基准 · 离线估算 · 不上传</div>
+        </section>
+
+        <section class="pb-card pb-parts-card">
+          <h2>分项得分</h2>
+          <div id="pb-parts-list" class="pb-parts-list"></div>
+          <p class="pb-parts-note">综合分按 CPU 32% / 显卡 30% / 内存 20% / 磁盘 12% / 系统 6% 加权。</p>
+        </section>
+
+        <section class="pb-card pb-actions-card">
+          <button id="pb-rescan" class="pb-btn pb-btn-primary" type="button">重新检测</button>
+          <button id="pb-export" class="pb-btn" type="button">导出报告</button>
+          <p class="pb-privacy">检测过程只调用本机只读查询；报告默认只保存在你手动选择的位置。</p>
+        </section>
+      </aside>
+
+      <main class="pb-main">
+        <div class="pb-main-head">
+          <div>
+            <span class="pb-eyebrow">HARDWARE PROFILE</span>
+            <h1>硬件详细信息</h1>
+          </div>
+          <span id="pb-source" class="pb-source">等待检测</span>
+        </div>
+
+        <div id="pb-loading" class="pb-loading">
+          <div class="pb-spinner"></div>
+          <b>正在本机读取硬件信息…</b>
+          <span>不会联网，也不会修改系统设置</span>
+        </div>
+
+        <div id="pb-details" class="pb-details dd-hidden"></div>
+      </main>
+    </div>
+
+    <div id="pb-toast" class="pb-toast dd-hidden" role="status"></div>
+  </div>
+  <script type="module" src="pc-benchmark.js"></script>
+</body>
+</html>

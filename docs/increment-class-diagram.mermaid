@@ -1,0 +1,104 @@
+classDiagram
+    class Settings {
+      +ai: AIConfig
+      +indexDirs: string[]
+      +general: GeneralConfig
+      +appearance: AppearanceConfig
+      +search: SearchConfig
+    }
+    class AppearanceConfig {
+      +type: AppearanceType
+      +skin: SkinId
+      +model: string
+    }
+    class SearchConfig {
+      +enabled: boolean
+      +provider: string
+      +baseUrl: string
+      +apiKey: string
+      +engine: string
+    }
+    class SearchDigest {
+      +query: string
+      +title: string
+      +points: string[]
+      +sources: SearchSource[]
+      +provider: string
+      +fetchedAt: number
+    }
+    class SearchSource {
+      +title: string
+      +url: string
+    }
+    class PetEmotePayload {
+      +emote: string
+      +action: string
+      +bubble: string
+      +source: string
+      +ts: number
+    }
+    class ChatTurn {
+      +reply: string
+      +usedAI: boolean
+      +fallbackReason: string
+      +kind: string
+      +files: FileHit[]
+      +digest: SearchDigest
+      +notice: string
+    }
+    class SearchService {
+      +needsWebSearch(text): boolean
+      +searchWeb(query, cfg): Promise~SearchDigest|null~
+      +searchDDG(query, signal): Promise~SearchDigest|null~
+      +searchWikipedia(query, signal): Promise~SearchDigest|null~
+      +buildSearchDigest(raw, query, provider): SearchDigest|null
+      +buildDigestReply(text, digest): string
+      +createCustomProvider(cfg): Provider
+      -withTimeout(ms): AbortSignal
+    }
+    class AIService {
+      +chat(text, aiCfg, digest): Promise~ChatTurn~
+      +buildRequestBody(text, cfg): object
+      +buildRequestBodyWithDigest(text, cfg, digest): object
+      +buildContextMessage(digest): object
+      -callOpenAI(text, cfg, digest)
+    }
+    class Store {
+      +getSettings()
+      +setSettings(patch)
+      +maskSettings()
+    }
+    class IPCController {
+      +registerAll(deps)
+      +handleChat(text, deps)
+      +emit(channel, payload)
+    }
+    class Buddy3D {
+      -scene: Scene
+      -camera: PerspectiveCamera
+      -renderer: WebGLRenderer
+      -mesh: Group
+      +createBuddy3D(canvas, opts): Promise~Buddy3D~
+      +rotateBy(dx, dy)
+      +playEmote(emote)
+      +dispose()
+      +loadGLB(url): Promise~boolean~
+    }
+    class PetView {
+      +applyAppearance(cfg)
+      +ensure3D()
+      +playEmote(payload)
+      +react()
+    }
+
+    Settings *-- AppearanceConfig
+    Settings *-- SearchConfig
+    SearchDigest o-- SearchSource
+    ChatTurn o-- SearchDigest
+    IPCController ..> SearchService
+    IPCController ..> AIService
+    IPCController ..> Store
+    AIService ..> SearchDigest
+    SearchService ..> SearchDigest
+    PetView ..> Buddy3D : 动态 import()
+    Buddy3D ..> AppearanceConfig

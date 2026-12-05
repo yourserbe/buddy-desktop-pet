@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>贪吃蛇大作战</title>
+  <link rel="stylesheet" href="snake-battle.css" />
+</head>
+<body>
+  <div id="snake-app">
+    <header class="ui-winbar" data-win="snake-battle">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>贪吃蛇大作战</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <main class="snake-screens">
+      <!-- 大厅 -->
+      <section id="screen-lobby" class="screen is-active" data-screen="lobby">
+        <div class="sky-glow"></div>
+        <div class="lobby-top">
+          <div class="profile-card">
+            <div id="profile-avatar" class="profile-avatar"></div>
+            <div class="profile-copy">
+              <b id="profile-name">贪吃蛇玩家</b>
+              <span id="profile-skin">经典红 · 皮肤工坊可更换</span>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button class="round-btn" type="button" data-nav="lobby" title="大厅">⌂</button>
+            <button class="round-btn" type="button" data-nav="rank" title="排行榜">♛</button>
+            <button class="round-btn" type="button" data-nav="shop" title="皮肤工坊">✦</button>
+            <button class="round-btn" type="button" id="sound-btn" title="音效">♪</button>
+          </div>
+          <div class="wallet">
+            <span class="coin-icon">●</span>
+            <b id="coin-count">0</b>
+            <small>对局金币</small>
+          </div>
+        </div>
+
+        <div class="lobby-left">
+          <div class="left-title">今日目标</div>
+          <button class="task-chip" type="button" data-task="food"><span>★</span><b>吃 30 颗星星</b><small>对局结算奖励</small></button>
+          <button class="task-chip" type="button" data-task="length"><span>⌁</span><b>长度达到 100</b><small>对局结算奖励</small></button>
+          <button class="task-chip" type="button" data-task="rank"><span>♛</span><b>进入前 3 名</b><small>排名越高金币越多</small></button>
+          <p class="no-pay-note">纯对局奖励 · 无任何付费入口</p>
+        </div>
+
+        <div class="lobby-center">
+          <canvas id="snake-preview" width="360" height="440" aria-label="当前时装预览"></canvas>
+          <div class="skin-badge" id="active-skin-badge">经典红</div>
+        </div>
+
+        <div class="lobby-right">
+          <div class="mode-card mode-endless" data-start="endless" role="button" tabindex="0">
+            <div class="mode-title">无尽模式</div>
+            <div class="mode-sub">吃星星 · 躲蛇身 · 冲排名</div>
+            <div class="mode-snake"><span></span><span></span><span></span></div>
+            <button class="mode-play" type="button">开始游戏</button>
+          </div>
+          <div class="mode-side">
+            <div class="mode-card mode-team" data-start="team" role="button" tabindex="0">
+              <div class="mode-title">团战模式</div>
+              <div class="mode-sub">红蓝阵营 · 额外金币</div>
+              <div class="tiny-snakes"><i></i><i></i></div>
+            </div>
+            <button class="mode-card mode-shop" type="button" data-nav="shop">
+              <div class="mode-title">皮肤工坊</div>
+              <div class="mode-sub">金币购买 · 直接装备</div>
+              <div class="shop-ghost">✦</div>
+            </button>
+          </div>
+          <div class="mode-small-row">
+            <button class="mode-small" type="button" data-nav="rank">排行榜</button>
+            <button class="mode-small" type="button" data-nav="shop">图鉴</button>
+            <button class="mode-small" type="button" data-nav="bag">背包</button>
+          </div>
+        </div>
+
+        <nav class="lobby-nav" aria-label="大厅导航">
+          <button class="nav-btn is-active" data-nav="lobby" type="button">⌂ 大厅</button>
+          <button class="nav-btn" data-nav="rank" type="button">♛ 排行榜</button>
+          <button class="nav-btn" data-nav="shop" type="button">✦ 图鉴</button>
+          <button class="nav-btn" data-nav="bag" type="button">▣ 背包</button>
+          <span class="lobby-tip">排名奖励可兑换全部时装</span>
+        </nav>
+      </section>
+
+      <!-- 对局 -->
+      <section id="screen-game" class="screen" data-screen="game">
+        <canvas id="game-canvas" aria-label="贪吃蛇对局画布"></canvas>
+        <div class="hud-left">
+          <div class="hud-title">本局排行</div>
+          <ol id="live-leaderboard" class="live-leaderboard"></ol>
+        </div>
+        <div class="hud-center">
+          <span>长度 <b id="hud-length">12</b></span>
+          <span>击杀 <b id="hud-kills">0</b></span>
+          <span>排名 <b id="hud-rank">10</b>/10</span>
+          <span class="mode-hud" id="hud-mode">无尽模式</span>
+          <button id="fullscreen-btn" class="hud-fullscreen" type="button" title="全屏对局">⛶ 全屏</button>
+        </div>
+        <div id="hunt-warning" class="hud-alert dd-hidden" role="status"></div>
+        <div id="edge-warning" class="hud-alert hud-alert-edge dd-hidden" role="status"></div>
+        <div class="hud-right">
+          <canvas id="mini-map" width="150" height="110" aria-label="小地图"></canvas>
+          <div class="mini-label">全场</div>
+        </div>
+        <div id="joystick" class="joystick" aria-label="方向摇杆"><div id="joystick-knob" class="joystick-knob"></div></div>
+        <button id="boost-btn" class="boost-btn" type="button" aria-label="加速">⚡<small>加速</small></button>
+        <button id="quit-game" class="quit-game" type="button">结束本局</button>
+        <div class="control-tip"><span id="pointer-status">鼠标已锁定</span> · 移动鼠标 / 摇杆转向（准星为方向指示）· 按住空格或左键加速 · Esc 解除锁定 · F 全屏</div>
+      </section>
+
+      <!-- 结算 -->
+      <section id="screen-result" class="screen" data-screen="result">
+        <div class="result-bg"></div>
+        <button class="result-back" type="button" data-nav="lobby">← 返回大厅</button>
+        <div class="result-card">
+          <div class="result-ribbon">游戏结束</div>
+          <div class="result-left">
+            <canvas id="result-snake" width="220" height="330" aria-label="结算形象"></canvas>
+            <div id="result-percentile" class="result-percentile">超越了 0% 的对局</div>
+          </div>
+          <div class="result-right">
+            <div class="result-stat"><span>最终长度</span><b id="result-length">0</b></div>
+            <div class="result-stat"><span>击杀数量</span><b id="result-kills">0</b></div>
+            <div class="result-stat"><span>最终排名</span><b id="result-rank">10</b></div>
+            <div class="result-reward">
+              <h3>本局排名奖励</h3>
+              <div id="reward-breakdown" class="reward-breakdown"></div>
+              <div class="reward-total"><span class="coin-icon">●</span><b id="result-coins">0</b></div>
+            </div>
+            <button id="play-again" class="big-play" type="button">再来一局</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 皮肤工坊 / 图鉴 / 背包 -->
+      <section id="screen-shop" class="screen" data-screen="shop">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" data-nav="lobby">← 返回</button>
+          <h1 id="shop-title">皮肤工坊</h1>
+          <div class="wallet wallet-dark"><span class="coin-icon">●</span><b id="shop-coins">0</b><small>对局金币</small></div>
+        </div>
+        <p class="shop-note" id="shop-note">所有时装只使用对局排名奖励兑换。没有抽奖、没有付费入口。</p>
+        <div id="skin-grid" class="skin-grid"></div>
+      </section>
+
+      <!-- 排行榜 -->
+      <section id="screen-rank" class="screen" data-screen="rank">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" data-nav="lobby">← 返回</button>
+          <h1>本机排行榜</h1>
+          <div class="wallet wallet-dark"><span class="coin-icon">●</span><b id="rank-coins">0</b><small>对局金币</small></div>
+        </div>
+        <div id="rank-summary" class="rank-summary"></div>
+        <div id="rank-list" class="rank-list"></div>
+      </section>
+    </main>
+
+    <div id="snake-toast" class="snake-toast dd-hidden" role="status"></div>
+  </div>
+  <script type="module" src="snake-battle.js"></script>
+</body>
+</html>

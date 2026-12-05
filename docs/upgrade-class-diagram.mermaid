@@ -1,0 +1,93 @@
+classDiagram
+    class AIConfig {
+      +baseUrl: string
+      +apiKey: string
+      +model: string
+      +timeoutMs: number
+      +replyStyle: ReplyStyle
+    }
+    class AppearanceConfig {
+      +type: string
+      +skin: string
+      +model: string
+      +style3d: MechStyleId
+    }
+    class Settings {
+      +ai: AIConfig
+      +appearance: AppearanceConfig
+      +theme: object
+    }
+    class UserRole {
+      +id: string
+      +name: string
+      +createdAt: number
+      +bytes: number
+      +source: string
+      +previousSkin: string
+    }
+    class MechPreset {
+      +id: MechStyleId
+      +label: string
+      +bodyColor: number
+      +glowColor: number
+      +headStyle: string
+      +shoulderStyle: string
+      +shape: string
+    }
+    class AIService {
+      +SYSTEM_PROMPT: string
+      +systemPromptFor(name): string
+      +smartSystemPromptFor(name, opts): string
+      +buildRequestBody(text, cfg): object
+      +buildRequestBodyWithDigest(text, cfg, digest): object
+    }
+    class NlpService {
+      +parse(text, now): ParsedQuery
+      +classifyResponseIntent(text, opts): ResponseIntent
+    }
+    class UserRolesService {
+      +add(dataUrl, opts): UserRole
+      +rename(id, name): UserRole
+      +list(): UserRole[]
+      +remove(id): void
+      +has(id): boolean
+      -resolvePath(id): string
+    }
+    class Constants {
+      +petNameFor(appearance, roles): string
+      +STYLE3D_IDS: string[]
+      +ROLE_RENAME: string
+    }
+    class IPCController {
+      +registerAll(deps)
+      +handleChat(text, deps)
+      -validSkin(skin, roles): boolean
+      -validStyle3d(value): boolean
+    }
+    class Buddy3D {
+      +MECH_PRESETS: object
+      +createBuddy3D(canvas, opts): object
+      -buildMech(preset): void
+      -buildOrb(preset): void
+    }
+    class PanelView {
+      -currentPetName: string
+      -nameReady: Promise
+      +applyPetName(appearance, resolvedName)
+      +setView(view)
+    }
+    class ChatView {
+      +setPetName(name)
+    }
+
+    Settings *-- AIConfig
+    Settings *-- AppearanceConfig
+    AIService ..> NlpService : intent hint
+    IPCController ..> Constants
+    IPCController ..> AIService
+    IPCController ..> UserRolesService
+    IPCController ..> Buddy3D : style3d via appearance:set
+    UserRolesService *-- UserRole
+    Buddy3D *-- MechPreset
+    PanelView ..> ChatView : setPetName(name)
+    PanelView ..> Constants : getState.currentPetName

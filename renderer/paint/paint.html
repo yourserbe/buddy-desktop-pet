@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>Buddy 画板 · 专业绘图工作台</title>
+  <link rel="stylesheet" href="./paint.css" />
+</head>
+<body>
+  <div class="paint-root">
+    <header class="ui-winbar" data-win="paint">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy Studio · 画板</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-version">v3.7.0</div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <header class="paint-menubar">
+      <div class="menu-cluster" aria-label="文件操作">
+        <button id="new-doc" class="tool-btn" type="button" title="新建文档">＋ 新建</button>
+        <button id="act-save" class="tool-btn is-primary" type="button" title="导出 PNG（Ctrl+S）；有选区时只导出选区">导出 PNG</button>
+      </div>
+      <div class="menu-cluster" aria-label="编辑操作">
+        <button id="act-undo" class="tool-btn" type="button" title="撤销（Ctrl+Z）">↶</button>
+        <button id="act-redo" class="tool-btn" type="button" title="重做（Ctrl+Shift+Z）">↷</button>
+        <button id="act-clear" class="tool-btn" type="button" title="清空当前图层">清空图层</button>
+      </div>
+      <div class="menu-cluster paint-doc-title">
+        <span class="doc-dot"></span><span id="document-name">未命名画作</span><small id="document-size">1200 × 800 px</small>
+      </div>
+      <div class="menu-cluster view-cluster">
+        <button id="zoom-out" class="tool-btn icon-only" type="button" title="缩小">−</button>
+        <button id="zoom-fit" class="tool-btn" type="button" title="适合窗口">适合</button>
+        <button id="zoom-in" class="tool-btn icon-only" type="button" title="放大">＋</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+      </div>
+    </header>
+
+    <div class="paint-workspace">
+      <aside class="paint-toolrail" aria-label="绘图工具">
+        <button class="rail-tool is-active" data-tool="brush" type="button" title="画笔 B">✎</button>
+        <button class="rail-tool" data-tool="pencil" type="button" title="铅笔 P">✐</button>
+        <button class="rail-tool" data-tool="eraser" type="button" title="橡皮 E">⌫</button>
+        <button class="rail-tool" data-tool="select" type="button" title="选区 M（框选后可拖动移动，Delete 清除）">⬚</button>
+        <span class="rail-separator"></span>
+        <button class="rail-tool" data-tool="line" type="button" title="直线 L（Shift 吸附 45°，Alt 从中心）">╱</button>
+        <button class="rail-tool" data-tool="rectangle" type="button" title="矩形 R（Shift 正方形，Alt 从中心）">▭</button>
+        <button class="rail-tool" data-tool="ellipse" type="button" title="椭圆 O（Shift 正圆，Alt 从中心）">◯</button>
+        <button class="rail-tool" data-tool="fill" type="button" title="油漆桶 F">▨</button>
+        <button class="rail-tool" data-tool="eyedropper" type="button" title="吸色 I（或按住 Alt 点击）">◉</button>
+        <button class="rail-tool" data-tool="text" type="button" title="文字 T">T</button>
+        <span class="rail-separator"></span>
+        <button class="rail-tool" data-tool="hand" type="button" title="抓手 H（空格键临时切换）">✋</button>
+        <button class="rail-tool" data-tool="zoom" type="button" title="缩放 Z">⌕</button>
+        <div class="rail-colors">
+          <span id="foreground-color" class="foreground-color" title="前景色"></span>
+          <span id="background-color" class="background-color" title="背景色"></span>
+        </div>
+      </aside>
+
+      <main id="canvas-viewport" class="paint-stage" aria-label="画布工作区">
+        <div id="canvas-frame" class="canvas-frame">
+          <canvas id="paint-canvas" width="1200" height="800"></canvas>
+          <canvas id="overlay-canvas" class="overlay-canvas" width="1200" height="800"></canvas>
+          <div id="selection-overlay" class="selection-overlay is-hidden"></div>
+        </div>
+        <div id="empty-canvas-hint" class="canvas-hint is-hidden">使用左侧工具开始创作</div>
+      </main>
+
+      <aside class="paint-inspector" aria-label="属性与图层">
+        <section class="inspector-section tool-options">
+          <div class="section-heading"><h2>工具选项</h2><span id="active-tool-name">画笔</span></div>
+          <div id="brush-options" class="option-stack">
+            <label class="range-field"><span>大小</span><input id="brush-size" type="range" min="1" max="160" value="8" /><output id="brush-size-label">8 px</output></label>
+            <label class="range-field"><span>不透明度</span><input id="brush-opacity" type="range" min="1" max="100" value="100" /><output id="brush-opacity-label">100%</output></label>
+            <label class="range-field"><span>硬度</span><input id="brush-hardness" type="range" min="1" max="100" value="80" /><output id="brush-hardness-label">80%</output></label>
+            <label class="range-field"><span>平滑</span><input id="brush-smoothing" type="range" min="0" max="90" value="55" /><output id="brush-smoothing-label">55%</output></label>
+            <label class="check-field"><input id="pressure-check" type="checkbox" checked /> 压感灵敏度</label>
+          </div>
+          <div id="shape-options" class="option-stack is-hidden">
+            <label class="check-field"><input id="shape-fill" type="checkbox" /> 填充形状</label>
+            <label class="range-field"><span>线宽</span><input id="shape-width" type="range" min="1" max="80" value="4" /><output id="shape-width-label">4 px</output></label>
+            <p class="option-hint">Shift 约束角度 / 等比，Alt 从中心绘制</p>
+          </div>
+          <div id="fill-options" class="option-stack is-hidden">
+            <label class="range-field"><span>容差</span><input id="fill-tolerance" type="range" min="0" max="128" value="28" /><output id="fill-tolerance-label">28</output></label>
+            <p class="option-hint">容差越大，越容易把相近颜色一起填上</p>
+          </div>
+          <div id="select-options" class="option-stack is-hidden">
+            <p class="option-hint">拖动框选；在选区内拖动可移动内容；Delete 清除选区；Esc / Ctrl+D 取消选区。</p>
+            <button id="selection-clear" class="tool-btn" type="button">取消选区</button>
+            <span id="selection-info" class="option-hint">未选择区域</span>
+          </div>
+          <div id="text-options" class="option-stack is-hidden">
+            <label class="text-field"><span>文字</span><input id="text-input" type="text" value="Buddy Studio" maxlength="80" /></label>
+            <label class="text-field"><span>字号</span><input id="text-size" type="number" min="8" max="240" value="48" /></label>
+            <label class="text-field"><span>字体</span><select id="text-font"><option value="Microsoft YaHei">微软雅黑</option><option value="SimSun">宋体</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option></select></label>
+            <p class="option-hint">画布上会显示预览，点击即可落笔</p>
+          </div>
+        </section>
+
+        <section class="inspector-section color-section">
+          <div class="section-heading"><h2>颜色</h2><button id="swap-colors" class="mini-btn" type="button" title="交换前景/背景">⇄</button></div>
+          <div class="color-editor">
+            <input id="color-custom" type="color" value="#6fd8a8" title="自定义颜色" />
+            <div class="color-meta">
+              <input id="color-hex" type="text" value="#6FD8A8" maxlength="7" spellcheck="false" />
+              <div class="rgb-row"><label>R<input id="color-r" type="number" min="0" max="255" value="111" /></label><label>G<input id="color-g" type="number" min="0" max="255" value="216" /></label><label>B<input id="color-b" type="number" min="0" max="255" value="168" /></label></div>
+            </div>
+          </div>
+          <div id="color-row" class="swatch-grid" role="group" aria-label="常用颜色">
+            <button class="color-dot is-active" type="button" data-color="#6fd8a8" title="薄荷绿"></button>
+            <button class="color-dot" type="button" data-color="#1f2430" title="墨黑"></button>
+            <button class="color-dot" type="button" data-color="#ffffff" title="白"></button>
+            <button class="color-dot" type="button" data-color="#e5484d" title="红"></button>
+            <button class="color-dot" type="button" data-color="#f5a524" title="橙"></button>
+            <button class="color-dot" type="button" data-color="#2d9cdb" title="蓝"></button>
+            <button class="color-dot" type="button" data-color="#9b59b6" title="紫"></button>
+            <button class="color-dot" type="button" data-color="#ff7ba8" title="粉"></button>
+            <button class="color-dot" type="button" data-color="#f4d35e" title="黄"></button>
+            <button class="color-dot" type="button" data-color="#5cc8ff" title="青"></button>
+            <button class="color-dot" type="button" data-color="#7c8cff" title="靛"></button>
+            <button class="color-dot" type="button" data-color="#3a3f4b" title="石灰"></button>
+          </div>
+        </section>
+
+        <section class="inspector-section layers-section">
+          <div class="section-heading"><h2>图层 <span id="layer-count">1</span></h2><div class="layer-actions"><button id="layer-add" class="mini-btn" type="button" title="新建图层">＋</button><button id="layer-duplicate" class="mini-btn" type="button" title="复制图层">⧉</button><button id="layer-delete" class="mini-btn" type="button" title="删除图层">−</button></div></div>
+          <label class="layer-blend-field"><span>混合</span><select id="layer-blend"><option value="source-over">正常</option><option value="multiply">正片叠底</option><option value="screen">滤色</option><option value="overlay">叠加</option><option value="darken">变暗</option><option value="lighten">变亮</option><option value="difference">差值</option></select></label>
+          <label class="range-field layer-opacity"><span>不透明度</span><input id="layer-opacity" type="range" min="0" max="100" value="100" /><output id="layer-opacity-label">100%</output></label>
+          <div id="layer-list" class="layer-list"></div>
+          <div class="layer-order-actions"><button id="layer-up" class="tool-btn" type="button">上移一层</button><button id="layer-down" class="tool-btn" type="button">下移一层</button></div>
+          <div class="layer-order-actions"><button id="layer-merge" class="tool-btn" type="button" title="把当前图层合并到下方图层">向下合并</button><button id="layer-flip-h" class="tool-btn" type="button" title="水平翻转当前图层">水平翻转</button><button id="layer-flip-v" class="tool-btn" type="button" title="垂直翻转当前图层">垂直翻转</button></div>
+          <p class="option-hint">双击图层名可重命名</p>
+        </section>
+
+        <section class="inspector-section navigator-section">
+          <div class="section-heading"><h2>导航器</h2><span id="cursor-position">0, 0</span></div>
+          <canvas id="navigator-canvas" width="216" height="144"></canvas>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="paint-statusbar">
+      <span id="paint-status">就绪 · 本地创作，不会上传画布</span>
+      <span class="status-spacer"></span>
+      <span id="history-status">历史 0 / 40</span>
+      <span id="memory-status">图层 1</span>
+    </footer>
+
+    <div id="newdoc-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="新建文档">
+      <div class="modal-card">
+        <h3>新建文档</h3>
+        <p class="modal-note">会清空当前画布，可用 Ctrl+Z 之外的方式无法恢复，请先导出重要作品。</p>
+        <div class="modal-grid">
+          <label class="text-field"><span>宽度</span><input id="newdoc-width" type="number" min="64" max="4096" value="1200" /></label>
+          <label class="text-field"><span>高度</span><input id="newdoc-height" type="number" min="64" max="4096" value="800" /></label>
+        </div>
+        <div class="modal-presets">
+          <button class="tool-btn" type="button" data-size="1200x800">1200 × 800</button>
+          <button class="tool-btn" type="button" data-size="1920x1080">1920 × 1080</button>
+          <button class="tool-btn" type="button" data-size="1080x1080">1080 × 1080</button>
+          <button class="tool-btn" type="button" data-size="2480x3508">A4 · 300dpi</button>
+        </div>
+        <label class="text-field"><span>背景</span>
+          <select id="newdoc-bg">
+            <option value="#ffffff">白色</option>
+            <option value="transparent">透明</option>
+            <option value="custom">当前背景色</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button id="newdoc-cancel" class="tool-btn" type="button">取消</button>
+          <button id="newdoc-confirm" class="tool-btn is-primary" type="button">创建文档</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./paint.js"></script>
+</body>
+</html>

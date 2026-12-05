@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>地牢探险 · 星核之渊</title>
+  <link rel="stylesheet" href="dungeon.css" />
+</head>
+<body data-screen="loading">
+  <div id="dg-app">
+    <header class="ui-winbar" data-win="dungeon">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>地牢探险 · 星核之渊</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+    <header class="dg-head">
+      <div class="dg-brand">
+        <span class="dg-brand-icon">✦</span>
+        <div class="dg-brand-text"><b>地牢探险 · 星核之渊</b><small>STAR CORE ABYSS · v3.3.0</small></div>
+      </div>
+      <div class="dg-wallet">
+        <span class="dg-wallet-item" title="金币">◈ <b id="dg-wallet-coins">0</b></span>
+        <span class="dg-wallet-item" title="强化材料">✧ <b id="dg-wallet-materials">0</b></span>
+        <span class="dg-wallet-item" title="地牢等级">地牢 Lv.<b id="dg-wallet-level">1</b></span>
+        <span class="dg-wallet-item" title="桌宠养成等级（地图解锁依据）">养成 Lv.<b id="dg-wallet-profile">1</b></span>
+      </div>
+      <div class="dg-pet">
+        <img id="dg-pet-avatar" class="dg-avatar" alt="桌宠勇者立绘" draggable="false" />
+        <span id="dg-pet-name" class="dg-pet-name">我的桌宠</span>
+        <span id="dg-pet-class" class="dg-chip">未选职业</span>
+      </div>
+      <div class="dg-head-actions">
+        <button id="dg-btn-daily" class="dg-btn dg-btn-small" type="button">📅 每日签到</button>
+        <button id="dg-btn-class" class="dg-btn dg-btn-small" type="button">🎭 职业</button>
+        <button id="dg-btn-hall" class="dg-btn dg-btn-small" type="button">⌂ 大厅</button>
+      </div>
+    </header>
+
+    <main class="dg-main">
+      <!-- ───────── 1. 加载 ───────── -->
+      <section id="dg-screen-loading" class="dg-screen dg-active" data-screen="loading">
+        <div class="dg-loading">
+          <div class="dg-core"><span class="dg-core-ring"></span><span class="dg-core-star">✦</span></div>
+          <h1 class="dg-loading-title">星核之渊</h1>
+          <p id="dg-load-text" class="dg-loading-sub">正在唤醒星核…</p>
+          <div class="dg-load-track"><i id="dg-load-bar"></i></div>
+          <div id="dg-load-percent" class="dg-load-percent">0%</div>
+          <button id="dg-load-retry" class="dg-btn dg-btn-primary dg-hidden" type="button">重新连接</button>
+        </div>
+      </section>
+
+      <!-- ───────── 2. 首次剧情 ───────── -->
+      <section id="dg-screen-story" class="dg-screen" data-screen="story">
+        <div class="dg-story-panel">
+          <div class="dg-story-head">
+            <span>序章 · 星核之渊</span>
+            <button id="dg-story-skip" class="dg-text-btn" type="button">跳过剧情 ✕</button>
+          </div>
+          <div class="dg-story-stage">
+            <div class="dg-story-avatar-box">
+              <img id="dg-story-avatar" class="dg-story-avatar" alt="桌宠勇者" draggable="false" />
+              <span class="dg-story-avatar-fallback">🐾</span>
+            </div>
+            <div class="dg-story-bubble">
+              <b id="dg-story-speaker">勇者</b>
+              <p id="dg-story-text"></p>
+            </div>
+          </div>
+          <div id="dg-story-progress" class="dg-story-progress"></div>
+          <button id="dg-story-next" class="dg-btn dg-btn-primary" type="button">继续 ▶</button>
+        </div>
+      </section>
+
+      <!-- ───────── 3. 新手教程 ───────── -->
+      <section id="dg-screen-tutorial" class="dg-screen" data-screen="tutorial">
+        <div class="dg-screen-head">
+          <h2>⚔ 新手教程</h2>
+          <span id="dg-tutorial-step" class="dg-chip">1 / 4</span>
+        </div>
+        <div class="dg-tutorial-wrap">
+          <canvas id="dg-tutorial-canvas" width="960" height="420"></canvas>
+          <div class="dg-tutorial-hud">
+            <b id="dg-tutorial-title"></b>
+            <p id="dg-tutorial-text"></p>
+            <div id="dg-tutorial-progress" class="dg-tutorial-progress"></div>
+            <span id="dg-tutorial-hint" class="dg-muted"></span>
+            <span id="dg-tutorial-hp" class="dg-hp-pill"></span>
+          </div>
+        </div>
+        <div class="dg-tutorial-foot">
+          <p class="dg-muted">两块相邻训练区：先在左侧用 W A S D 走到发光标记，进入右侧战斗区完成攻击与格挡。</p>
+          <button id="dg-tutorial-back" class="dg-btn dg-btn-primary dg-hidden" type="button">返回大厅</button>
+        </div>
+      </section>
+
+      <!-- ───────── 4. 职业选择 ───────── -->
+      <section id="dg-screen-class" class="dg-screen" data-screen="class">
+        <div class="dg-screen-head">
+          <h2>🎭 选择职业</h2>
+          <span class="dg-muted">职业与适配武器由地牢图鉴下发；首次选择赠送一把适配的白板武器</span>
+        </div>
+        <div id="dg-class-grid" class="dg-class-grid"></div>
+        <div class="dg-screen-foot">
+          <button id="dg-class-skip" class="dg-btn" type="button">稍后再选 · 回大厅</button>
+        </div>
+      </section>
+
+      <!-- ───────── 5. 大厅 ───────── -->
+      <section id="dg-screen-hall" class="dg-screen" data-screen="hall">
+        <div class="dg-hall-layout">
+          <div class="dg-hall-canvas-wrap">
+            <canvas id="dg-hall-canvas" width="960" height="520"></canvas>
+            <div id="dg-hall-prompt" class="dg-hall-prompt dg-hidden"></div>
+          </div>
+          <aside class="dg-hall-side">
+            <div class="dg-card">
+              <h3>勇者档案</h3>
+              <div id="dg-hall-profile" class="dg-hall-profile"></div>
+            </div>
+            <div class="dg-card">
+              <h3>大厅设施</h3>
+              <ul id="dg-hall-list" class="dg-hall-list"></ul>
+            </div>
+            <div class="dg-card">
+              <h3>操作与签到</h3>
+              <p class="dg-muted dg-tight">W A S D 走动 · 靠近设施按 <b>E</b> 或直接点击交互点 · Esc 关闭面板</p>
+              <button id="dg-hall-daily" class="dg-btn dg-btn-primary dg-full" type="button">📅 每日签到</button>
+              <div id="dg-hall-daily-note" class="dg-muted dg-tight"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ───────── 6. 地图选择 ───────── -->
+      <section id="dg-screen-map" class="dg-screen" data-screen="map">
+        <div class="dg-screen-head">
+          <h2>🌀 副本传送点 · 选择地图</h2>
+          <span id="dg-map-unlock" class="dg-chip"></span>
+        </div>
+        <div id="dg-map-grid" class="dg-map-grid"></div>
+        <div class="dg-screen-foot">
+          <button id="dg-map-back" class="dg-btn" type="button">← 返回大厅</button>
+        </div>
+      </section>
+
+      <!-- ───────── 7. 战斗 ───────── -->
+      <section id="dg-screen-battle" class="dg-screen" data-screen="battle">
+        <div class="dg-battle-hud">
+          <img id="dg-battle-avatar" class="dg-avatar dg-avatar-small" alt="勇者" draggable="false" />
+          <span id="dg-battle-name" class="dg-battle-name"></span>
+          <div class="dg-hp">
+            <span class="dg-muted">HP</span>
+            <div class="dg-hp-track"><i id="dg-battle-hp-fill"></i></div>
+            <b id="dg-battle-hp-text">0 / 0</b>
+          </div>
+          <span id="dg-battle-weapon" class="dg-chip"></span>
+          <span id="dg-battle-match" class="dg-chip"></span>
+          <span id="dg-battle-room" class="dg-chip"></span>
+          <span id="dg-battle-kills" class="dg-chip"></span>
+          <span id="dg-battle-block" class="dg-chip"></span>
+          <span id="dg-battle-skill" class="dg-chip"></span>
+          <span id="dg-battle-inv" class="dg-chip"></span>
+          <button id="dg-battle-quit" class="dg-btn dg-btn-small" type="button">撤退结算</button>
+        </div>
+        <div class="dg-battle-wrap">
+          <canvas id="dg-battle-canvas" width="960" height="540"></canvas>
+          <div id="dg-boss-bar" class="dg-boss-bar dg-hidden">
+            <div class="dg-boss-bar-top">
+              <span class="dg-boss-tag">⚠ BOSS</span>
+              <b id="dg-boss-name">—</b>
+              <span id="dg-boss-phase" class="dg-chip"></span>
+              <span id="dg-boss-hp-text" class="dg-muted"></span>
+            </div>
+            <div class="dg-boss-track"><i id="dg-boss-fill"></i></div>
+          </div>
+          <div id="dg-battle-banner" class="dg-battle-banner dg-hidden"></div>
+        </div>
+        <p class="dg-battle-tip">WASD 移动 · 空格自动锁定最近敌人并攻击 · 鼠标左键按指针位置手动瞄准 · 右键 / Shift 格挡 · <b>Q 释放技能</b> · <b>E 打开随身物品栏</b> · 清房后在房间中心开宝箱，再走向发光门</p>
+      </section>
+
+      <!-- ───────── 8. 结算 ───────── -->
+      <section id="dg-screen-result" class="dg-screen" data-screen="result">
+        <div class="dg-result-card">
+          <div id="dg-result-title" class="dg-result-title">探险结算</div>
+          <div id="dg-result-sub" class="dg-muted"></div>
+          <div id="dg-result-stats" class="dg-result-stats"></div>
+          <div id="dg-result-drop" class="dg-result-drop dg-hidden"></div>
+          <div id="dg-result-loot" class="dg-result-drop dg-hidden"></div>
+          <div id="dg-result-achievements" class="dg-result-drop dg-hidden"></div>
+          <p id="dg-result-interop" class="dg-interop"></p>
+          <div class="dg-result-actions">
+            <button id="dg-result-again" class="dg-btn" type="button">再打一次</button>
+            <button id="dg-result-hall" class="dg-btn dg-btn-primary" type="button">回大厅</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="dg-modal" class="dg-modal dg-hidden" role="dialog" aria-modal="true">
+      <div class="dg-modal-panel">
+        <div class="dg-modal-head">
+          <h3 id="dg-modal-title"></h3>
+          <button id="dg-modal-close" class="dg-text-btn" type="button" data-dg-action="close">✕</button>
+        </div>
+        <div id="dg-modal-body" class="dg-modal-body"></div>
+        <div id="dg-modal-actions" class="dg-modal-actions"></div>
+      </div>
+    </div>
+
+    <div id="dg-toast" class="dg-toast"></div>
+  </div>
+  <script type="module" src="dungeon.js"></script>
+</body>
+</html>

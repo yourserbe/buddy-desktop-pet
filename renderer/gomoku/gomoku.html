@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; worker-src 'self'; connect-src 'none'" />
+  <title>五子棋 · 连珠对局</title>
+  <link rel="stylesheet" href="gomoku.css" />
+  <link rel="stylesheet" href="../pvp/pvp-ui.css" />
+</head>
+<body>
+  <div class="gm-app">
+    <header class="ui-winbar">
+      <div class="brand"><span class="brand-mark">五</span><span>连珠 · 五子棋</span></div>
+      <div class="spacer"></div>
+      <div class="win-controls">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化"><span></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原"><span></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭">✕</button>
+      </div>
+    </header>
+    <main class="gm-layout">
+      <section class="board-panel">
+        <div class="board-head">
+          <div><span class="eyebrow">FIVE IN A ROW</span><h1>连珠对局</h1></div>
+          <div class="turn-pill" id="gm-turn"><i></i><span>黑方走棋</span></div>
+        </div>
+        <div class="board-wrap">
+          <canvas id="gm-board" width="720" height="720" aria-label="十五路五子棋棋盘"></canvas>
+          <div id="gm-stones" class="stones"></div>
+        </div>
+        <div class="board-foot"><span>点击交叉点落子</span><span id="gm-tip">黑方先行 · 五子连珠即胜</span></div>
+      </section>
+      <aside class="side-panel">
+        <section class="card hero-card">
+          <span class="eyebrow">对局设置</span><h2>选择挑战难度</h2>
+          <label class="field-label" for="gm-mode">对局模式</label>
+          <select id="gm-mode">
+            <option value="single" selected>单机 · 对战 AI</option>
+            <option value="pvp">联机 · 双人对弈</option>
+          </select>
+          <label class="field-label" for="gm-difficulty">AI 难度</label>
+          <select id="gm-difficulty">
+            <option value="easy">简单 · 轻松入门</option>
+            <option value="normal" selected>普通 · 攻守兼备</option>
+            <option value="hard">困难 · 组合威胁</option>
+            <option value="unbeatable">无法击败 · 最强引擎</option>
+          </select>
+          <div class="difficulty-desc" id="gm-difficulty-desc">识别基础胜负与攻防，适合日常对局。</div>
+          <button class="primary" id="gm-new" type="button">开始新对局</button>
+          <button id="gm-surrender" type="button">联机认输</button>
+        </section>
+        <section class="card pvp-card" id="gm-pvp" hidden></section>
+        <section class="card status-card">
+          <div class="status-row"><span>当前局面</span><b id="gm-status">等待黑方落子</b></div>
+          <div class="status-row"><span>已落棋子</span><b id="gm-ply">0</b></div>
+          <div class="status-row"><span>引擎思考</span><b id="gm-engine">—</b></div>
+          <div class="actions"><button id="gm-undo" type="button">悔棋</button><button id="gm-hint" type="button">提示一手</button></div>
+        </section>
+        <section class="card history-card">
+          <div class="card-title"><span>落子记录</span><small id="gm-history-count">0 手</small></div>
+          <ol id="gm-history" class="history-list"><li class="empty">新对局尚未开始</li></ol>
+        </section>
+        <section class="rules-card"><b>专业规则</b><p>15×15 棋盘，黑方先行。横、竖或斜线率先连成五子或以上获胜。引擎会优先取胜、封堵对手必胜手，并评估活三、冲四等棋形。</p></section>
+      </aside>
+    </main>
+    <div id="gm-toast" class="toast"></div>
+  </div>
+  <script type="module" src="gomoku.js"></script>
+</body>
+</html>

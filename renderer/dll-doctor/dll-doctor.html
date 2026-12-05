@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>DLL 医生 · 系统运行库诊断</title>
+  <link rel="stylesheet" href="dll-doctor.css" />
+</head>
+<body>
+  <div id="dd-app">
+    <header class="ui-winbar" data-win="dll-doctor">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy DLL 医生</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <div class="dd-banner">
+      <span class="dd-banner-icon">✚</span>
+      <div><b>诊断全程本机只读。</b>一键安装只从<b>微软官方地址</b>下载，下载后<b>强制校验数字签名必须由微软签发</b>才会执行；所有安装与修复都需要你亲自通过 UAC 确认。<b>绝不下载、复制或注册任何第三方 DLL。</b></div>
+    </div>
+
+    <div class="dd-layout">
+      <aside class="dd-side">
+        <div class="dd-side-block">
+          <h2>诊断</h2>
+          <button id="dd-rescan" class="dd-btn dd-btn-primary" type="button">重新体检</button>
+          <button id="dd-inspect" class="dd-btn" type="button">检查某个程序为什么打不开</button>
+          <button id="dd-export" class="dd-btn" type="button">导出报告</button>
+        </div>
+
+        <div class="dd-side-block">
+          <h2>报错 DLL 分析</h2>
+          <label for="dd-dll-name">文件名</label>
+          <input id="dd-dll-name" type="text" maxlength="120" autocomplete="off" placeholder="例如 msvcp140.dll" />
+          <button id="dd-analyze" class="dd-btn" type="button">分析并给出修复方案</button>
+          <p class="dd-side-hint">会同时检查这个文件在你本机是否存在。不上传文件名、不联网。</p>
+        </div>
+
+        <div class="dd-side-block">
+          <h2>官方入口</h2>
+          <button class="dd-btn dd-link-btn" type="button" data-link="vcredist">VC++ 运行库</button>
+          <button class="dd-btn dd-link-btn" type="button" data-link="directx">DirectX 旧版组件</button>
+          <button class="dd-btn dd-link-btn" type="button" data-link="dotnet">.NET Framework 4.8</button>
+          <button class="dd-btn dd-link-btn" type="button" data-link="sfc">微软修复说明</button>
+        </div>
+
+        <div class="dd-side-block dd-safety">
+          <h2>修复前建议</h2>
+          <ul id="dd-safety-list"><li>保存工作并接通电源。</li></ul>
+        </div>
+      </aside>
+
+      <main class="dd-main">
+        <section class="dd-hero">
+          <div>
+            <p class="dd-eyebrow">SYSTEM RUNTIME DIAGNOSTICS</p>
+            <h1 id="dd-verdict-title">正在读取系统状态…</h1>
+            <p id="dd-verdict-text">体检只读取本机信息，不会修改系统。</p>
+          </div>
+          <div id="dd-os" class="dd-os-card">读取中…</div>
+        </section>
+
+        <section id="dd-stats" class="dd-stats" aria-label="体检摘要"></section>
+
+        <section class="dd-panel dd-panel-focus">
+          <div class="dd-panel-head">
+            <h2>发现的问题</h2>
+            <span id="dd-findings-count" class="dd-muted">正在分析…</span>
+          </div>
+          <div id="dd-findings" class="dd-findings"><div class="dd-empty">正在生成诊断结论…</div></div>
+        </section>
+
+        <section id="dd-exe-panel" class="dd-panel dd-hidden">
+          <div class="dd-panel-head">
+            <h2>程序依赖检查</h2>
+            <button id="dd-exe-clear" class="dd-btn dd-btn-small" type="button">清除</button>
+          </div>
+          <div id="dd-exe" class="dd-exe"></div>
+        </section>
+
+        <section class="dd-panel">
+          <div class="dd-panel-head">
+            <h2>运行库实况</h2>
+            <span class="dd-muted">读取自注册表与系统接口的真实安装版本</span>
+          </div>
+          <div id="dd-runtimes" class="dd-runtimes"><div class="dd-empty">正在读取…</div></div>
+        </section>
+
+        <section class="dd-panel">
+          <div class="dd-panel-head">
+            <h2>程序崩溃记录</h2>
+            <span class="dd-muted">近 30 天 Windows 事件日志 · 用于判断是不是 DLL 问题</span>
+          </div>
+          <div id="dd-crashes" class="dd-crashes"><div class="dd-empty">正在读取…</div></div>
+        </section>
+
+        <section class="dd-panel">
+          <div class="dd-panel-head">
+            <h2>组件检查</h2>
+            <span id="dd-scan-time" class="dd-muted">尚未扫描</span>
+          </div>
+          <div id="dd-components" class="dd-components"><div class="dd-empty">正在生成组件清单…</div></div>
+        </section>
+
+        <section class="dd-panel">
+          <div class="dd-panel-head"><h2>系统修复路径</h2><span class="dd-muted">仅在系统文件真的损坏时才需要，按顺序处理</span></div>
+          <div id="dd-repairs" class="dd-repairs"></div>
+        </section>
+
+        <section id="dd-analysis" class="dd-analysis dd-hidden" aria-live="polite"></section>
+
+        <section class="dd-panel dd-log-panel">
+          <div class="dd-panel-head"><h2>操作日志</h2><button id="dd-clear-log" class="dd-btn dd-btn-small" type="button">清空日志</button></div>
+          <pre id="dd-log" class="dd-log">等待操作…</pre>
+        </section>
+      </main>
+    </div>
+
+    <div id="dd-confirm" class="dd-modal dd-hidden" role="dialog" aria-modal="true" aria-labelledby="dd-confirm-title">
+      <div class="dd-modal-card">
+        <div class="dd-modal-icon">⚠</div>
+        <h3 id="dd-confirm-title">确认操作</h3>
+        <p id="dd-confirm-desc" class="dd-modal-desc"></p>
+        <div id="dd-confirm-command" class="dd-command"></div>
+        <label class="dd-checkline"><input id="dd-confirm-ack" type="checkbox" /><span id="dd-confirm-ack-text">我已保存工作，理解该操作会弹出 UAC 授权。</span></label>
+        <label class="dd-confirm-label" for="dd-confirm-phrase">请输入 <b id="dd-confirm-phrase-hint">确认修复</b> 继续</label>
+        <input id="dd-confirm-phrase" class="dd-confirm-input" type="text" maxlength="12" autocomplete="off" placeholder="确认修复" />
+        <div class="dd-modal-actions">
+          <button id="dd-confirm-cancel" class="dd-btn" type="button">取消</button>
+          <button id="dd-confirm-ok" class="dd-btn dd-btn-danger" type="button" disabled>开始</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="dd-toast" class="dd-toast dd-hidden" role="status"></div>
+  </div>
+  <script type="module" src="dll-doctor.js"></script>
+</body>
+</html>

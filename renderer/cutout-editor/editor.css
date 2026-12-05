@@ -1,0 +1,404 @@
+/* 抠图工作台（独立编辑器窗）样式。
+   变量与 renderer/panel/panel.css 的 :root 十色保持一致（深空蓝默认值），
+   编辑器是独立页面、不做主题联动，但沿用同一套变量名避免配色漂移。 */
+
+:root {
+  --bg: #10132b;
+  --bg-soft: #191d3c;
+  --card: #262b58;
+  --line: #969fff;
+  --primary: #7c8cff;
+  --primary-deep: #6a5cff;
+  --accent: #b18cff;
+  --ink: #eef1ff;
+  --muted: #a4abd8;
+  --danger: #ff8ba7;
+
+  --bg-rgb: 16, 19, 43;
+  --bg-soft-rgb: 25, 29, 60;
+  --card-rgb: 38, 43, 88;
+  --line-rgb: 150, 159, 255;
+  --primary-rgb: 124, 140, 255;
+  --primary-deep-rgb: 106, 92, 255;
+  --accent-rgb: 177, 140, 255;
+  --ink-rgb: 238, 241, 255;
+  --muted-rgb: 164, 171, 216;
+  --danger-rgb: 255, 139, 167;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.editor-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ── 顶栏 ── */
+.editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--card);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.22);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.75);
+}
+
+.zoom-label {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── 按钮 ── */
+.tool-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(var(--line-rgb), 0.3);
+  background: rgba(var(--primary-rgb), 0.12);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: rgba(var(--primary-rgb), 0.24);
+  border-color: rgba(var(--line-rgb), 0.5);
+}
+
+.tool-btn.is-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #0d1030;
+  font-weight: 700;
+}
+
+.tool-btn.is-primary:hover:not(:disabled) {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+}
+
+.tool-btn.is-ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+.tool-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ── 主体两栏 ── */
+.editor-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.editor-side {
+  width: 232px;
+  flex: 0 0 232px;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bg-soft);
+  border-right: 1px solid rgba(var(--line-rgb), 0.18);
+}
+
+.side-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.side-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 7px;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--line-rgb), 0.22);
+  background: rgba(var(--primary-rgb), 0.08);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.side-btn:hover {
+  background: rgba(var(--primary-rgb), 0.2);
+}
+
+.side-btn.is-active {
+  border-color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.28);
+}
+
+.side-btn-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.side-btn-tip {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.side-btn.is-danger {
+  border-color: rgba(var(--danger-rgb), 0.5);
+  background: rgba(var(--danger-rgb), 0.16);
+}
+
+.side-btn.is-success {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.side-btn.is-ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+.side-field {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.side-field b {
+  color: var(--ink);
+}
+
+.side-field input[type="range"] {
+  width: 100%;
+  margin-top: 6px;
+  accent-color: var(--primary);
+}
+
+.mode-select {
+  width: 100%;
+  margin-top: 7px;
+  padding: 7px 8px;
+  border: 1px solid rgba(var(--line-rgb), 0.34);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.mode-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.18);
+}
+
+.pick-scope {
+  margin: -2px 0 9px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--accent);
+}
+
+.pick-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(var(--line-rgb), 0.28);
+}
+
+.pick-head {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pick-head b {
+  color: var(--ink);
+}
+
+.pick-color {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(var(--line-rgb), 0.6);
+  vertical-align: -1px;
+}
+
+.side-note {
+  margin: 14px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.side-note b {
+  color: var(--ink);
+}
+
+.side-hint {
+  min-height: 16px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent);
+}
+
+/* ── 画布区 ── */
+.stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--bg);
+  /* 棋盘格：透明度一目了然（纯 CSS 渐变，无外部资源） */
+  background-image:
+    linear-gradient(45deg, rgba(var(--ink-rgb), 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(var(--ink-rgb), 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(var(--ink-rgb), 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(var(--ink-rgb), 0.06) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+  cursor: crosshair;
+}
+
+.stage.is-pan {
+  cursor: grab;
+}
+
+.stage.is-panning {
+  cursor: grabbing;
+}
+
+.canvas-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.work-canvas,
+.selection-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.selection-canvas {
+  pointer-events: none;
+}
+
+.editor-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.7;
+  font-size: 13px;
+  color: var(--muted);
+  background: rgba(var(--bg-rgb), 0.72);
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+
+/* ───────── v2.8.0 通用自绘科技风标题栏（无框窗） ───────── */
+/* 各窗主题变量回退链：game 用 --cyan，dungeon 用 --dg-primary，其余用 --primary。 */
+.ui-winbar {
+  --wb-pri: var(--primary, var(--pet-primary, #7c8cff));
+  --wb-rgb: var(--primary-rgb, var(--pet-primary-rgb, 124, 140, 255));
+  position: sticky; top: 0; z-index: 60;
+  display: flex; height: 34px; flex: 0 0 34px; align-items: center; gap: 10px;
+  padding: 0 8px 0 12px; overflow: hidden;
+  border-bottom: 1px solid rgba(var(--wb-rgb), .42);
+  background: linear-gradient(180deg, #261f3a 0%, #1b1629 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 10px rgba(0,0,0,.35);
+  isolation: isolate; transform: translateZ(0);
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+.ui-winbar-brand {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 11.5px; color: var(--ink, #eef1ff); white-space: nowrap; letter-spacing: .5px;
+}
+.ui-winbar-dot {
+  width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%;
+  background: #6fe8ff; box-shadow: 0 0 6px #6fe8ff;
+}
+.ui-winbar-spacer { flex: 1; height: 100%; -webkit-app-region: drag; }
+.ui-winbar-ctl { display: flex; align-items: center; gap: 4px; }
+.ui-winbar-ctl button {
+  display: flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+  border: 1px solid rgba(var(--wb-rgb), .25); border-radius: 6px;
+  background: rgba(255,255,255,.04); color: var(--ink, #eef1ff); font-size: 11px; line-height: 1;
+  transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.ui-winbar-ctl button:hover {
+  border-color: rgba(var(--wb-rgb), .7); background: rgba(var(--wb-rgb), .24);
+  box-shadow: 0 0 12px rgba(var(--wb-rgb), .35);
+}
+.ui-winbar-ctl button:active { transform: translateY(1px); }
+.ui-winbar-ctl .ui-win-min span { display: block; width: 10px; height: 2px; border-radius: 2px; background: currentColor; }
+.ui-winbar-ctl .ui-win-max span { display: block; width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 2px; box-shadow: inset 0 2px 0 rgba(255,255,255,.18); }
+.ui-winbar-ctl .ui-win-close:hover { border-color: rgba(255,120,140,.85); background: rgba(255,90,110,.28); box-shadow: 0 0 12px rgba(255,90,110,.4); }

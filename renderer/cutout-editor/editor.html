@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抠图工作台</title>
+  <link rel="stylesheet" href="./editor.css" />
+</head>
+<body>
+  <div class="editor-root">
+    <header class="ui-winbar" data-win="editor">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>抠图工作台</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+    <header class="editor-head">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>抠图工作台</span>
+        <span id="zoom-label" class="zoom-label">100%</span>
+      </div>
+      <div class="head-actions">
+        <button id="btn-open" class="tool-btn" type="button" title="选择本地图片开始抠图">📂 选择图片</button>
+        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        <button id="btn-save" class="tool-btn" type="button" title="把抠图结果保存到本地 PNG 文件" disabled>💾 保存</button>
+        <button id="btn-undo" class="tool-btn" type="button" title="撤销（Ctrl+Z）" disabled>↩ 撤销</button>
+        <button id="btn-redo" class="tool-btn" type="button" title="重做（Ctrl+Shift+Z）" disabled>↪ 重做</button>
+        <button id="btn-reset" class="tool-btn" type="button" title="恢复到原图" disabled>⟲ 重置</button>
+        <button id="btn-auto" class="tool-btn" type="button" title="按当前容差重新自动抠图" disabled>✨ 自动抠图</button>
+        <button id="btn-fit" class="tool-btn" type="button" title="适应窗口" disabled>⤢ 适应窗口</button>
+        <button id="btn-done" class="tool-btn is-primary" type="button" title="把结果交回面板" disabled>✔ 完成</button>
+        <button id="btn-cancel" class="tool-btn is-ghost" type="button" title="放弃并关闭">✕ 取消</button>
+      </div>
+    </header>
+
+    <div class="editor-body">
+      <aside class="editor-side">
+        <p class="side-title">工具</p>
+        <button id="tool-pick" class="side-btn is-active" type="button" data-tool="pick">
+          <span class="side-btn-name">💧 智能吸色选除</span>
+          <span class="side-btn-tip">只选边缘连通背景，保护角色内部同色区域</span>
+        </button>
+        <button id="tool-erase" class="side-btn" type="button" data-tool="erase">
+          <span class="side-btn-name">🧽 橡皮擦</span>
+          <span class="side-btn-tip">擦掉多余部分（alpha 归零）</span>
+        </button>
+        <button id="tool-restore" class="side-btn" type="button" data-tool="restore">
+          <span class="side-btn-name">🖌 恢复（模具保留）</span>
+          <span class="side-btn-tip">从原图找回被去掉的部分</span>
+        </button>
+
+        <label class="side-field" for="brush-size">
+          <span>笔刷大小 <b id="brush-label">24</b> px</span>
+          <input id="brush-size" type="range" min="4" max="64" step="1" value="24" />
+        </label>
+
+        <label class="side-field" for="tol">
+          <span>选色容差 <b id="tol-label">40</b></span>
+          <input id="tol" type="range" min="10" max="90" step="1" value="40" />
+        </label>
+
+        <label class="side-field" for="selection-mode">
+          <span>选区保护模式</span>
+          <select id="selection-mode" class="mode-select">
+            <option value="connected">边缘连通背景（推荐）</option>
+            <option value="global">全局同色（高级，可能误删内部）</option>
+          </select>
+        </label>
+
+        <div id="pick-actions" class="pick-actions is-hidden">
+          <p class="pick-head">已选 <b id="pick-count">0</b> 像素 <span id="pick-color" class="pick-color"></span></p>
+          <p id="pick-scope" class="pick-scope"></p>
+          <button id="pick-remove" class="side-btn is-danger" type="button">✂ 去除所选</button>
+          <button id="pick-keep" class="side-btn is-success" type="button">🛡 保留所选</button>
+          <button id="pick-clear" class="side-btn is-ghost" type="button">取消选区</button>
+        </div>
+
+        <p class="side-note">
+          默认<b>边缘连通</b>选色：只擦与画布外圈相连的背景，角色内部同色皮肤、高光与衣饰会被保护。
+          橡皮与恢复是圆形软边笔刷；滚轮缩放，空格或中键拖拽平移。全程本机内存处理，不会联网上传。
+        </p>
+        <p id="editor-hint" class="side-hint"></p>
+      </aside>
+
+      <main id="stage" class="stage">
+        <div id="canvas-wrap" class="canvas-wrap">
+          <canvas id="work-canvas" class="work-canvas"></canvas>
+          <canvas id="selection-canvas" class="selection-canvas"></canvas>
+        </div>
+        <div id="editor-empty" class="editor-empty">正在载入图片…</div>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="./editor.js"></script>
+</body>
+</html>

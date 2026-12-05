@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant U as 玩家
+    participant R as Renderer(game/companion)
+    participant I as main/ipc.js
+    participant S as game-progress.js
+    participant F as save.json
+
+    U->>R: 十连 / 熔炼 / 难度切换 / 战神 / 成就页
+    R->>I: game:action / game:finish / companion:action(state)
+    I->>S: 白名单动作 / finishLevel / get()
+    S->>F: normalizeSave → 校验 → writeAll(原子)
+    F-->>S: 存档
+    S-->>I: {ok,save,view+catalog}
+    I-->>R: {ok,data}（成就页为只读聚合）
+    R-->>U: 重绘（applySave / renderAchievements）

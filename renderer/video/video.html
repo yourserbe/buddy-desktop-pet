@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: buddy:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'none'" />
+  <title>Buddy Studio · 专业剪辑</title>
+  <link rel="stylesheet" href="./video.css" />
+</head>
+<body>
+  <div class="video-root">
+    <header class="ui-winbar" data-win="video">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy Studio · 剪辑</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-version">v3.7.0</div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <header class="video-menubar">
+      <div class="menu-cluster">
+        <label class="pick-label">
+          <input id="video-file" type="file" accept="video/*,audio/*,image/*" multiple hidden />
+          <button id="pick-btn" class="tool-btn is-primary" type="button">＋ 导入素材</button>
+        </label>
+        <button id="demo-btn" class="tool-btn" type="button" title="创建可编辑演示项目">演示项目</button>
+      </div>
+      <div class="menu-cluster edit-cluster">
+        <button id="undo-btn" class="tool-btn" type="button" title="撤销 Ctrl+Z" disabled>↶</button>
+        <button id="redo-btn" class="tool-btn" type="button" title="重做 Ctrl+Shift+Z" disabled>↷</button>
+        <button id="split-btn" class="tool-btn" type="button" title="在播放头分割 S" disabled>✂ 分割</button>
+        <button id="add-text-btn" class="tool-btn" type="button" title="在播放头添加字幕 T">T 字幕</button>
+        <button id="duplicate-btn" class="tool-btn" type="button" title="复制片段 Ctrl+D" disabled>⧉ 复制</button>
+        <button id="delete-btn" class="tool-btn" type="button" title="删除片段 Delete" disabled>删除</button>
+      </div>
+      <div class="project-title"><span class="project-dot"></span><span id="project-name">未命名项目</span><small id="project-summary">1920×1080 · 30fps</small></div>
+      <div class="menu-cluster export-cluster">
+        <select id="resolution-select" aria-label="导出分辨率"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="3840x2160">4K</option></select>
+        <select id="fps-select" aria-label="导出帧率"><option value="24">24fps</option><option value="30" selected>30fps</option><option value="60">60fps</option></select>
+        <button id="export-btn" class="tool-btn export-btn" type="button" disabled>导出 WebM</button>
+      </div>
+    </header>
+
+    <div class="editor-workspace">
+      <aside class="media-bin" aria-label="素材库">
+        <div class="panel-heading"><h1>素材库</h1><span id="media-count">0</span></div>
+        <div id="media-list" class="media-list">
+          <div id="media-empty" class="media-empty"><span>▤</span><b>还没有素材</b><small>导入视频、音频或图片<br />也可以先创建演示项目</small></div>
+        </div>
+        <div class="media-bin-footer"><small>素材仅在本机内存中处理，不会上传。</small></div>
+      </aside>
+
+      <main class="preview-panel" aria-label="节目监视器">
+        <div class="preview-heading"><span>节目监视器</span><small id="preview-quality">1920 × 1080</small></div>
+        <div class="preview-stage">
+          <canvas id="video-canvas" width="1920" height="1080"></canvas>
+          <video id="video-source" hidden playsinline></video>
+          <div id="empty-hint" class="empty-hint"><span class="empty-logo">▶</span><b>把素材拖入时间线开始剪辑</b><small>支持多轨叠加 · 关键帧 · 字幕 · 音频混合 · 淡入淡出</small></div>
+          <div id="export-overlay" class="export-overlay is-hidden"><div class="export-card"><b id="export-title">正在导出</b><span id="export-percent">0%</span><div class="export-progress"><i id="export-progress-bar"></i></div><small>实时渲染中，请保持窗口前台</small></div></div>
+        </div>
+        <div class="transport">
+          <div class="transport-left"><button id="go-start" class="tool-btn icon-only" type="button" title="回到开头">⏮</button><button id="prev-frame" class="tool-btn icon-only" type="button" title="上一帧">◀</button><button id="play-btn" class="play-btn" type="button" title="播放 / 暂停 Space" disabled>▶</button><button id="next-frame" class="tool-btn icon-only" type="button" title="下一帧">▶</button><button id="go-end" class="tool-btn icon-only" type="button" title="跳到结尾">⏭</button></div>
+          <div id="time-label" class="time-label">00:00:00:00 / 00:00:00:00</div>
+          <div class="transport-right"><button id="mute-preview" class="tool-btn" type="button" title="静音预览">◖))</button><span id="preview-status">就绪</span></div>
+        </div>
+      </main>
+
+      <aside class="inspector-panel" aria-label="片段检查器">
+        <div class="panel-heading"><h1>检查器</h1><span id="inspector-type">未选择</span></div>
+        <div id="inspector-empty" class="inspector-empty">选择时间线上的片段<br /><small>编辑变换、动画、声音与文字</small></div>
+        <div id="inspector-content" class="inspector-content is-hidden">
+          <section class="inspector-section">
+            <div class="section-title"><h2>片段</h2><input id="clip-name" type="text" maxlength="80" /></div>
+            <div class="field-grid"><label>开始<input id="clip-start" type="number" min="0" step="0.1" /></label><label>时长<input id="clip-duration" type="number" min="0.1" step="0.1" /></label><label>入点<input id="clip-in" type="number" min="0" step="0.1" /></label><label>速度<select id="clip-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label></div>
+            <label class="check-field"><input id="clip-reverse" type="checkbox" /> 倒放片段</label>
+          </section>
+          <section class="inspector-section">
+            <div class="section-title"><h2>视频变换</h2><span>关键帧</span></div>
+            <label class="range-field"><span>不透明度</span><input id="clip-opacity" type="range" min="0" max="100" value="100" /><output id="clip-opacity-label">100%</output></label>
+            <label class="range-field"><span>缩放</span><input id="clip-scale" type="range" min="10" max="300" value="100" /><output id="clip-scale-label">100%</output></label>
+            <div class="field-grid"><label>X<input id="clip-x" type="number" step="1" value="0" /></label><label>Y<input id="clip-y" type="number" step="1" value="0" /></label></div>
+            <div class="keyframe-row"><span>在当前时间添加：</span><button class="mini-btn kf-btn" data-kf="opacity" type="button">透明度</button><button class="mini-btn kf-btn" data-kf="scale" type="button">缩放</button><button class="mini-btn kf-btn" data-kf="x" type="button">X</button><button class="mini-btn kf-btn" data-kf="y" type="button">Y</button></div>
+            <div id="keyframe-list" class="keyframe-list"></div>
+          </section>
+          <section class="inspector-section">
+            <div class="section-title"><h2>声音</h2><span>音量 / 淡入淡出</span></div>
+            <label class="range-field"><span>音量</span><input id="clip-volume" type="range" min="0" max="200" value="100" /><output id="clip-volume-label">100%</output></label>
+            <label class="check-field"><input id="clip-muted" type="checkbox" /> 静音此片段</label>
+            <div class="field-grid"><label>淡入<input id="clip-fade-in" type="number" min="0" step="0.1" value="0" /></label><label>淡出<input id="clip-fade-out" type="number" min="0" step="0.1" value="0" /></label></div>
+          </section>
+          <section class="inspector-section">
+            <div class="section-title"><h2>字幕</h2><span>文本轨道</span></div>
+            <textarea id="clip-text" rows="3" maxlength="160" placeholder="输入字幕文字"></textarea>
+            <div class="field-grid"><label>字号<input id="clip-font-size" type="number" min="8" max="400" value="72" /></label><label>颜色<input id="clip-font-color" type="color" value="#ffffff" /></label></div>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <section class="timeline-panel" aria-label="多轨时间线">
+      <div class="timeline-toolbar">
+        <div class="timeline-title"><b>时间线</b><span id="timeline-duration">00:00.0</span></div>
+        <div class="timeline-tools">
+          <button id="snap-btn" class="tool-btn is-active" type="button" title="吸附">⌁ 吸附</button>
+          <button id="timeline-zoom-out" class="tool-btn icon-only" type="button">−</button>
+          <input id="timeline-zoom" type="range" min="20" max="240" value="80" />
+          <button id="timeline-zoom-in" class="tool-btn icon-only" type="button">＋</button>
+          <span id="timeline-zoom-label">80 px/s</span>
+        </div>
+        <div class="timeline-legend"><span><i class="legend-video"></i>视频</span><span><i class="legend-text"></i>字幕</span><span><i class="legend-audio"></i>音频</span></div>
+      </div>
+      <div class="timeline-scroll">
+        <div id="timeline-content" class="timeline-content">
+          <div class="track-headers">
+            <div class="ruler-corner">轨道</div>
+            <div id="track-headers-list" class="track-headers-list"></div>
+          </div>
+          <div id="timeline-lanes" class="timeline-lanes">
+            <div id="timeline-ruler" class="timeline-ruler"></div>
+            <div id="track-lanes" class="track-lanes"></div>
+            <div id="playhead" class="playhead"><span></span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="video-statusbar"><span id="video-status">本地项目 · 导入素材后开始</span><span class="status-spacer"></span><span id="history-status">历史 0 / 40</span><span id="clip-status">0 个片段</span></footer>
+  </div>
+  <script type="module" src="./video.js"></script>
+</body>
+</html>

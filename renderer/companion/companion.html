@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-style="cyber">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buddy 陪伴中心</title>
+  <link rel="stylesheet" href="./companion.css" />
+  <!-- v3.6.0：联机对战 UI 样式（外部 CSS，CSP style-src 'self' 禁止内联样式） -->
+  <link rel="stylesheet" href="../pvp/pvp-ui.css" />
+</head>
+<body>
+  <div class="companion-root">
+    <header class="win-bar">
+      <div class="win-brand"><span class="win-dot"></span><span>Buddy 陪伴中心</span></div>
+      <nav class="win-tabs" aria-label="页面切换">
+        <!-- v3.6.0：物品栏与赠送融合为统一「背包」页——选中物品即可直接赠送，无需再切页。 -->
+        <button class="win-tab" type="button" data-tab="phone">手机</button>
+        <button class="win-tab" type="button" data-tab="bag">背包</button>
+      </nav>
+      <div class="win-controls" role="group" aria-label="窗口控制">
+        <button id="win-min" class="win-ctl win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button id="win-close" class="win-ctl win-close" type="button" title="关闭窗口" aria-label="关闭窗口"><span aria-hidden="true">✕</span></button>
+      </div>
+    </header>
+
+    <!-- ───────── 手机 ───────── -->
+    <section class="page" id="page-phone">
+      <div class="phone-shell">
+        <div class="phone-wallpaper" aria-hidden="true"><span class="wall-ring"></span></div>
+
+        <div class="status-bar">
+          <span id="status-time">--:--</span>
+          <span class="status-icons" aria-hidden="true">
+            <i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i>
+          </span>
+        </div>
+
+        <div class="widget widget-clock">
+          <div class="clock-time" id="clock-time">--:--</div>
+          <div class="clock-meta"><span id="clock-date">--/-- 周-</span><span class="clock-sep">·</span><span id="clock-city">本机时间</span></div>
+        </div>
+
+        <div class="widget widget-weather">
+          <div class="wx-title">今日天气 <span class="wx-badge" id="wx-badge">本地</span></div>
+          <div class="wx-body">
+            <div class="wx-left">
+              <span class="wx-icon" id="wx-icon">☀</span>
+              <b class="wx-temp" id="wx-temp">--°</b>
+              <span class="wx-desc" id="wx-desc">未授权天气</span>
+            </div>
+            <div class="wx-stats">
+              <div><i class="dot dot-pink"></i>好感度 <b id="wx-aff">0</b></div>
+              <div><i class="dot dot-orange"></i>签到 <b id="wx-days">0</b> 天</div>
+              <div><i class="dot dot-green"></i>已赠 <b id="wx-gifts">0</b> 件</div>
+              <div><i class="dot dot-blue"></i>关系 <b id="wx-level">初识</b></div>
+            </div>
+            <div class="wx-ring" id="wx-ring" aria-hidden="true"><span id="wx-ring-label">0%</span></div>
+          </div>
+        </div>
+
+        <div class="phone-grid-wrap">
+          <div class="phone-grid" id="phone-grid" role="grid" aria-label="手机桌面应用"></div>
+        </div>
+
+        <div class="page-dots" aria-hidden="true"><i class="is-active"></i><i></i><i></i></div>
+
+        <form class="phone-search" id="phone-search" autocomplete="off">
+          <span aria-hidden="true">🔍</span>
+          <input id="phone-search-input" type="text" maxlength="30" placeholder="搜索桌面应用" aria-label="搜索桌面应用" />
+          <button id="phone-search-clear" type="button" title="清空" aria-label="清空搜索">✕</button>
+        </form>
+
+        <div class="phone-dock" role="group" aria-label="陪伴快捷">
+          <!-- v3.6.0：原「物品栏」「赠送」两个 dock 入口合并为一个「背包」；旧入口值仍被 JS 兼容。 -->
+          <button class="dock-app" type="button" data-dock="bag"><span class="dock-icon">🎒</span><small>背包</small></button>
+          <button class="dock-app" type="button" data-dock="home"><span class="dock-icon">🏠</span><small>桌面</small></button>
+          <button class="dock-app" type="button" data-dock="settings"><span class="dock-icon">⚙</span><small>设置</small></button>
+        </div>
+
+        <div class="phone-nav" aria-hidden="true">
+          <button type="button" data-nav="menu" title="最近">≡</button>
+          <button type="button" data-nav="home" title="回桌面">○</button>
+          <button type="button" data-nav="back" title="返回">◁</button>
+        </div>
+
+        <!-- 应用商城：手机内全屏应用 -->
+        <div class="app-view is-hidden" id="app-store">
+          <header class="app-head">
+            <button id="store-back" class="app-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <b>应用商城</b>
+            <span id="store-hint" class="app-hint">全部内置</span>
+          </header>
+          <div class="app-scroll">
+            <div class="store-hero">
+              <span class="store-hero-icon">▦</span>
+              <div><b>Buddy 应用商城</b><small>获取的软件会出现在手机桌面 · 全程本地、零下载</small></div>
+            </div>
+
+            <section class="store-section" id="section-role">
+              <h3>角色 · 好感度 <span class="sec-tag">赠送与互动可提升</span></h3>
+              <div class="role-card">
+                <div class="role-avatar"><img id="role-avatar" alt="" draggable="false" /><span id="role-avatar-fallback">🐣</span></div>
+                <div class="role-info">
+                  <div class="role-name" id="role-name">Buddy</div>
+                  <div class="role-level" id="role-level">初识 · 刚见面的小伙伴</div>
+                  <div class="role-bar"><div id="role-bar-fill" class="role-bar-fill"></div></div>
+                  <div class="role-exp" id="role-exp">好感度 0 / 30</div>
+                </div>
+                <button id="btn-interact" class="role-interact" type="button">戳一戳 <small>+2</small></button>
+              </div>
+              <p class="role-quote" id="role-quote">「嗨…你就是我的新同桌吗？」</p>
+              <div class="level-track" id="level-track"></div>
+              <div class="role-meta" id="role-meta"></div>
+              <div class="role-history" id="role-history"></div>
+            </section>
+
+            <section class="store-section">
+              <h3>可获取的应用 <span class="sec-tag" id="store-count">0 / 7</span></h3>
+              <div id="store-list" class="store-list"></div>
+            </section>
+
+            <section class="store-section">
+              <h3>外观调色 <span class="sec-tag">桌宠气泡、快捷栏与面板同步变化</span></h3>
+              <div id="theme-presets" class="theme-presets"></div>
+              <div id="theme-colors" class="theme-colors"></div>
+              <p class="theme-note">调色只作用于界面容器，不会改变桌宠形象本身。设置会保存在本机，重启后自动恢复。</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- ───────── 手机内聊天：微信式会话 + 科技 HUD ───────── -->
+        <div class="app-view app-chat is-hidden" id="app-chat">
+          <div class="chat-grid" aria-hidden="true"></div>
+          <div class="chat-scanline" aria-hidden="true"></div>
+          <div class="app-status chat-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <header class="chat-head">
+            <button class="chat-back" id="chat-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <div class="chat-peer">
+              <b id="chat-peer-name">Buddy</b>
+              <small><i class="chat-online"></i><span id="chat-peer-sub">ONLINE · 端到端本地加密</span></small>
+            </div>
+            <button class="chat-more" id="chat-more" type="button" title="更多" aria-label="更多">···</button>
+          </header>
+          <div class="chat-hud" aria-hidden="true">
+            <span class="hud-bars"><i></i><i></i><i></i><i></i><i></i></span>
+            <span>CH-01</span><span class="hud-sep">/</span><span>LINK ACTIVE</span>
+            <span class="hud-sep">/</span><span class="hud-enc">AES · LOCAL</span>
+          </div>
+          <div class="chat-scroll" id="chat-messages" role="log" aria-live="polite"></div>
+          <div class="chat-quick is-hidden" id="chat-quick">
+            <button type="button" data-chat-quick="在吗？">在吗？</button>
+            <button type="button" data-chat-quick="讲个笑话">讲个笑话</button>
+            <button type="button" data-chat-quick="今天天气怎么样">今天天气</button>
+            <button type="button" data-chat-quick="帮我找文件">帮我找文件</button>
+          </div>
+          <div class="chat-emoji is-hidden" id="chat-emoji-panel"></div>
+          <div class="chat-menu is-hidden" id="chat-menu" role="menu">
+            <button type="button" data-chat-menu="quick">⌘ 快捷短语</button>
+            <button type="button" data-chat-menu="clear">⌫ 清空会话</button>
+            <button type="button" data-chat-menu="role">◈ 查看好感度</button>
+          </div>
+          <form class="chat-compose" id="chat-form" autocomplete="off">
+            <button class="chat-tool" id="chat-voice" type="button" title="语音（桌面端直接打字）" aria-label="语音">◖</button>
+            <input id="chat-input" type="text" maxlength="500" placeholder="发条消息…" aria-label="输入消息" />
+            <button class="chat-tool" id="chat-emoji-btn" type="button" title="表情" aria-label="表情">☺</button>
+            <button class="chat-tool" id="chat-plus" type="button" title="更多" aria-label="更多">＋</button>
+            <button class="chat-send is-hidden" id="chat-send" type="submit" title="发送" aria-label="发送">➤</button>
+          </form>
+          <div class="app-gesture"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── 手机内待办：深绿玻璃拟态 ───────── -->
+        <div class="app-view app-todo is-hidden" id="app-todo">
+          <div class="app-status todo-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <header class="todo-head">
+            <button class="app-back" id="todo-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <b>我的待办</b>
+            <span class="todo-count" id="todo-count">全部 (0)</span>
+          </header>
+          <div class="todo-scroll">
+            <form class="todo-form" id="todo-form" autocomplete="off">
+              <input id="todo-title" type="text" maxlength="80" placeholder="要做什么？" aria-label="待办内容" />
+              <button class="todo-add" type="submit">添加</button>
+            </form>
+
+            <section class="todo-card" aria-label="分类与时间">
+              <div class="todo-card-title">分类与时间</div>
+              <div class="todo-opts">
+                <label class="todo-field">
+                  <span>分类</span>
+                  <select id="todo-category" aria-label="分类"></select>
+                </label>
+                <label class="todo-field">
+                  <span>子分类</span>
+                  <select id="todo-sub" aria-label="子分类"></select>
+                </label>
+                <label class="todo-field todo-field-wide">
+                  <span>截止时间</span>
+                  <input id="todo-due" type="datetime-local" aria-label="截止时间" />
+                </label>
+                <button id="todo-due-clear" class="todo-due-clear" type="button" title="清空时间" aria-label="清空时间">清空时间</button>
+              </div>
+              <div class="todo-quick" id="todo-quick">
+                <button type="button" data-todo-mins="30">30 分钟后</button>
+                <button type="button" data-todo-mins="120">2 小时后</button>
+                <button type="button" data-todo-preset="tonight">今晚 8 点</button>
+                <button type="button" data-todo-preset="tomorrow">明早 9 点</button>
+                <button type="button" data-todo-preset="clear">清空</button>
+              </div>
+            </section>
+
+            <section class="todo-card" aria-label="分类筛选">
+              <div class="todo-card-title">分类筛选</div>
+              <div class="todo-filters" id="todo-filters"></div>
+            </section>
+
+            <div class="todo-list" id="todo-list"></div>
+          </div>
+          <div class="app-gesture"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── 手机内设置：vivo / OriginOS 风格 ───────── -->
+        <div class="app-view app-settings is-hidden" id="app-settings">
+          <div class="app-status set-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <div class="set-scroll" id="set-scroll">
+            <h1 class="set-title" id="set-title">设置</h1>
+
+            <div class="set-tip" id="set-tip">
+              <span class="set-tip-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="set-tip-text"><b>调节屏幕色彩</b><small>根据使用习惯，可调节屏幕色彩表现。</small></div>
+              <button id="set-tip-open" class="set-tip-open" type="button" title="打开外观调色">›</button>
+              <button id="set-tip-close" class="set-tip-close" type="button" title="不再显示" aria-label="关闭提示">×</button>
+            </div>
+
+            <section class="set-card">
+              <button class="set-row" type="button" data-set-detail="account" data-set-search="账号 角色 形象 陪伴档案 好感度">
+                <span class="set-row-icon set-ico-account"><img id="set-account-avatar" alt="" draggable="false" /></span>
+                <span class="set-row-main"><b id="set-account-name">Buddy 的机主</b><small id="set-account-sub">桌宠形象、角色档案与陪伴数据</small></span>
+                <span class="set-chev">›</span>
+              </button>
+              <div class="set-divider"></div>
+              <button class="set-row" type="button" data-set-detail="privacy" data-set-search="实名 数据 隐私 本机 不联网 账号安全">
+                <span class="set-row-icon set-ico-privacy">◈</span>
+                <span class="set-row-main"><b>数据与隐私，全部保存在本机<i class="set-dot"></i></b><small>不联网、不上传、不进入模型请求</small></span>
+                <span class="set-chev">›</span>
+              </button>
+            </section>
+
+            <div class="set-group-label">连接与通用</div>
+            <section class="set-block" data-set-block>
+              <div class="set-card">
+                <div class="set-row" data-set-search="飞行模式 到点提醒 提醒 通知">
+                  <span class="set-row-icon set-ico-flight">✈</span>
+                  <span class="set-row-main"><b>到点提醒</b><small id="set-sub-reminder">待办到期时弹气泡与系统通知</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="reminderEnabled" aria-checked="true" aria-label="到点提醒"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
+                <div class="set-row" data-set-search="WLAN 联网搜索 网络 在线">
+                  <span class="set-row-icon set-ico-wlan">⌁</span>
+                  <span class="set-row-main"><b>联网搜索</b><small id="set-sub-search">已开启 · 可查天气与资料</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="searchEnabled" aria-checked="true" aria-label="联网搜索"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
+                <div class="set-row" data-set-search="蓝牙 开机自启 启动">
+                  <span class="set-row-icon set-ico-bt">ᛒ</span>
+                  <span class="set-row-main"><b>开机自启动</b><small>登录 Windows 后自动出现</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="autoLaunch" aria-checked="false" aria-label="开机自启动"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
+                <div class="set-row" data-set-search="双卡 移动网络 回答策略 标签">
+                  <span class="set-row-icon set-ico-sim">⇅</span>
+                  <span class="set-row-main"><b>回答策略标签</b><small>聊天时显示本地 / AI / 联网策略</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="showIntentTag" aria-checked="true" aria-label="回答策略标签"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
+                <button class="set-row" type="button" data-set-detail="ai" data-set-search="更多连接 AI 模型 接口 密钥 Key 服务">
+                  <span class="set-row-icon set-ico-link">🔗</span>
+                  <span class="set-row-main"><b>AI 模型服务</b><small id="set-sub-ai">未配置 · 使用本地规则回复</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+              </div>
+            </section>
+
+            <div class="set-group-label">显示与个性化</div>
+            <section class="set-block" data-set-block>
+              <div class="set-card">
+                <button class="set-row" type="button" data-set-detail="theme" data-set-search="显示 亮度 护眼 外观 主题 色彩 调色">
+                  <span class="set-row-icon set-ico-display">☀</span>
+                  <span class="set-row-main"><b>显示、亮度与护眼</b><small id="set-sub-theme">外观调色 · 深空蓝</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+                <div class="set-divider"></div>
+                <button class="set-row" type="button" data-set-detail="appearance" data-set-search="声音 振动 桌宠形象 立绘 皮肤">
+                  <span class="set-row-icon set-ico-sound">♪</span>
+                  <span class="set-row-main"><b>桌宠形象</b><small>切换内置立绘与桌面伙伴样式</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+                <div class="set-divider"></div>
+                <button class="set-row" type="button" data-set-detail="index" data-set-search="通知 状态栏 文件索引 目录 重建">
+                  <span class="set-row-icon set-ico-notify">▤</span>
+                  <span class="set-row-main"><b>文件索引</b><small id="set-sub-index">尚未建立索引</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+              </div>
+            </section>
+
+            <div class="set-group-label">系统</div>
+            <section class="set-block" data-set-block>
+              <div class="set-card">
+                <button class="set-row" type="button" data-set-detail="update" data-set-search="自动更新 升级 新版本 下载 安装 重启 GitHub 局域网 目录">
+                  <span class="set-row-icon set-ico-net">⇪</span>
+                  <span class="set-row-main"><b>自动更新</b><small id="set-sub-update">未配置更新源</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+                <div class="set-divider"></div>
+                <button class="set-row" type="button" data-set-detail="net" data-set-search="网络状态 在线 离线 城市 定位">
+                  <span class="set-row-icon set-ico-net">◎</span>
+                  <span class="set-row-main"><b>网络与位置</b><small id="set-sub-net">本机状态 · 未检测</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+                <div class="set-divider"></div>
+                <button class="set-row" type="button" data-set-detail="about" data-set-search="关于 本机 版本 署名 许可 第三方 反馈 联系 微信 邮箱">
+                  <span class="set-row-icon set-ico-about">ⓘ</span>
+                  <span class="set-row-main"><b>关于本机与署名许可</b><small>WorkBuddy Desktop Pet</small></span>
+                  <span class="set-chev">›</span>
+                </button>
+              </div>
+            </section>
+            <p class="set-empty is-hidden" id="set-empty">没有匹配的设置项</p>
+          </div>
+
+          <form class="set-search" id="set-search" autocomplete="off">
+            <span aria-hidden="true">⌕</span>
+            <input id="set-search-input" type="text" maxlength="30" placeholder="搜索设置项" aria-label="搜索设置项" />
+            <button id="set-search-mic" type="button" title="清空搜索" aria-label="清空搜索">◉</button>
+          </form>
+          <div class="app-gesture app-gesture--light"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+
+          <!-- 设置二级页面 -->
+          <div class="set-detail is-hidden" id="set-detail">
+            <header class="set-detail-head">
+              <button id="set-detail-back" type="button" title="返回设置" aria-label="返回设置">‹</button>
+              <b id="set-detail-title">设置详情</b>
+              <span></span>
+            </header>
+            <div class="set-detail-body" id="set-detail-body"></div>
+          </div>
+        </div>
+
+        <!-- ───────── v2.2.0 音乐 ·「琥珀点唱机 / AMBER JUKEBOX」───────── -->
+        <div class="app-view app-music is-hidden" id="app-music">
+          <div class="app-status music-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons" aria-hidden="true"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <header class="music-head">
+            <button class="app-back" id="music-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <b>音乐 · 琥珀点唱机</b>
+            <span class="music-source" id="music-source-light" data-state="off" title="音源状态">音源 ○</span>
+          </header>
+          <div class="music-tabs" id="music-tabs">
+            <button class="is-active" type="button" data-music-tab="local">本地曲库</button>
+            <button type="button" data-music-tab="online">在线音源</button>
+            <button type="button" data-music-tab="playlist">歌单</button>
+            <button type="button" data-music-tab="plugin">音源插件</button>
+          </div>
+          <div class="music-scroll">
+            <section class="music-pane" id="music-pane-local">
+              <div class="music-section-title">本机曲库 <small>buddy://music 只读协议</small></div>
+              <div class="music-dirs" id="music-dirs"></div>
+              <button class="music-btn" id="music-add-dir" type="button">＋ 添加音乐文件夹</button>
+              <div class="music-list" id="music-local-list"></div>
+            </section>
+            <section class="music-pane is-hidden" id="music-pane-online">
+              <div class="music-section-title">在线音源搜索 <small>仅消费插件返回的直链</small></div>
+              <div class="music-search-row">
+                <select id="music-platform" aria-label="音源平台"></select>
+                <input id="music-search-input" type="text" maxlength="60" placeholder="输入关键词搜索" aria-label="搜索关键词" />
+                <button class="music-btn" id="music-search-btn" type="button">搜索</button>
+              </div>
+              <div class="music-list" id="music-online-list"></div>
+              <button class="music-btn music-more" id="music-search-more" type="button" disabled>加载更多</button>
+            </section>
+            <section class="music-pane is-hidden" id="music-pane-playlist">
+              <div class="music-section-title">我的歌单 <small>本地与在线混合收藏</small></div>
+              <div class="music-search-row">
+                <input id="music-playlist-name" type="text" maxlength="30" placeholder="新歌单名称" aria-label="新歌单名称" />
+                <button class="music-btn" id="music-playlist-create" type="button">新建</button>
+              </div>
+              <div class="music-list" id="music-playlist-list"></div>
+            </section>
+            <section class="music-pane is-hidden" id="music-pane-plugin">
+              <div class="music-section-title">音源插件 <small>MusicFree 协议 .js</small></div>
+              <div class="music-list" id="music-plugin-list"></div>
+              <button class="music-btn" id="music-plugin-add" type="button">＋ 安装插件（.js）</button>
+              <p class="music-plugin-notice" id="music-plugin-notice">播放器本体不内置任何音源。插件由你自行安装，可发起网络请求，请自行鉴别来源；版权责任由使用者承担。已内置的『开放音乐·ccMixter』为 CC 授权社区公开曲库。</p>
+            </section>
+            <p class="music-hint" id="music-hint"></p>
+          </div>
+          <div class="music-player" id="music-player">
+            <div class="music-disc" id="music-disc" aria-hidden="true"><span></span></div>
+            <div class="music-now"><b id="music-now-title">还没有播放</b><small id="music-now-artist">选一首本地曲目或搜索在线音源</small></div>
+            <div class="music-controls">
+              <button type="button" id="music-prev" title="上一首">⏮</button>
+              <button type="button" id="music-toggle" title="播放 / 暂停">▶</button>
+              <button type="button" id="music-next" title="下一首">⏭</button>
+              <button type="button" id="music-mode" title="播放模式">循环</button>
+              <button type="button" id="music-lyrics-toggle" title="歌词">词</button>
+            </div>
+            <div class="music-progress-row">
+              <span id="music-time">0:00 / 0:00</span>
+              <input type="range" id="music-progress" min="0" max="100" value="0" step="1" aria-label="播放进度" />
+              <input type="range" id="music-volume" min="0" max="1" value="0.8" step="0.01" aria-label="音量" />
+            </div>
+            <div class="music-spectrum" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="music-lyrics is-hidden" id="music-lyrics">
+            <div class="music-lyrics-head"><b>时间轴歌词</b><button type="button" id="music-lyrics-close">收起</button></div>
+            <div class="music-lyrics-list" id="music-lyrics-list"></div>
+          </div>
+          <audio id="music-audio" preload="none"></audio>
+          <div class="app-gesture"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── v2.2.0 壁纸 ·「光栅画廊 / PRISM GALLERY」───────── -->
+        <div class="app-view app-wallpaper is-hidden" id="app-wallpaper">
+          <div class="app-status wallpaper-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons" aria-hidden="true"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <header class="wallpaper-head">
+            <button class="app-back" id="wallpaper-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <b>壁纸 · 光栅画廊</b>
+            <span class="wallpaper-active" id="wallpaper-active-label" data-mode="off">未启用</span>
+          </header>
+          <div class="wallpaper-toolbar">
+            <input id="wallpaper-search" type="text" maxlength="40" placeholder="搜索名称 / 标签" aria-label="搜索壁纸" />
+            <div class="wallpaper-filters" id="wallpaper-filters">
+              <button class="is-active" type="button" data-wallpaper-cat="all">全部</button>
+              <button type="button" data-wallpaper-cat="html">动态网页</button>
+              <button type="button" data-wallpaper-cat="video">视频</button>
+              <button type="button" data-wallpaper-cat="favorite">我的收藏</button>
+              <button type="button" data-wallpaper-cat="builtin">内置</button>
+            </div>
+          </div>
+          <div class="wallpaper-scroll">
+            <div class="wallpaper-grid" id="wallpaper-grid"></div>
+            <p class="wallpaper-empty is-hidden" id="wallpaper-empty">资源库还空着，内置天气动态壁纸可以直接应用，也可以添加你自己的 HTML / 视频壁纸</p>
+          </div>
+          <div class="wallpaper-preview is-hidden" id="wallpaper-preview">
+            <div class="wallpaper-preview-card">
+              <header class="wallpaper-preview-head"><b id="wallpaper-preview-title">预览</b><button type="button" id="wallpaper-preview-close" title="关闭预览">✕</button></header>
+              <div class="wallpaper-preview-frame" id="wallpaper-preview-frame"></div>
+              <div class="wallpaper-preview-meta" id="wallpaper-preview-meta"></div>
+              <div class="wallpaper-preview-sliders">
+                <label>亮度 <input type="range" id="wallpaper-brightness" min="0.3" max="2" step="0.05" value="1" /></label>
+                <label>速度 <input type="range" id="wallpaper-speed" min="0.25" max="4" step="0.25" value="1" /></label>
+              </div>
+              <p class="wallpaper-preview-note" id="wallpaper-preview-note">预览调节，不作用于桌面</p>
+              <button class="wallpaper-apply" id="wallpaper-apply" type="button">应用到桌面</button>
+            </div>
+          </div>
+          <div class="wallpaper-actions">
+            <button type="button" id="wallpaper-add-html">＋ 添加网页壁纸</button>
+            <button type="button" id="wallpaper-add-video">＋ 添加视频壁纸</button>
+            <button type="button" id="wallpaper-off">关闭壁纸</button>
+          </div>
+          <p class="wallpaper-hint" id="wallpaper-hint"></p>
+          <div class="app-gesture app-gesture--light"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── v2.2.0 角色 ·「全息档案 / HOLO DOSSIER」───────── -->
+        <div class="app-view app-role is-hidden" id="app-role">
+          <div class="app-status role-status">
+            <span data-app-time>--:--</span>
+            <span class="status-icons" aria-hidden="true"><i class="ic-signal"></i><i class="ic-wifi"></i><i class="ic-battery"></i></span>
+          </div>
+          <header class="role-head">
+            <button class="app-back" id="role-dossier-back" type="button" title="返回桌面" aria-label="返回桌面">‹</button>
+            <b>角色档案</b>
+            <span class="role-dossier-id" id="role-dossier-id">DOSSIER / --</span>
+            <i class="role-online" id="role-dossier-online" aria-hidden="true"></i>
+          </header>
+          <div class="role-scroll">
+            <div class="role-holo" id="role-holo">
+              <div class="role-holo-ring" aria-hidden="true"></div>
+              <div class="role-holo-scan" aria-hidden="true"></div>
+              <div class="role-holo-hex" aria-hidden="true"></div>
+              <img id="role-holo-img" alt="当前桌宠立绘" draggable="false" />
+              <span class="role-holo-fallback is-hidden" id="role-holo-fallback">🐣</span>
+              <span class="role-holo-corner role-holo-corner--tl" aria-hidden="true"></span>
+              <span class="role-holo-corner role-holo-corner--tr" aria-hidden="true"></span>
+              <span class="role-holo-corner role-holo-corner--bl" aria-hidden="true"></span>
+              <span class="role-holo-corner role-holo-corner--br" aria-hidden="true"></span>
+            </div>
+            <div class="role-hud">
+              <div class="role-hud-line"><b id="role-dossier-name">Buddy</b><span id="role-dossier-level">Lv.1</span><span id="role-dossier-points">属性点 0</span></div>
+              <div class="role-exp-track"><div class="role-exp-fill" id="role-dossier-exp-bar"></div></div>
+              <div class="role-exp-text" id="role-dossier-exp-text">EXP 0 / 100</div>
+            </div>
+            <div class="role-radar-wrap">
+              <svg class="role-radar" id="role-radar" viewBox="0 0 200 200" role="img" aria-label="四维属性雷达">
+                <polygon class="role-radar-ring" points="100,20 180,100 100,180 20,100" />
+                <polygon class="role-radar-ring" points="100,45 155,100 100,155 45,100" />
+                <polygon class="role-radar-ring" points="100,70 130,100 100,130 70,100" />
+                <line class="role-radar-axis" x1="100" y1="100" x2="100" y2="20" />
+                <line class="role-radar-axis" x1="100" y1="100" x2="180" y2="100" />
+                <line class="role-radar-axis" x1="100" y1="100" x2="100" y2="180" />
+                <line class="role-radar-axis" x1="100" y1="100" x2="20" y2="100" />
+                <polygon class="role-radar-data" id="role-radar-poly" points="100,70 130,100 100,130 70,100" />
+              </svg>
+              <div class="role-attr-list" id="role-attr-list">
+                <button type="button" data-role-attr="power">力量 ＋</button>
+                <button type="button" data-role-attr="agility">敏捷 ＋</button>
+                <button type="button" data-role-attr="wisdom">智慧 ＋</button>
+                <button type="button" data-role-attr="charm">魅力 ＋</button>
+              </div>
+            </div>
+            <div class="role-tabs" id="role-tabs">
+              <button class="is-active" type="button" data-role-tab="skin">形象</button>
+              <button type="button" data-role-tab="growth">养成</button>
+              <button type="button" data-role-tab="companion">陪伴</button>
+            </div>
+            <section class="role-pane" id="role-pane-skin">
+              <div class="role-pane-title">内置立绘</div>
+              <div class="role-skin-builtin" id="role-skin-builtin"></div>
+              <div class="role-pane-title">自定义角色 <small>buddy://userdata</small></div>
+              <div class="role-skin-custom" id="role-skin-custom"></div>
+              <div class="role-skin-actions">
+                <button type="button" id="role-add">＋ 上传</button>
+                <button type="button" id="role-editor">抠图工作台</button>
+                <button type="button" id="role-rename">改名</button>
+                <button type="button" id="role-remove">删除</button>
+                <button type="button" id="role-style">样式</button>
+              </div>
+              <input type="file" id="role-file" accept="image/png,image/jpeg,image/webp" class="is-hidden" />
+            </section>
+            <section class="role-pane is-hidden" id="role-pane-growth">
+              <div class="role-growth-checkin">
+                <button type="button" id="role-growth-checkin">每日签到</button>
+                <span id="role-growth-streak">连签 0 天 · 累计 0 次</span>
+              </div>
+              <div class="role-tasks" id="role-tasks"></div>
+            </section>
+            <section class="role-pane is-hidden" id="role-pane-companion">
+              <div class="role-companion-level" id="role-companion-level">初识</div>
+              <div class="role-companion-ring" id="role-companion-ring"><span>0%</span></div>
+              <div class="role-companion-items" id="role-companion-items"></div>
+              <div class="role-companion-history" id="role-companion-history"></div>
+            </section>
+            <p class="role-hint" id="role-hint"></p>
+          </div>
+          <div class="role-status-bar" id="role-status-bar"><span>SYNC · LOCAL</span><span>READY</span></div>
+          <div class="app-gesture"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── v2.3.0：Buddy 控制台（显隐 + 自定义快捷键） ───────── -->
+        <div class="app-view app-buddy is-hidden" id="app-buddy">
+          <div class="app-status"><span data-app-time>00:00</span><span class="app-status-right">◉ BUDDY · CONTROL</span></div>
+          <div class="app-head">
+            <button class="app-back" type="button" data-console-action="back" aria-label="返回">‹</button>
+            <div class="app-head-text"><b>Buddy 控制台</b><small>显隐切换 · 全局快捷键</small></div>
+            <span class="app-head-badge" id="console-state-badge">LOCAL</span>
+          </div>
+          <div class="console-scroll app-scroll">
+            <section class="console-hero">
+              <button class="console-toggle" type="button" data-console-action="toggle" aria-label="显示或隐藏 Buddy">
+                <span class="console-toggle-ring"></span>
+                <span class="console-toggle-glyph" id="console-toggle-glyph">◉</span>
+                <span class="console-toggle-label" id="console-toggle-label">隐藏 Buddy</span>
+              </button>
+              <p class="console-hero-tip" id="console-visibility-tip">点一下把桌宠收进托盘；不会退出软件，也不会中断音乐、下载或提醒。</p>
+            </section>
+
+            <section class="console-card">
+              <div class="console-card-head"><b>打开 / 聚焦手机</b><span>Alt+C</span></div>
+              <p class="console-hint console-fixed-hint">固定快捷键：随时打开手机并切到手机主页。为避免冲突，不可把它设为显隐快捷键。</p>
+            </section>
+
+            <section class="console-card">
+              <div class="console-card-head"><b>Buddy 显隐</b><span id="console-active-key">Alt+B</span></div>
+              <label class="console-label" for="console-hotkey-input">自定义组合键（至少 1 个修饰键 + 1 个主键）</label>
+              <div class="console-input-row">
+                <input id="console-hotkey-input" type="text" maxlength="40" spellcheck="false" placeholder="例如 Alt+B" autocomplete="off" />
+                <button class="console-save" type="button" data-console-action="save">保存</button>
+              </div>
+              <div class="console-presets" id="console-presets">
+                <button type="button" data-console-key="Alt+B">Alt+B</button>
+                <button type="button" data-console-key="Ctrl+Alt+B">Ctrl+Alt+B</button>
+                <button type="button" data-console-key="Alt+Shift+B">Alt+Shift+B</button>
+                <button type="button" data-console-key="Ctrl+Shift+B">Ctrl+Shift+B</button>
+                <button type="button" data-console-key="Alt+Space">Alt+Space</button>
+                <button type="button" data-console-key="Ctrl+Alt+D">Ctrl+Alt+D</button>
+              </div>
+              <p class="console-hint" id="console-hint">支持 Alt / Ctrl / Shift / Super / Cmd 修饰键，主键可用字母、数字、F1–F12 与方向键。Alt+C 为手机保留。</p>
+            </section>
+
+            <section class="console-card">
+              <div class="console-card-head"><b>桌宠快捷入口</b><span id="console-quickbar-state">显示中</span></div>
+              <label class="console-checkline" for="console-hide-quickbar">
+                <input id="console-hide-quickbar" type="checkbox" />
+                <span>隐藏底部「背包 / 自由·停留 / 手机」三个按钮</span>
+              </label>
+              <p class="console-hint">这两个是桌宠底部的快捷入口（陪伴中心内物品栏与赠送已融合为同一个「背包」页，桌宠快捷栏也相应合并为一个「背包」入口）。隐藏后仍可用 Alt+C 打开手机，或从系统托盘进入陪伴中心。</p>
+            </section>
+
+            <section class="console-card">
+              <div class="console-card-head"><b>桌面文件互动</b><span id="console-file-interaction-state">已启用</span></div>
+              <label class="console-checkline" for="console-file-interaction">
+                <input id="console-file-interaction" type="checkbox" />
+                <span>启用文件右键「举起 / 摧毁」与桌面空白右键「放下」</span>
+              </label>
+              <label class="console-checkline" for="console-classic-menu">
+                <input id="console-classic-menu" type="checkbox" />
+                <span>Windows 11 显示经典右键菜单（让 Buddy 直接出现在第一层）</span>
+              </label>
+              <p class="console-hint">开启经典菜单后，右键文件即可直接看到「Buddy 举起文件 / Buddy 大嘴巴吞吐 / Buddy 摧毁文件」：大嘴巴会把文件吞进去再原样吐出来。右键桌面空白处可见「Buddy 放下文件」。首次开启需重启资源管理器或重启电脑；联想电脑若装有「右键菜单管理」，请在其中开启 Buddy 相关项。也可以选中文件按 Shift+F10，或直接点系统托盘里的「放下」。摧毁需输入「永久删除」；退出应用会自动恢复被隐藏的文件。</p>
+            </section>
+
+            <section class="console-card console-card--soft">
+              <b>其它入口</b>
+              <p>系统托盘右键 → 「显示 / 隐藏 Buddy」；双击托盘图标也能切换。</p>
+              <p>快捷键若被其它软件占用会自动降级，托盘与本页面始终可用。设置只保存在本机。</p>
+            </section>
+          </div>
+          <div class="app-gesture"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- ───────── v2.3.0：使用说明（逐个介绍每个软件） ───────── -->
+        <div class="app-view app-guide is-hidden" id="app-guide">
+          <div class="app-status app-status--light"><span data-app-time>00:00</span><span class="app-status-right">GUIDE · v2.3</span></div>
+          <div class="app-head app-head--light">
+            <button class="app-back" type="button" data-guide-action="back" aria-label="返回">‹</button>
+            <div class="app-head-text"><b>使用说明</b><small>每个软件是做什么的</small></div>
+            <span class="app-head-badge">15 APPS</span>
+          </div>
+          <div class="guide-scroll app-scroll">
+            <div class="guide-intro">
+              <b>欢迎使用 Buddy 陪伴中心</b>
+              <p>手机桌面上的每个图标都是一个独立软件。左键打开，右键可以编辑位置或移除（系统自带的四个不能删）。下面是逐个说明。</p>
+            </div>
+            <div class="guide-search-row">
+              <input id="guide-search" type="search" placeholder="搜索软件名或用途…" autocomplete="off" aria-label="搜索软件说明" />
+            </div>
+            <div id="guide-list" class="guide-list"></div>
+            <div class="guide-footer">
+              <b>数据与隐私</b>
+              <p>所有数据仅保存在本机 userData 目录。聊天会话只驻留内存、不落盘；天气查询只复用城市级定位；音乐与壁纸资源不会上传到任何服务器。</p>
+            </div>
+          </div>
+          <div class="app-gesture app-gesture--light"><button type="button" data-app-nav="menu">≡</button><button type="button" data-app-nav="home">○</button><button type="button" data-app-nav="back">◁</button></div>
+        </div>
+
+        <!-- 桌面右键菜单 -->
+        <div class="ctx-menu is-hidden" id="ctx-menu" role="menu">
+          <div class="ctx-title" id="ctx-title">应用</div>
+          <button class="ctx-item" type="button" data-ctx="move">↔ 编辑位置</button>
+          <button class="ctx-item" type="button" data-ctx="remove">✕ 移除应用</button>
+          <button class="ctx-item ctx-cancel" type="button" data-ctx="cancel">取消</button>
+        </div>
+        <div class="edit-banner is-hidden" id="edit-banner">点一个格子，把应用放到那儿（点已有应用则交换）· <button id="edit-cancel" type="button">取消</button></div>
+      </div>
+    </section>
+
+    <!-- ───────── 背包（物品栏 + 赠送 融合后的唯一入口） ───────── -->
+    <section class="page" id="page-bag">
+      <div class="bag-head">
+        <div>
+          <h2 id="bag-title">背包 · 赠送</h2>
+          <p id="bag-sub">每日签到领纪念物 · 选中一件就能直接送给 Buddy</p>
+        </div>
+        <button id="btn-checkin" class="checkin-btn" type="button">📅 每日签到</button>
+      </div>
+
+      <div class="bag-stats" id="bag-stats"></div>
+
+      <div class="bag-panel">
+        <div class="bag-panel-label"><span>背包</span><span id="bag-count">0 / 45</span></div>
+        <div class="bag-grid" id="bag-grid" role="grid" aria-label="背包格子"></div>
+        <p class="bag-empty is-hidden" id="bag-empty">背包还空着，先点右上角「每日签到」领一件纪念物吧。</p>
+      </div>
+
+      <div class="bag-detail" id="bag-detail">
+        <div class="detail-empty" id="detail-empty">把鼠标移到物品上查看信息，点一下选中它，然后就能直接赠送。</div>
+        <div class="detail-card is-hidden" id="detail-card">
+          <span class="detail-glyph" id="detail-glyph">✦</span>
+          <div class="detail-text">
+            <b id="detail-name">物品</b>
+            <span id="detail-rarity">普通</span>
+            <p id="detail-lore"></p>
+            <small id="detail-note"></small>
+          </div>
+          <button id="btn-gift" class="gift-btn" type="button">🎁 送给 Buddy</button>
+        </div>
+      </div>
+
+      <div class="bag-tip" id="bag-tip">悬停查看物品信息 · 左键选中 · 选中后点「送给 Buddy」即可赠送 · 右键取消选择</div>
+      <div class="bag-tooltip is-hidden" id="bag-tooltip" role="tooltip"></div>
+    </section>
+
+    <!-- ───────── 成就（只读聚合：地牢 + 雷霆战机） ───────── -->
+    <section class="page is-hidden" id="page-achievement">
+      <div class="achv-head">
+        <button id="achv-back" class="achv-back" type="button" aria-label="返回手机桌面">← 返回</button>
+        <h2>🏅 成就</h2>
+        <p>成就数据取自本机存档</p>
+      </div>
+      <div class="achv-tabs" role="tablist" aria-label="成就分类">
+        <button class="achv-tab is-active" type="button" data-achv-tab="dungeon" role="tab" aria-selected="true">地牢探险</button>
+        <button class="achv-tab" type="button" data-achv-tab="game" role="tab" aria-selected="false">雷霆战机</button>
+      </div>
+      <div id="achv-list" class="achv-list"></div>
+      <p id="achv-footer" class="achv-footer"></p>
+    </section>
+
+    <div class="toast is-hidden" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./companion.js"></script>
+</body>
+</html>

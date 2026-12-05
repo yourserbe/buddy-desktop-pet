@@ -1,0 +1,857 @@
+/*
+ * 联机对战 UI 样式（Batch 0 / T-B0-6）。
+ *
+ * 全部联机 UI 样式集中在此文件：5 个游戏 HTML 的 CSP 为 `style-src 'self'`，
+ * 内联 `style="…"` 与 `<style>` 块都会被拦截；动态样式一律走 CSSOM（el.style.x = …）。
+ * 颜色全部走 CSS 变量，与陪伴中心 / 面板的十色主题保持一致。
+ */
+
+.pvp-root,
+.pvp-room {
+  --pvp-bg: #10132b;
+  --pvp-bg-soft: #191d3c;
+  --pvp-card: #262b58;
+  --pvp-line: #969fff;
+  --pvp-primary: #7c8cff;
+  --pvp-primary-deep: #6a5cff;
+  --pvp-accent: #b18cff;
+  --pvp-ink: #eef1ff;
+  --pvp-muted: #a4abd8;
+  --pvp-danger: #ff8ba7;
+
+  display: block;
+  box-sizing: border-box;
+  padding: 16px;
+  color: var(--pvp-ink);
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.pvp-panel {
+  background: var(--pvp-card);
+  border: 1px solid var(--pvp-line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.pvp-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--pvp-ink);
+}
+
+.pvp-subtitle {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pvp-accent);
+}
+
+.pvp-note {
+  margin: 0 0 12px;
+  color: var(--pvp-muted);
+  font-size: 12px;
+}
+
+.pvp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.pvp-label {
+  min-width: 72px;
+  color: var(--pvp-muted);
+}
+
+.pvp-input,
+.pvp-select {
+  flex: 1 1 180px;
+  min-width: 140px;
+  padding: 6px 10px;
+  border: 1px solid var(--pvp-line);
+  border-radius: 8px;
+  background: var(--pvp-bg-soft);
+  color: var(--pvp-ink);
+  font-size: 14px;
+}
+
+.pvp-input:disabled,
+.pvp-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pvp-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pvp-ink);
+}
+
+.pvp-radio {
+  margin: 0;
+}
+
+.pvp-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--pvp-line);
+  border-radius: 8px;
+  background: var(--pvp-bg-soft);
+  color: var(--pvp-ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.pvp-btn:hover:not(:disabled) {
+  background: var(--pvp-primary-deep);
+}
+
+.pvp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pvp-btn-primary {
+  background: var(--pvp-primary);
+  border-color: var(--pvp-primary);
+  color: #0d1024;
+  font-weight: 600;
+}
+
+.pvp-btn-danger {
+  border-color: var(--pvp-danger);
+  color: var(--pvp-danger);
+}
+
+.pvp-roomcode {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 20px;
+  letter-spacing: 3px;
+  color: var(--pvp-accent);
+  user-select: text;
+}
+
+.pvp-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--pvp-bg-soft);
+  border: 1px solid var(--pvp-line);
+  margin: 10px 0;
+}
+
+.pvp-status-text {
+  color: var(--pvp-ink);
+  font-weight: 600;
+}
+
+.pvp-status-code {
+  color: var(--pvp-danger);
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 12px;
+}
+
+.pvp-hint {
+  margin: 4px 0;
+  color: var(--pvp-muted);
+  font-size: 12px;
+}
+
+.pvp-error {
+  margin: 8px 0 0;
+  min-height: 20px;
+  color: var(--pvp-danger);
+  font-size: 13px;
+}
+
+.pvp-box {
+  border: 1px dashed var(--pvp-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+
+.pvp-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.pvp-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--pvp-bg-soft);
+}
+
+.pvp-list-text {
+  color: var(--pvp-ink);
+}
+
+.pvp-info,
+.pvp-member {
+  color: var(--pvp-ink);
+}
+
+.pvp-emote-row {
+  gap: 4px;
+}
+
+.pvp-emote {
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.pvp-emote:hover {
+  border-color: var(--pvp-line);
+  background: var(--pvp-bg-soft);
+}
+
+.pvp-bubble {
+  min-height: 28px;
+  font-size: 24px;
+}
+
+/* ── Batch 1：棋类页面内的联机面板（外部 CSS，CSP style-src 'self'） ── */
+.pvp-board-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pvp-board-panel[hidden] {
+  display: none;
+}
+
+.pvp-board-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pvp-board-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pvp-card[hidden] {
+  display: none;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * v3.6.0：陪伴中心手机桌面 —— 紧凑联机入口（launcher）
+ *
+ * 位置：`#page-phone .phone-grid-wrap` 内、`#phone-grid` 之前。
+ * 约束：全宽、高度固定 60px（不参与 4×6 槽位、不挤压网格 / 搜索 / dock / 导航栏）。
+ * ════════════════════════════════════════════════════════════════════════════ */
+.pvp-launcher,
+.app-pvp {
+  --pvp-bg: #10132b;
+  --pvp-bg-soft: #191d3c;
+  --pvp-card: #262b58;
+  --pvp-line: #969fff;
+  --pvp-primary: #7c8cff;
+  --pvp-primary-deep: #6a5cff;
+  --pvp-accent: #b18cff;
+  --pvp-ink: #eef1ff;
+  --pvp-muted: #a4abd8;
+  --pvp-danger: #ff8ba7;
+}
+
+.pvp-launcher {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  height: 60px;
+  min-height: 60px;
+  margin: 0 0 10px;
+  padding: 0 12px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, .32);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255, 239, 229, .36), rgba(255, 226, 212, .22));
+  box-shadow: 0 6px 18px rgba(60, 12, 8, .22), inset 0 1px 0 rgba(255, 255, 255, .42);
+  /* v3.6.0 性能红线：移除 backdrop-filter（无框窗内大面积模糊显著拖慢合成）。
+     玻璃质感改由不透明渐变 + 霓虹描边实现，见文件末尾「科技炫彩」覆盖层。 */
+  color: #4a231c;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s, background .15s;
+}
+
+.pvp-launcher:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(255, 244, 236, .5), rgba(255, 230, 218, .3));
+  box-shadow: 0 9px 22px rgba(60, 12, 8, .28), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+.pvp-launcher:active {
+  transform: scale(.99);
+}
+
+.pvp-launcher:focus-visible {
+  outline: 2px solid var(--pvp-primary);
+  outline-offset: 2px;
+}
+
+.pvp-launcher-icon {
+  display: flex;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(145deg, var(--pvp-primary), var(--pvp-primary-deep));
+  box-shadow: 0 3px 8px rgba(16, 19, 43, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
+  color: #fff;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.pvp-launcher-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pvp-launcher-title {
+  overflow: hidden;
+  color: #3d1c16;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvp-launcher-desc {
+  overflow: hidden;
+  color: rgba(74, 35, 28, .78);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvp-launcher-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  max-width: 96px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(74, 35, 28, .12);
+  color: rgba(74, 35, 28, .86);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pvp-launcher-state::before {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+  opacity: .7;
+}
+
+.pvp-launcher[data-state="connecting"] .pvp-launcher-state,
+.pvp-launcher[data-state="handshaking"] .pvp-launcher-state,
+.pvp-launcher[data-state="waiting"] .pvp-launcher-state {
+  background: rgba(106, 92, 255, .18);
+  color: #4b3fd0;
+}
+
+.pvp-launcher[data-state="playing"] .pvp-launcher-state {
+  background: rgba(63, 158, 109, .2);
+  color: #1f7a4c;
+}
+
+.pvp-launcher[data-state="peerLost"] .pvp-launcher-state,
+.pvp-launcher[data-state="failed"] .pvp-launcher-state {
+  background: rgba(224, 85, 122, .18);
+  color: #b32849;
+}
+
+.pvp-launcher-arrow {
+  flex: 0 0 auto;
+  color: rgba(74, 35, 28, .6);
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * v3.6.0：陪伴中心手机内全屏联机应用（#app-pvp）
+ *
+ * 结构沿用 companion.css 的 .app-view / .app-head / .app-scroll / .app-gesture，
+ * 这里只覆盖联机专属的紧凑排版：560–600px 宽窗口内表单行不溢出、控件不挤压。
+ * ════════════════════════════════════════════════════════════════════════════ */
+.app-pvp {
+  padding: 0 14px 6px;
+  background: linear-gradient(175deg, #1b1f45 0%, #10132b 55%, #0b0d1f 100%);
+  color: var(--pvp-ink);
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+.app-pvp .app-status-right {
+  color: rgba(238, 241, 255, .55);
+  font-size: 11px;
+  letter-spacing: .6px;
+}
+
+.pvp-app-head {
+  gap: 10px;
+  border-bottom-color: rgba(150, 159, 255, .22);
+}
+
+.pvp-app-head .app-back {
+  background: rgba(255, 255, 255, .1);
+  color: var(--pvp-ink);
+}
+
+.pvp-app-head .app-back:hover {
+  background: rgba(124, 140, 255, .32);
+}
+
+.pvp-app-head-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pvp-app-head-text b {
+  display: block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvp-app-head-text small {
+  display: block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  color: var(--pvp-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvp-app-badge {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid rgba(150, 159, 255, .35);
+  border-radius: 999px;
+  color: var(--pvp-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pvp-app-badge[data-state="connecting"],
+.pvp-app-badge[data-state="handshaking"],
+.pvp-app-badge[data-state="waiting"] {
+  border-color: var(--pvp-accent);
+  color: var(--pvp-accent);
+}
+
+.pvp-app-badge[data-state="playing"] {
+  border-color: #5fd39b;
+  color: #5fd39b;
+}
+
+.pvp-app-badge[data-state="peerLost"],
+.pvp-app-badge[data-state="failed"] {
+  border-color: var(--pvp-danger);
+  color: var(--pvp-danger);
+}
+
+.pvp-app-scroll {
+  padding: 10px 2px 12px;
+}
+
+/* 大厅根节点：mountLobby 会给 #pvp-lobby-root 追加 .pvp-root，这里做紧凑覆盖 */
+.pvp-app-lobby.pvp-root {
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pvp-app-lobby .pvp-panel {
+  max-width: none;
+  margin: 0;
+  padding: 12px;
+  border-radius: 14px;
+}
+
+/* 顶栏已有「联机对战」标题，大厅内重复的 h2 收起，层级更清晰 */
+.pvp-app-lobby .pvp-title {
+  display: none;
+}
+
+.pvp-app-lobby .pvp-subtitle {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.pvp-app-lobby .pvp-note {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pvp-app-lobby .pvp-status {
+  margin: 8px 0;
+  padding: 7px 10px;
+}
+
+.pvp-app-lobby .pvp-status-text {
+  font-size: 13px;
+}
+
+.pvp-app-lobby .pvp-row {
+  gap: 6px;
+  margin: 7px 0;
+}
+
+.pvp-app-lobby .pvp-label {
+  min-width: 54px;
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.pvp-app-lobby .pvp-input,
+.pvp-app-lobby .pvp-select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 120px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.pvp-app-lobby .pvp-btn {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pvp-app-lobby .pvp-roomcode {
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+.pvp-app-lobby .pvp-box {
+  margin: 10px 0;
+  padding: 9px 10px;
+}
+
+.pvp-app-lobby .pvp-list-item {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 4px;
+}
+
+.pvp-app-lobby .pvp-list-text {
+  min-width: 0;
+  flex: 1 1 140px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.pvp-app-lobby .pvp-hint {
+  font-size: 11px;
+}
+
+.pvp-app-lobby .pvp-error {
+  font-size: 12px;
+}
+
+/* 窄窗口（< 420px 可用宽度）再收一档，保证「先手 / 每步限时」两行仍可读 */
+@media (max-width: 420px) {
+  .pvp-launcher {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .pvp-launcher-desc {
+    font-size: 10px;
+  }
+
+  .pvp-app-lobby .pvp-panel {
+    padding: 10px;
+  }
+
+  .pvp-app-lobby .pvp-label {
+    min-width: 48px;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * v3.6.0：科技炫彩（cyber / neon）覆盖层 —— 陪伴中心内的联机入口与全屏大厅
+ *
+ * 只覆盖陪伴中心作用域（.pvp-launcher / .app-pvp），独立 pvp.html 与 5 个棋类页面
+ * 仍用上面的 --pvp-* 主题变量，互不影响。
+ *
+ * 性能红线：零 backdrop-filter、零 filter、零无限循环动画；发光只用 box-shadow / text-shadow。
+ * 可读性：正文 #eaf6ff / #9db3da 落在 #05070f–#111836 基底上。
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.pvp-launcher,
+.app-pvp {
+  --pvp-cyber-cyan-rgb: 46, 230, 255;
+  --pvp-cyber-violet-rgb: 139, 92, 255;
+  --pvp-cyber-magenta-rgb: 255, 79, 216;
+  --pvp-bg: #05070f;
+  --pvp-bg-soft: #111836;
+  --pvp-card: rgba(16, 23, 50, .88);
+  --pvp-line: rgba(46, 230, 255, .32);
+  --pvp-primary: #2ee6ff;
+  --pvp-primary-deep: #8b5cff;
+  --pvp-accent: #ff4fd8;
+  --pvp-ink: #eaf6ff;
+  --pvp-muted: #9db3da;
+  --pvp-danger: #ff8ba7;
+}
+
+.pvp-launcher {
+  border: 1px solid rgba(var(--pvp-cyber-cyan-rgb), .38);
+  background: linear-gradient(135deg, rgba(20, 28, 62, .92), rgba(11, 15, 36, .88));
+  box-shadow: 0 0 0 1px rgba(var(--pvp-cyber-violet-rgb), .14), 0 8px 22px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1);
+  color: var(--pvp-ink);
+}
+
+.pvp-launcher:hover {
+  background: linear-gradient(135deg, rgba(26, 36, 80, .96), rgba(14, 20, 46, .92));
+  box-shadow: 0 0 0 1px rgba(var(--pvp-cyber-cyan-rgb), .3), 0 10px 24px rgba(0, 0, 0, .55), 0 0 16px rgba(var(--pvp-cyber-cyan-rgb), .28), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+
+.pvp-launcher:focus-visible {
+  outline: 2px solid var(--pvp-primary);
+}
+
+.pvp-launcher-icon {
+  border: 1px solid rgba(255, 255, 255, .3);
+  background: linear-gradient(145deg, rgba(var(--pvp-cyber-cyan-rgb), .9), rgba(var(--pvp-cyber-violet-rgb), .95));
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .5), 0 0 12px rgba(var(--pvp-cyber-cyan-rgb), .38), inset 0 1px 0 rgba(255, 255, 255, .4);
+  color: #04101c;
+}
+
+.pvp-launcher-title {
+  color: #fff;
+  text-shadow: 0 0 10px rgba(var(--pvp-cyber-cyan-rgb), .38);
+}
+
+.pvp-launcher-desc {
+  color: var(--pvp-muted);
+}
+
+.pvp-launcher-state {
+  border: 1px solid rgba(var(--pvp-cyber-cyan-rgb), .32);
+  background: rgba(var(--pvp-cyber-cyan-rgb), .12);
+  color: var(--pvp-primary);
+}
+
+.pvp-launcher[data-state="connecting"] .pvp-launcher-state,
+.pvp-launcher[data-state="handshaking"] .pvp-launcher-state,
+.pvp-launcher[data-state="waiting"] .pvp-launcher-state {
+  border-color: rgba(var(--pvp-cyber-violet-rgb), .5);
+  background: rgba(var(--pvp-cyber-violet-rgb), .18);
+  color: #c3adff;
+}
+
+.pvp-launcher[data-state="playing"] .pvp-launcher-state {
+  border-color: rgba(125, 255, 178, .5);
+  background: rgba(125, 255, 178, .14);
+  color: #7dffb2;
+}
+
+.pvp-launcher[data-state="peerLost"] .pvp-launcher-state,
+.pvp-launcher[data-state="failed"] .pvp-launcher-state {
+  border-color: rgba(255, 139, 167, .5);
+  background: rgba(255, 139, 167, .16);
+  color: #ff8ba7;
+}
+
+.pvp-launcher-arrow {
+  color: var(--pvp-primary);
+}
+
+/* 全屏大厅 #app-pvp */
+.app-pvp {
+  background:
+    linear-gradient(rgba(46, 230, 255, .05) 1px, transparent 1px) 0 0 / 100% 26px,
+    linear-gradient(90deg, rgba(46, 230, 255, .05) 1px, transparent 1px) 0 0 / 26px 100%,
+    linear-gradient(175deg, #0d1330 0%, #070a18 58%, #05070f 100%);
+  color: var(--pvp-ink);
+}
+
+.app-pvp .app-status-right {
+  color: var(--pvp-muted);
+}
+
+.pvp-app-head {
+  border-bottom-color: rgba(var(--pvp-cyber-cyan-rgb), .26);
+}
+
+.pvp-app-head .app-back {
+  border: 1px solid rgba(var(--pvp-cyber-cyan-rgb), .3);
+  background: rgba(var(--pvp-cyber-cyan-rgb), .12);
+  color: var(--pvp-ink);
+}
+
+.pvp-app-head .app-back:hover {
+  background: rgba(var(--pvp-cyber-cyan-rgb), .28);
+}
+
+.pvp-app-head-text b {
+  color: #fff;
+  text-shadow: 0 0 10px rgba(var(--pvp-cyber-cyan-rgb), .35);
+}
+
+.pvp-app-badge {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .34);
+  background: rgba(var(--pvp-cyber-cyan-rgb), .1);
+  color: var(--pvp-muted);
+}
+
+.pvp-app-badge[data-state="connecting"],
+.pvp-app-badge[data-state="handshaking"],
+.pvp-app-badge[data-state="waiting"] {
+  border-color: rgba(var(--pvp-cyber-violet-rgb), .6);
+  color: #c3adff;
+}
+
+.pvp-app-badge[data-state="playing"] {
+  border-color: rgba(125, 255, 178, .6);
+  color: #7dffb2;
+}
+
+.pvp-app-badge[data-state="peerLost"],
+.pvp-app-badge[data-state="failed"] {
+  border-color: var(--pvp-danger);
+  color: var(--pvp-danger);
+}
+
+.pvp-app-lobby .pvp-panel {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .28);
+  background: linear-gradient(160deg, rgba(20, 28, 62, .9), rgba(11, 15, 36, .86));
+  box-shadow: 0 0 0 1px rgba(var(--pvp-cyber-violet-rgb), .12), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.pvp-app-lobby .pvp-subtitle {
+  color: var(--pvp-primary);
+}
+
+.pvp-app-lobby .pvp-note,
+.pvp-app-lobby .pvp-hint {
+  color: var(--pvp-muted);
+}
+
+.pvp-app-lobby .pvp-label {
+  color: var(--pvp-muted);
+}
+
+.pvp-app-lobby .pvp-input,
+.pvp-app-lobby .pvp-select {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .3);
+  background: rgba(5, 8, 20, .9);
+  color: var(--pvp-ink);
+}
+
+.pvp-app-lobby .pvp-input:focus,
+.pvp-app-lobby .pvp-select:focus {
+  border-color: var(--pvp-primary);
+  box-shadow: 0 0 0 2px rgba(var(--pvp-cyber-cyan-rgb), .16);
+}
+
+.pvp-app-lobby .pvp-btn {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .34);
+  background: rgba(var(--pvp-cyber-cyan-rgb), .1);
+  color: var(--pvp-ink);
+}
+
+.pvp-app-lobby .pvp-btn:hover:not(:disabled) {
+  background: rgba(var(--pvp-cyber-cyan-rgb), .24);
+  box-shadow: 0 0 12px rgba(var(--pvp-cyber-cyan-rgb), .28);
+}
+
+.pvp-app-lobby .pvp-btn-primary {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .8);
+  background: linear-gradient(135deg, rgba(var(--pvp-cyber-cyan-rgb), .92), rgba(var(--pvp-cyber-violet-rgb), .95));
+  color: #04101c;
+}
+
+.pvp-app-lobby .pvp-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(var(--pvp-cyber-cyan-rgb), 1), rgba(var(--pvp-cyber-magenta-rgb), .9));
+  box-shadow: 0 0 14px rgba(var(--pvp-cyber-cyan-rgb), .42);
+}
+
+.pvp-app-lobby .pvp-btn-danger {
+  border-color: var(--pvp-danger);
+  background: rgba(255, 139, 167, .12);
+  color: var(--pvp-danger);
+}
+
+.pvp-app-lobby .pvp-status {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .3);
+  background: rgba(5, 8, 20, .82);
+}
+
+.pvp-app-lobby .pvp-status-text {
+  color: var(--pvp-ink);
+}
+
+.pvp-app-lobby .pvp-box {
+  border-color: rgba(var(--pvp-cyber-cyan-rgb), .3);
+  background: rgba(5, 8, 20, .5);
+}
+
+.pvp-app-lobby .pvp-roomcode {
+  color: var(--pvp-accent);
+  text-shadow: 0 0 10px rgba(var(--pvp-cyber-magenta-rgb), .4);
+}
+
+.pvp-app-lobby .pvp-list-item {
+  border-bottom-color: rgba(var(--pvp-cyber-cyan-rgb), .16);
+}
+
+.pvp-app-lobby .pvp-error {
+  color: var(--pvp-danger);
+}

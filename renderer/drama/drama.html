@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'none'" />
+  <title>ApexDrama · 星漫剧场 v3.3.0</title>
+  <link rel="stylesheet" href="drama.css" />
+</head>
+<body>
+<div id="drama-app">
+  <header class="ui-winbar" data-win="drama">
+    <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>ApexDrama · 星漫剧场</span></div>
+    <div class="ui-winbar-spacer"></div>
+    <div class="ui-winbar-version">v3.3.0</div>
+    <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+      <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+      <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+      <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+    </div>
+  </header>
+
+  <div class="drama-fallback" id="drama-fallback">
+    <span class="drama-fallback-icon">☁</span>
+    <span id="drama-fallback-text">演示数据 · 本地内容模式</span>
+    <button id="drama-retry" type="button">点按重试</button>
+  </div>
+
+  <div class="drama-shell" id="drama-shell">
+    <nav class="drama-nav" aria-label="主导航">
+      <div class="drama-logo" title="ApexDrama">A</div>
+      <div class="drama-nav-main">
+        <button class="drama-nav-btn is-active" data-view="home" type="button"><span class="nav-ico">⌂</span><b>首页</b></button>
+        <button class="drama-nav-btn" data-view="category" type="button"><span class="nav-ico">▦</span><b>分类</b></button>
+        <button class="drama-nav-btn" data-view="watch" type="button"><span class="nav-ico">▷</span><b>看剧</b></button>
+        <button class="drama-nav-btn" data-view="following" type="button"><span class="nav-ico">♡</span><b>追剧</b></button>
+        <button class="drama-nav-btn" data-view="profile" type="button"><span class="nav-ico">◉</span><b>我的</b></button>
+      </div>
+      <button id="theme-toggle" class="drama-theme-toggle" type="button" title="切换深浅主题">◐</button>
+    </nav>
+
+    <main class="drama-main" id="drama-main">
+      <!-- 首页 -->
+      <section id="view-home" class="drama-view is-active" data-view="home">
+        <div class="home-topbar">
+          <div class="home-tabs" id="home-tabs">
+            <button class="home-tab is-active" data-kind="推荐" type="button">推荐</button>
+            <button class="home-tab" data-kind="漫剧" type="button">漫剧</button>
+            <button class="home-tab" data-kind="短剧" type="button">短剧</button>
+            <button class="home-tab" data-kind="电影" type="button">电影</button>
+          </div>
+          <div class="home-top-actions">
+            <button id="open-rank" class="round-icon" type="button" title="榜单">♜</button>
+            <button id="open-search" class="round-icon" type="button" title="搜索">⌕</button>
+          </div>
+        </div>
+        <div class="section-head"><h2>为你推荐</h2><button id="shuffle-feed" class="text-action" type="button">↻ 换一换</button></div>
+        <div id="home-grid" class="poster-grid"></div>
+        <div class="section-head recent-head"><h2>最近更新</h2><button id="open-updates" class="text-action" type="button">查看更多 ›</button></div>
+        <div id="recent-row" class="recent-row"></div>
+      </section>
+
+      <!-- 分类 -->
+      <section id="view-category" class="drama-view" data-view="category">
+        <div class="page-title-row"><div><h2>分类</h2><p>按体裁与题材发现好剧</p></div><button id="category-search" class="round-icon" type="button">⌕</button></div>
+        <div id="filter-panel" class="filter-panel"></div>
+        <div class="section-head"><h2 id="filter-result-title">全部</h2><span id="filter-count" class="muted">12 部</span></div>
+        <div id="category-grid" class="poster-grid"></div>
+      </section>
+
+      <!-- 看剧：竖向推荐流 -->
+      <section id="view-watch" class="drama-view watch-view" data-view="watch">
+        <div id="watch-stage" class="watch-stage">
+          <canvas id="watch-canvas" width="960" height="540"></canvas>
+          <div class="watch-scrim"></div>
+          <div class="watch-top"><span>推荐</span><button id="watch-open-full" type="button">看全集</button></div>
+          <div class="watch-rail">
+            <button id="watch-fav" type="button"><span>♡</span><b>追剧</b></button>
+            <button id="watch-share" type="button"><span>↗</span><b>分享</b></button>
+            <button id="watch-episodes" type="button"><span>☷</span><b>选集</b></button>
+          </div>
+          <div class="watch-bottom">
+            <div class="watch-title" id="watch-title">—</div>
+            <div class="watch-tags" id="watch-tags">—</div>
+            <p id="watch-desc">—</p>
+            <div class="watch-progress"><i id="watch-progress-bar"></i></div>
+          </div>
+          <div class="watch-nav-hint">滚轮 / ↑↓ 切换 · 点击画面暂停</div>
+        </div>
+      </section>
+
+      <!-- 追剧 -->
+      <section id="view-following" class="drama-view" data-view="following">
+        <div class="page-title-row"><div><h2>追剧</h2><p>上次看到哪，这次接着看</p></div><div class="header-actions"><button id="sync-now" class="round-icon" title="立即同步">☁</button><button id="open-sync" class="round-icon" title="同步设置">⚙</button></div></div>
+        <div class="underline-tabs" id="following-tabs"><button class="is-active" data-follow="continue" type="button">继续观看</button><button data-follow="favorites" type="button">收藏</button><button data-follow="history" type="button">历史</button></div>
+        <div id="following-content" class="following-content"></div>
+      </section>
+
+      <!-- 我的 -->
+      <section id="view-profile" class="drama-view" data-view="profile">
+        <div class="profile-wrap">
+          <button id="edit-profile" class="profile-header" type="button">
+            <span id="profile-avatar" class="profile-avatar">A</span>
+            <span class="profile-info"><b id="profile-name">Apex 观众</b><span id="profile-id">ID: 10000001</span></span>
+            <span class="profile-edit">编辑 ›</span>
+          </button>
+          <div class="profile-stats">
+            <button data-stat="continue" type="button"><b id="stat-continue">0</b><span>追剧</span></button>
+            <button data-stat="favorites" type="button"><b id="stat-favorites">0</b><span>收藏</span></button>
+            <button data-stat="history" type="button"><b id="stat-history">0</b><span>历史</span></button>
+          </div>
+          <div class="menu-panel">
+            <button data-menu="continue" type="button"><span>▶</span><b>继续观看</b><i>›</i></button>
+            <button data-menu="favorites" type="button"><span>★</span><b>我的收藏</b><i>›</i></button>
+            <button data-menu="history" type="button"><span>◷</span><b>观看历史</b><i>›</i></button>
+            <button data-menu="category" type="button"><span>▦</span><b>分类浏览</b><i>›</i></button>
+            <button data-menu="sync" type="button"><span>☁</span><b>WebDAV 同步</b><i>›</i></button>
+            <button data-menu="source" type="button"><span>⛁</span><b>数据源</b><i>›</i></button>
+            <button data-menu="import" type="button"><span>＋</span><b>导入本地视频</b><i>›</i></button>
+            <button data-menu="about" type="button"><span>ⓘ</span><b>关于 ApexDrama</b><i>›</i></button>
+          </div>
+          <button id="check-update" class="primary-btn wide" type="button">↻ 检查更新</button>
+          <button id="github-star" class="gold-btn wide" type="button">★ 去 GitHub 给 open-apex-drama 点 Star</button>
+          <div class="profile-version">ApexDrama v3.3.0 · 本地演示版</div>
+        </div>
+      </section>
+
+      <!-- 详情（始终深色） -->
+      <section id="view-detail" class="drama-view detail-view" data-view="detail">
+        <div id="detail-content"></div>
+      </section>
+
+      <!-- 搜索 -->
+      <section id="view-search" class="drama-view" data-view="search">
+        <div class="search-bar"><button id="search-back" class="round-icon" type="button">←</button><input id="search-input" type="search" placeholder="搜索剧名、演员、题材" /><button id="search-submit" class="primary-btn" type="button">搜索</button></div>
+        <div id="search-content"></div>
+      </section>
+
+      <!-- 榜单 -->
+      <section id="view-rank" class="drama-view" data-view="rank">
+        <div class="page-title-row"><div><h2>榜单</h2><p>大家都在追的热门好剧</p></div><button id="rank-back" class="round-icon" type="button">←</button></div>
+        <div class="rank-tabs" id="rank-tabs"><button class="is-active" data-rank="heat" type="button">热播榜</button><button data-rank="rating" type="button">口碑榜</button><button data-rank="new" type="button">新剧榜</button></div>
+        <div id="rank-list" class="rank-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <input id="video-file" class="is-hidden" type="file" accept="video/*" multiple />
+
+  <!-- 播放器：深色沉浸式（v3.4.0 布局对齐 ApexDrama 桌面端） -->
+  <div id="player" class="player is-hidden" aria-hidden="true">
+    <div class="player-stage" id="player-stage">
+      <canvas id="frame-canvas" width="1280" height="720"></canvas>
+      <video id="local-video" class="is-hidden" playsinline preload="metadata"></video>
+      <div class="player-vignette"></div>
+      <div id="danmu-layer" class="danmu-layer"></div>
+
+      <header class="player-top">
+        <button id="player-back" class="player-icon-btn" type="button" title="返回" aria-label="返回">‹</button>
+        <div class="player-title">
+          <b id="player-title">—</b>
+          <span id="player-subtitle">—</span>
+        </div>
+        <button id="player-mini" class="player-icon-btn" type="button" title="小窗" aria-label="小窗">❐</button>
+        <button id="player-timer" class="player-icon-btn" type="button" title="定时关闭" aria-label="定时关闭">◷</button>
+      </header>
+
+      <div class="player-corner-tools">
+        <button id="player-lock" class="player-icon-btn" type="button" title="锁定控制层" aria-label="锁定控制层">🔓</button>
+        <button id="player-danmu-quick" class="player-icon-btn is-on" type="button" title="弹幕开关" aria-label="弹幕开关">💬</button>
+        <button id="player-subtitle" class="player-icon-btn is-on" type="button" title="字幕" aria-label="字幕">字</button>
+      </div>
+
+      <div id="player-hint" class="player-hint">单击播放 / 暂停 · 双击全屏 · 左右拖动快进 / 快退 · 长按 1.5×</div>
+
+      <div class="player-rail">
+        <button id="player-danmu" type="button"><span class="rail-ico">弹</span><b id="player-danmu-label">弹幕开</b></button>
+        <button id="player-danmu-settings" type="button"><span class="rail-ico">☰</span><b>弹幕设置</b></button>
+        <button id="player-fav" type="button"><span class="rail-ico" id="player-fav-ico">☆</span><b id="player-fav-label">收藏</b></button>
+        <button id="player-share" type="button"><span class="rail-ico">➤</span><b>分享</b></button>
+      </div>
+
+      <div id="player-controls" class="player-controls">
+        <div class="player-progress-row">
+          <span id="player-time" class="player-time">00:00</span>
+          <input id="player-progress" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+          <span id="player-duration" class="player-time">00:00</span>
+        </div>
+        <div class="player-bar">
+          <div class="player-bar-left">
+            <button id="player-prev-ep" class="bar-btn" type="button" title="上一集" aria-label="上一集">⏮</button>
+            <button id="player-play" class="bar-btn bar-play" type="button" title="播放 / 暂停" aria-label="播放或暂停">❚❚</button>
+            <button id="player-next-ep" class="bar-btn" type="button" title="下一集" aria-label="下一集">⏭</button>
+            <button id="player-mute" class="bar-btn" type="button" title="静音" aria-label="静音">🔊</button>
+            <input id="player-volume" class="bar-volume" type="range" min="0" max="100" value="80" aria-label="音量" />
+            <span id="player-volume-note" class="bar-note"></span>
+          </div>
+          <div class="player-bar-right">
+            <button id="player-speed" class="bar-btn bar-text" type="button" title="倍速">1×</button>
+            <button id="player-episodes" class="bar-btn bar-text" type="button" title="选集">选集</button>
+            <button id="player-quality" class="bar-btn bar-text" type="button" title="清晰度">标清</button>
+            <button id="player-fullscreen" class="bar-btn" type="button" title="全屏" aria-label="全屏">⛶</button>
+          </div>
+        </div>
+      </div>
+
+      <aside id="danmu-panel" class="danmu-panel is-hidden" aria-label="弹幕设置">
+        <div class="danmu-panel-head"><b>弹幕设置</b><button id="danmu-panel-close" class="player-icon-btn" type="button" aria-label="关闭">✕</button></div>
+        <label class="danmu-row"><span>显示弹幕</span><input id="danmu-on" type="checkbox" /></label>
+        <label class="danmu-row"><span>字号 <i id="danmu-size-val">15</i></span><input id="danmu-size" type="range" min="10" max="40" step="1" value="15" /></label>
+        <label class="danmu-row"><span>滚动时长 <i id="danmu-travel-val">8.0 秒</i></span><input id="danmu-travel" type="range" min="2000" max="20000" step="500" value="8000" /></label>
+        <label class="danmu-row"><span>不透明度 <i id="danmu-opacity-val">100%</i></span><input id="danmu-opacity" type="range" min="20" max="100" step="5" value="100" /></label>
+        <div class="danmu-row"><span>出现位置</span><div class="danmu-seg" id="danmu-area"><button type="button" data-area="scroll" class="is-active">滚动</button><button type="button" data-area="top">顶部</button><button type="button" data-area="bottom">底部</button></div></div>
+        <div class="danmu-send"><input id="danmu-text" maxlength="60" placeholder="发条友善的弹幕…" /><button id="danmu-send" type="button">发送</button></div>
+      </aside>
+
+      <div id="player-lock-overlay" class="player-lock-overlay is-hidden"><button id="player-unlock" type="button">🔒 已锁定 · 点击解锁</button></div>
+    </div>
+    <aside id="episode-panel" class="episode-panel is-hidden"></aside>
+  </div>
+
+  <div id="modal" class="modal is-hidden" aria-hidden="true"><div class="modal-card"><header class="modal-head"><h2 id="modal-title">—</h2><button id="modal-close" class="round-icon" type="button">✕</button></header><div id="modal-body" class="modal-body"></div></div></div>
+  <div id="toast" class="toast is-hidden" role="status"></div>
+</div>
+<script type="module" src="drama.js"></script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+classDiagram
+    class Settings {
+      +ai: AIConfig
+      +indexDirs: string[]
+      +general: GeneralConfig
+      +appearance: AppearanceConfig
+      +search: SearchConfig
+      +theme: ThemeConfig
+    }
+    class AppearanceConfig {
+      +type: string
+      +skin: EffectiveSkin
+      +model: string
+    }
+    class ThemeConfig {
+      +preset: string
+      +colors: ThemeColors
+      +background: object
+    }
+    class ThemeColors {
+      +bg: string
+      +bgSoft: string
+      +card: string
+      +line: string
+      +primary: string
+      +primaryDeep: string
+      +accent: string
+      +ink: string
+      +muted: string
+      +danger: string
+    }
+    class UserRole {
+      +id: string
+      +name: string
+      +createdAt: number
+      +bytes: number
+      +source: string
+      +previousSkin: string
+    }
+    class UserRoleIndex {
+      +version: number
+      +roles: UserRole[]
+    }
+    class ThemeChangedPayload {
+      +colors: ThemeColors
+      +preset: string
+      +hasBackground: boolean
+      +revision: number
+    }
+    class Store {
+      -userDataDir: string
+      +getSettings()
+      +setSettings(patch)
+      +maskSettings()
+      +getUserRoles()
+      +setUserRoles(index)
+    }
+    class UserRolesService {
+      +add(dataUrl, opts): UserRole
+      +list(): UserRole[]
+      +remove(id): void
+      +has(id): boolean
+      -resolvePath(id): string
+      -validate(dataUrl): Buffer
+    }
+    class ThemeService {
+      +mergeColors(patch): ThemeColors
+      +writeBackground(dataUrl): number
+      +clearBackground(): void
+      +readTheme(): ThemeChangedPayload
+    }
+    class IPCController {
+      +registerAll(deps)
+      +handleChat(text, deps)
+      +emit(channel, payload)
+      -validSkin(skin, store): boolean
+    }
+    class WindowManager {
+      +send(channel, payload)
+      +sendToPet(channel, payload)
+      +sendToPanel(channel, payload)
+    }
+    class PanelView {
+      -currentPetName: string
+      -nameReady: Promise
+      +applyPetName(appearance)
+      +setView(view)
+    }
+    class ChatView {
+      -currentPetName: string
+      +activate()
+      +setPetName(name)
+    }
+    class ThemeView {
+      +applyTheme(colors, background)
+      +clearBackground()
+    }
+    class RoleUploadView {
+      +pickAndCutout(file, tolerance): dataUrl
+      +preview(original, cutout)
+      +submit(role)
+    }
+
+    Settings *-- AppearanceConfig
+    Settings *-- ThemeConfig
+    ThemeConfig *-- ThemeColors
+    UserRoleIndex *-- UserRole
+    IPCController ..> Store
+    IPCController ..> UserRolesService
+    IPCController ..> ThemeService
+    IPCController ..> WindowManager
+    UserRolesService ..> Store
+    ThemeService ..> Store
+    PanelView ..> ChatView : setPetName(name)
+    PanelView ..> IPCController : getState()
+    ThemeView ..> IPCController : themeSet()
+    RoleUploadView ..> IPCController : roleAdd()

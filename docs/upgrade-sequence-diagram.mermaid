@@ -1,0 +1,36 @@
+sequenceDiagram
+    participant U as 用户
+    participant C as chat.js
+    participant API as buddyAPI
+    participant IPC as main/ipc.js
+    participant NLP as nlp.js
+    participant S as search.js
+    participant AI as ai.js
+    participant R as rules.js
+
+    U->>C: 发送问题文本
+    C->>API: chatSend(text)
+    API->>IPC: invoke('chat:send', {text})
+    IPC->>NLP: parse(text) → intent(keywords/timeRange)
+    alt 文件意图 find/open
+        IPC->>IPC: files.search(parsed) → kind:'files'（本地短路，绝不联网/不进 AI）
+    else 普通问答
+        IPC->>NLP: classifyResponseIntent(text, {needsWeb})
+        NLP-->>IPC: intent ∈ {chitchat,knowledge,task,web}
+        IPC->>S: needsWebSearch(text)（已有）
+        opt needsWeb && search.enabled
+            IPC->>S: searchWeb(text) → digest
+        end
+        IPC->>IPC: petName = petNameFor(appearance, roles)（2 参）
+        alt digest && hasKey
+            IPC->>AI: chat(text, {ai, petName, intent, replyStyle}, digest)
+            AI->>AI: buildRequestBodyWithDigest → smartSystemPromptFor(petName,{intent,replyStyle})
+            Note over AI: keys 固定 4 个；无 digest 时 messages=2；有 digest 时=3
+            AI-->>IPC: turn{reply,usedAI,digest}
+        else 降级
+            IPC->>R: rules.reply(text, now, petName)（结论式话术）
+            IPC->>S: buildDigestReply(text, digest)（结论+要点+来源）
+        end
+    end
+    IPC-->>C: ChatTurn（含 intent 供 U12 标签）
+    C->>U: 首句即答案的气泡

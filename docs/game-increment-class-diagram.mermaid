@@ -1,0 +1,91 @@
+classDiagram
+    class GameProgressService {
+        +get() View
+        +openBox(boxId, currency) Result
+        +openBox10(boxId, currency) Result
+        +smeltPlane(uid) Result
+        +refinePlane(uid) Result
+        +synthPlane(uidA, uidB) Result
+        +synthMech(uidA, uidB) Result
+        +synthWargod(uidA, uidB) Result
+        +upgradeMech(mechUid, materialUid) Result
+        +finishLevel(levelId, result) Result
+        -normalizeSave(raw) Save
+        -view(data) View
+        -syncAchievements(data) void
+        -recomputeUnlocks(data) void
+        -drawReward(data, box) Reward
+    }
+    class Save {
+        +number version
+        +number coins
+        +number diamonds
+        +Plane[] planes
+        +string selectedUid
+        +LevelsByDifficulty levelsByDifficulty
+        +Levels levels
+        +number stardust
+        +Wargod wargod
+        +AchievementFlags achievements
+        +Unlocks unlocks
+        +QuestMarks questMarks
+        +Stats stats
+    }
+    class Plane {
+        +string uid
+        +string id
+        +number level
+        +string[] parts
+    }
+    class LevelsByDifficulty {
+        +LevelRecord normal
+        +LevelRecord hard
+        +LevelRecord hero
+    }
+    class LevelRecord {
+        +boolean cleared
+        +number stars
+        +number best
+    }
+    class Wargod {
+        +number level
+        +string[] fused
+    }
+    class Catalog {
+        +PLANES planes
+        +MECHS mechs
+        +BOXES boxes
+        +DIFFICULTIES difficulty
+        +SMELT smelt
+        +MECH_RECIPES mechRecipes
+        +GAME_ACHIEVEMENTS achievements
+        +UNLOCK_HINTS unlockHints
+        +ACHIEVEMENT_COPY achievementCopy
+    }
+    class RendererGame {
+        -string currentDifficulty
+        +renderDifficultyBar() void
+        +renderLevels() void
+        +renderShop() void
+        +renderOddsModal() void
+        +renderWargodPanel() void
+        +drawShip(ctx, id, opts) void
+    }
+    class RendererCompanion {
+        +renderAchievements() void
+        +setTab(tab) void
+    }
+    class IPC {
+        +GAME_ACTION whitelist
+        +GAME_FINISH handler
+        +COMPANION_ACTION_state achievements
+    }
+    GameProgressService --> Save : reads/writes
+    Save *-- Plane
+    Save *-- LevelsByDifficulty
+    Save *-- Wargod
+    LevelsByDifficulty *-- LevelRecord
+    GameProgressService --> Catalog : exposes via view()
+    IPC --> GameProgressService : delegates
+    RendererGame --> IPC : game:state/action/finish (read-only)
+    RendererCompanion --> IPC : companion:action state (read-only)

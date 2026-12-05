@@ -1,0 +1,165 @@
+%% 图 1：形象切换（含 3D 异步加载与失败回退）
+sequenceDiagram
+    participant U as 用户
+    participant Set as settings.js
+    participant API as buddyAPI
+    participant IPC as main/ipc.js
+    participant St as main/store.js
+    participant WM as main/windows.js
+    participant Pet as pet.js
+    participant B3 as buddy3d.js
+    participant Three as three.module.js
+
+    U->>Set: 点击「3D 模型」或某套皮肤
+    Set->>API: setAppearance({type, skin})
+    API->>IPC: invoke('appearance:set', config)
+    IPC->>IPC: 校验 type/skin 白名单
+    IPC->>St: setSettings({appearance: config})
+    St-->>IPC: 完整 Settings
+    IPC->>WM: send('appearance:changed', config)
+    WM->>Pet: sendToPet
+    WM->>Set: sendToPanel（同步预览）
+    Pet->>Pet: applyAppearance(config) 更新 data-skin
+
+    alt type == '2d'
+        Pet->>Pet: 显示 svg.buddy-shell，隐藏 canvas
+        Note over Pet: 呼吸/眨眼/expr-/anim- 立即生效，无需重启
+    else type == '3d'
+        Pet->>Pet: 显示 #buddy-loading（不白屏）
+        Pet->>B3: await import('./buddy3d.js')
+        B3->>Three: await import('three')（协议别名 → vendor）
+        Three-->>B3: THREE 命名空间
+        B3->>B3: Scene/Camera/WebGLRenderer(alpha)+灯光+程序化几何体
+        B3-->>Pet: {rotateBy, playEmote, dispose}
+        Pet->>Pet: 隐藏 loading，canvas 淡入
+        opt userData/models/buddy.glb 存在（P1）
+            Pet->>B3: loadGLB(url)
+            alt 加载成功
+                B3->>B3: 替换程序化 mesh
+            else 文件缺失/加载失败
+                B3-->>Pet: false
+                Pet->>Pet: 保留程序化形象 + 轻提示
+            end
+        end
+    end
+    Note over Pet: 默认 2D 启动路径全程不执行 import('./buddy3d.js')
+
+%% 图 2：联网搜索问答（完整降级链）
+sequenceDiagram
+    participant U as 用户
+    participant Chat as chat.js
+    participant IPC as main/ipc.js
+    participant S as main/search.js
+    participant St as main/store.js
+    participant AI as main/ai.js
+    participant Rules as main/rules.js
+    participant Net as DDG / Wikipedia
+
+    U->>Chat: 输入普通问答文本
+    Chat->>IPC: chat:send({text})
+    IPC->>IPC: emit('pet:emote', thinking)
+    IPC->>IPC: nlp.parse(text)（文件意图已在此短路）
+
+    IPC->>S: needsWebSearch(text)
+    alt 纯问候/FAQ/时间/日期/感谢/情绪（Q3）
+        S-->>IPC: false（规则直答，不联网）
+    else 普通问答且 settings.search.enabled
+        S-->>IPC: true
+        IPC->>S: searchWeb(text, {search cfg, timeout 6s})
+        Note over S: 请求体仅 {q: text}，无任何文件/路径/密钥字段
+        S->>Net: DDG Instant Answer
+        alt DDG 成功且有要点
+            Net-->>S: AbstractText + RelatedTopics + URL
+        else DDG 失败/超时/空
+            S->>Net: Wikipedia OpenSearch
+            alt Wikipedia 有结果
+                Net-->>S: titles + descriptions + urls
+            else 双双失败
+                S-->>IPC: null（reason: search_unavailable）
+            end
+        end
+        S-->>IPC: SearchDigest | null（Top3 标题/要点/来源）
+    else 搜索开关关闭
+        S-->>IPC: false（退回旧非联网行为）
+    end
+
+    IPC->>St: getSettings()
+    alt digest 非空 且 有 AI Key
+        IPC->>AI: chat(text, aiCfg, digest)
+        AI->>AI: buildRequestBodyWithDigest → 追加摘要 system 消息
+        AI->>AI: POST /v1/chat/completions
+        alt 2xx
+            AI-->>IPC: ChatTurn{usedAI:true, digest}
+        else 401/超时/网络/解析失败
+            AI->>Rules: reply(text)
+            AI-->>IPC: ChatTurn{fallbackReason, digest, notice}
+        end
+    else digest 非空 且 无 AI Key
+        IPC->>S: buildDigestReply(text, digest)
+        S->>Rules: reply(text)（规则骨架）
+        S-->>IPC: 骨架 + 摘要要点 + 来源链接
+        IPC-->>IPC: ChatTurn{usedAI:false, digest, notice:undefined}
+    else digest 为空
+        IPC->>Rules: reply(text)
+        IPC-->>IPC: ChatTurn{usedAI:false, fallbackReason:'no_key'|'search_unavailable', notice:'联网搜索暂不可用，已用本地知识回答。'}
+    end
+
+    IPC->>IPC: emit('pet:emote', happy)
+    IPC-->>Chat: ApiResult~ChatTurn~
+    Chat->>Chat: 追加气泡 + 来源链接 + notice 轻提示
+
+%% 图 3：面板↔桌宠联动（含防堆叠）
+sequenceDiagram
+    participant U as 用户
+    participant Chat as chat.js
+    participant IPC as main/ipc.js
+    participant WM as main/windows.js
+    participant Pet as pet.js
+    participant View as 表情状态机
+    participant Todo as main/todo.js
+
+    U->>Chat: 点击发送
+    Chat->>IPC: chat:send({text})
+    IPC->>WM: emit('pet:emote', {emote:'thinking', source:'chat-send'})
+    WM->>Pet: sendToPet（宠物窗不存在则静默丢弃）
+    Pet->>View: playEmote(payload)
+    View->>View: clearTimeout(reactTimer)（防堆叠）
+    View->>View: className = 'buddy expr-surprised anim-tilt'
+    View->>View: 定时 EMOTE_DURATION_MS 后恢复 'buddy expr-idle'
+
+    IPC-->>Chat: ChatTurn（结构不变）
+    IPC->>WM: emit('pet:emote', {emote:'happy', source:'chat-reply'})
+    WM->>Pet: sendToPet
+    Pet->>View: playEmote → clearTimeout → expr-happy / anim-bounce → idle
+
+    Note over Todo: 到点提醒
+    Todo->>IPC: emit('pet:remind', {todoId,title,dueAt})
+    IPC->>WM: send('pet:remind')
+    WM->>Pet: sendToPet
+    Pet->>View: 气泡 + expr-surprised / anim-bounce → idle
+    Note over View: 同一时刻只存在一个 reactTimer；过期事件(ts)直接丢弃
+
+%% 图 4：3D 模式拖拽旋转（Q1 务实默认）
+sequenceDiagram
+    participant U as 用户
+    participant Pet as pet.js
+    participant B3 as buddy3d.js
+    participant W as main/windows.js
+
+    U->>Pet: pointerdown on #buddy
+    alt 左键 且 未按住 Shift
+        Pet->>Pet: 记录 startX/startY（与旧版一致）
+        loop pointermove
+            Pet->>W: window:moveBy(dx,dy) → setPosition
+        end
+        U->>Pet: pointerup
+        Pet->>W: window:drop(...) → 贴边半隐藏判定
+    else 右键 或 Shift+左键（仅 3D）
+        Pet->>Pet: event.preventDefault()，不进入窗口拖拽分支
+        loop pointermove
+            Pet->>B3: rotateBy(dx, dy)（平滑累加角度）
+        end
+        U->>Pet: pointerup
+        B3->>B3: 保持当前角度（不自动回正）
+    end
+    Note over Pet: 2D 模式下右键/Shift 行为与旧版一致（仅左键拖拽）

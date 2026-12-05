@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>Buddy 视频壁纸</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wallpaper-video {
+    width: 100vw;
+    height: 100vh;
+    object-fit: cover;
+    display: block;
+  }
+  #error-tip {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: #8d97ab;
+    font: 14px 'Microsoft YaHei', sans-serif;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <video id="wallpaper-video" muted loop playsinline autoplay></video>
+  <div id="error-tip">视频加载失败<br />请在 Buddy 面板 → 设置 → 桌面壁纸 中重新选择</div>
+  <script src="./wallpaper.js"></script>
+</body>
+</html>

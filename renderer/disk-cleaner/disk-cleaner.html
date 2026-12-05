@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>磁盘清理助手</title>
+  <link rel="stylesheet" href="disk-cleaner.css" />
+</head>
+<body>
+  <div id="dc-app">
+    <header class="ui-winbar" data-win="disk-cleaner">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>磁盘清理助手</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <div class="dc-disclaimer" id="dc-disclaimer">
+      <span class="dc-disclaimer-icon">⚠</span>
+      <span><b>高危提示：</b>扫描全程只读；清理采用<b>永久删除</b>，<b>删除后无法恢复，概不负责</b>。请自行核对每项用途，<b>误删造成的后果由使用者自行承担</b>。未识别条目与系统关键路径一律拦截。</span>
+    </div>
+
+    <div class="dc-layout">
+      <!-- 左侧：磁盘 / 导航 -->
+      <aside class="dc-side">
+        <div class="dc-side-title">磁盘</div>
+        <div id="dc-drives" class="dc-drives">
+          <div class="dc-loading">正在读取磁盘…</div>
+        </div>
+        <div class="dc-side-title dc-side-title-gap">位置</div>
+        <div id="dc-breadcrumb" class="dc-breadcrumb"><span class="dc-muted">未选择磁盘</span></div>
+        <button id="dc-open-explorer" class="dc-btn dc-btn-ghost dc-hidden" type="button">在资源管理器中打开此路径</button>
+      </aside>
+
+      <!-- 右侧：主内容 -->
+      <main class="dc-main">
+        <div class="dc-tabs" role="tablist">
+          <button class="dc-tab is-active" data-tab="large" type="button" role="tab">大文件 / 大文件夹</button>
+          <button class="dc-tab" data-tab="apps" type="button" role="tab">已安装应用</button>
+          <button class="dc-tab" data-tab="browse" type="button" role="tab">路径浏览</button>
+        </div>
+        <div class="dc-toolbar">
+          <span id="dc-scan-status" class="dc-scan-status">请先选择一个磁盘</span>
+          <div class="dc-toolbar-actions">
+            <button id="dc-empty-recycle" class="dc-btn dc-btn-danger-ghost" type="button">清空回收站</button>
+            <button id="dc-rescan" class="dc-btn dc-btn-ghost" type="button" disabled>重新扫描</button>
+          </div>
+        </div>
+        <div id="dc-list" class="dc-list">
+          <div class="dc-empty">从左侧选择一个磁盘开始扫描。扫描只读，不会改动你的文件。</div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 删除确认弹层 -->
+    <div id="dc-confirm" class="dc-modal dc-hidden" role="dialog" aria-modal="true" aria-labelledby="dc-confirm-title">
+      <div class="dc-modal-card">
+        <h3 id="dc-confirm-title">确认永久删除</h3>
+        <p class="dc-modal-warn" id="dc-confirm-warn">以下项目将被<b>永久删除</b>，<b>无法恢复</b>。请逐条核对，确认不再需要。</p>
+        <ul id="dc-confirm-list" class="dc-confirm-list"></ul>
+        <label class="dc-checkline">
+          <input type="checkbox" id="dc-confirm-ack" />
+          <span id="dc-confirm-ack-text">我已确认以上文件/文件夹的用途，并已知晓<b>删除后无法恢复、概不负责</b>。</span>
+        </label>
+        <label class="dc-confirm-text" for="dc-confirm-phrase">请输入 <b id="dc-confirm-phrase-label">永久删除</b> 完成二次确认</label>
+        <input id="dc-confirm-phrase" class="dc-confirm-input" type="text" maxlength="12" autocomplete="off" placeholder="永久删除" />
+        <div class="dc-modal-actions">
+          <button id="dc-confirm-cancel" class="dc-btn dc-btn-ghost" type="button">取消</button>
+          <button id="dc-confirm-ok" class="dc-btn dc-btn-danger" type="button" disabled>确认永久删除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结果提示 -->
+    <div id="dc-toast" class="dc-toast dc-hidden"></div>
+  </div>
+  <script type="module" src="disk-cleaner.js"></script>
+</body>
+</html>
