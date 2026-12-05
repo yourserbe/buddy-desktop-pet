@@ -429,7 +429,9 @@ function createDefaultSettings() {
       updateDir: '',
       // v3.7.1：自动更新清单网址（http/https，如 GitHub Releases）。填了网址就优先用它，
       // 这样任何拿到安装包的人都能收到更新（目录方式只覆盖能访问该目录的机器）。
-      updateUrl: '',
+      // 默认指向本项目公开仓库的 Releases：装完即自动检查更新，无需每个人手动填地址。
+      // 仓库改名或换成自己的源时改这里；留空串则完全不联网检查。
+      updateUrl: 'https://github.com/yourserbe/buddy-desktop-pet/releases/latest/download/latest.yml',
       // v3.7.1：启动时自动检查并在后台下载更新（安装与重启仍需用户确认）。
       autoCheckUpdate: true,
       // v3.6.2：桌宠活动模式。'stay' = 停留（原地不动，默认）；'free' = 自由活动（自己在屏幕内走动）。
