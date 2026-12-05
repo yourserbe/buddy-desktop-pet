@@ -56,7 +56,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "youserbe",
+      "owner": "yourserbe",
       "repo": "buddy-desktop-pet"
     }
   }
