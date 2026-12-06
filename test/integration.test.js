@@ -1028,3 +1028,104 @@ test('v3.6.3：小肥鱼立绘是透明底 RGBA PNG，四角透明且主体不�
   const ratio = opaque / total;
   assert.ok(ratio > 0.25 && ratio < 0.95, `不透明占比异常（${(ratio * 100).toFixed(1)}%），疑似白底或被抠穿`);
 });
+
+test('v3.7.5：windowPin 只切窗口层级并持久化，不切页、不导航', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require('../main/constants');
+  let top = false;
+  const saved = [];
+  const applied = [];
+  const win = {
+    isDestroyed: () => false,
+    isAlwaysOnTop: () => top,
+    setAlwaysOnTop: (value) => { top = value; applied.push(value); },
+    webContents: { send: () => { throw new Error('置顶不得推送切页事件'); } }
+  };
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    winMgr: { send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {} },
+    store: {
+      getSettings: () => ({ ai: { apiKey: '', model: '' }, indexDirs: [] }),
+      maskSettings: () => ({ hasKey: false }),
+      setSettings: (patch) => { saved.push(patch); return patch; }
+    },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) },
+    companion: { state: () => ({ today: '2026-12-06' }) },
+    tools: {
+      TOOL_IDS: [],
+      getCompanionWindow: () => win,
+      openCompanion: () => ({ opened: true, existing: true })
+    }
+  });
+
+  const invoke = (action, payload = {}) => ipcMain.handlers.get(IPC.COMPANION_ACTION)({}, { action, ...payload });
+  const first = await invoke('windowPin');
+  assert.equal(first.ok, true);
+  assert.equal(first.data.pinned, true);
+  assert.deepEqual(applied, [true]);
+  assert.deepEqual(saved, [{ general: { companionAlwaysOnTop: true } }]);
+
+  const second = await invoke('windowPin');
+  assert.equal(second.data.pinned, false, '再次点击应取消置顶');
+  assert.deepEqual(applied, [true, false]);
+  assert.equal(saved.length, 2);
+});
+
+test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关闭同步设置', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require('../main/constants');
+  const calls = [];
+  const saved = [];
+  let enabled = true;
+  let cleanCalls = 0;
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    winMgr: {
+      send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {},
+      hideToTray: () => {}, openPanel: () => {},
+      isBoostBallVisible: () => enabled,
+      applyBoostBall: (value) => { enabled = value; calls.push(['applyBoostBall', value]); },
+      moveBoostBall: (dx, dy) => { calls.push(['moveBoostBall', dx, dy]); }
+    },
+    store: {
+      getSettings: () => ({ ai: { apiKey: '', model: '' }, general: { boostBallEnabled: enabled }, indexDirs: [] }),
+      maskSettings: () => ({ hasKey: false }),
+      setSettings: (patch) => { saved.push(patch); return patch; }
+    },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) },
+    boost: {
+      preview: async () => ({ count: 2, estimatedMb: 20 }),
+      clean: async () => { cleanCalls += 1; return { killed: [{ pid: 7, name: 'A.exe' }], killedMb: 10 }; }
+    }
+  });
+
+  const invoke = (action) => ipcMain.handlers.get(IPC.BOOST_ACTION)({}, { action });
+  const state = await invoke('state');
+  assert.equal(state.ok, true);
+  assert.equal(state.data.enabled, true);
+  assert.equal(state.data.visible, true);
+
+  const move = await ipcMain.handlers.get(IPC.BOOST_ACTION)({}, { action: 'moveBy', dx: 8, dy: -4 });
+  assert.equal(move.ok, true);
+  assert.deepEqual(calls, [['moveBoostBall', 8, -4]]);
+  calls.length = 0;
+
+  const preview = await invoke('preview');
+  assert.equal(preview.data.count, 2);
+  assert.equal(cleanCalls, 0, 'preview 不得清理进程');
+
+  const clean = await invoke('clean');
+  assert.equal(clean.data.killed.length, 1);
+  assert.equal(cleanCalls, 1);
+
+  const disabled = await invoke('disable');
+  assert.equal(disabled.data.enabled, false);
+  assert.deepEqual(saved, [{ general: { boostBallEnabled: false } }]);
+  assert.deepEqual(calls, [['applyBoostBall', false]]);
+
+  const bad = await invoke('unknown');
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error.code, 'E_INVALID_ARG');
+});

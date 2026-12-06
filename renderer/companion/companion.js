@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.7.4';
+const APP_VERSION = '3.8.0';
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
 const CHAT_EMOJIS = Object.freeze(['😀', '🥰', '😎', '🤖', '✨', '🔥', '🎮', '🌙', '☕', '🐣', '💎', '🚀', '🎁', '🪶', '❄', '⚡']);
@@ -97,6 +97,8 @@ const UI_STYLES = Object.freeze([
 const DEFAULT_UI_STYLE = 'cyber';
 
 let currentState = null;
+/** v3.7.5：陪伴中心窗口置顶状态（只反映窗口层级，不参与任何页面路由）。 */
+let companionPinned = false;
 /** @type {object|null} 主进程只读聚合的成就数据（game + dungeon） */
 let currentAchievements = null;
 let currentTab = 'phone';
@@ -157,6 +159,22 @@ async function act(action, payload = {}) {
   if (data.state) currentState = data.state;
   if (data.achievements) currentAchievements = data.achievements;
   return data;
+}
+
+/**
+ * 同步标题栏置顶按钮外观。
+ * 只改按钮自身：不动 currentTab / 不动 app 返回栈 / 不触发 setTab，
+ * 确保开关不会「顶掉」用户正在看的手机或背包页面。
+ * @param {boolean} pinned 是否已置顶
+ */
+function setPinState(pinned) {
+  companionPinned = Boolean(pinned);
+  const btn = $('#win-pin');
+  if (!btn) return;
+  btn.classList.toggle('is-active', companionPinned);
+  btn.setAttribute('aria-pressed', companionPinned ? 'true' : 'false');
+  btn.title = companionPinned ? '取消置顶（不影响当前页面）' : '置顶窗口（不影响当前页面）';
+  btn.setAttribute('aria-label', companionPinned ? '取消置顶窗口' : '置顶窗口');
 }
 
 /** @param {string} text 提示文案 @param {number} [duration] 毫秒 */
@@ -1440,7 +1458,8 @@ function renderSettings() {
     reminderEnabled: general.reminderEnabled !== false,
     searchEnabled: search.enabled !== false,
     autoLaunch: Boolean(general.autoLaunch),
-    showIntentTag: general.showIntentTag !== false
+    showIntentTag: general.showIntentTag !== false,
+    boostBallEnabled: Boolean(general.boostBallEnabled)
   };
   $$('[data-set-toggle]').forEach((btn) => {
     const key = btn.dataset.setToggle;
@@ -1450,6 +1469,11 @@ function renderSettings() {
     ? '待办到期时弹气泡与系统通知' : '已关闭 · 不再弹提醒';
   $('#set-sub-search').textContent = toggleValues.searchEnabled
     ? '已开启 · 可查天气与资料' : '已关闭 · 全程本地';
+  const boostSub = $('#set-sub-boost');
+  if (boostSub) {
+    boostSub.textContent = toggleValues.boostBallEnabled
+      ? '已开启 · 桌面可见，点击一键清理' : '已关闭 · 开启后在桌面显示加速球';
+  }
   $('#set-sub-ai').textContent = cfg.hasKey || ai.hasKey
     ? `已配置 ${ai.apiKeyMask || ''} · ${ai.model || '默认模型'}`
     : '未配置 · 使用本地规则回复';
@@ -3780,6 +3804,11 @@ function bindEvents() {
     if (result && typeof result.catch === 'function') result.catch(() => {});
   };
   $('#win-min')?.addEventListener('click', () => windowControl('windowMin'));
+  // v3.7.5：置顶开关——只切换窗口层级，页面原样保留；失败时按钮状态不动。
+  $('#win-pin')?.addEventListener('click', async () => {
+    const result = await act('windowPin', {});
+    if (result) setPinState(result.pinned);
+  });
   // v2.8.0：手机为固定尺寸窗口，最大化 / 还原按钮已移除。
   $('#win-close').addEventListener('click', () => window.close());
   window.buddyAPI.onDocShared?.((doc) => {
@@ -4474,6 +4503,9 @@ async function bootstrap() {
     petName = typeof data.currentPetName === 'string' && data.currentPetName.trim()
       ? data.currentPetName.trim() : 'Buddy';
     petAppearance = data.settings && data.settings.appearance ? data.settings.appearance : null;
+    // v3.7.5：置顶偏好只同步按钮外观；窗口层级已在 tools.openCompanion 时按同一设置应用。
+    const general = data.settings && data.settings.general ? data.settings.general : null;
+    setPinState(Boolean(general && general.companionAlwaysOnTop));
     if (Array.isArray(data.todoCategories)) todoCategories = data.todoCategories;
   }
   renderAll();

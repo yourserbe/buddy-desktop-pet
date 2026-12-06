@@ -163,7 +163,19 @@ function registerRendererProtocol() {
 // 服务装配：store 在 app.getPath 可用后立即创建（所有数据仅落本机）。
 const store = createStore(app.getPath('userData'));
 // v2.3.0：工具窗口服务由主进程与托盘共享同一实例，保证陪伴窗 / 地牢窗单例复用。
-const toolsSvc = createToolService({});
+// v3.7.5：工具服务只读设置里的陪伴窗置顶偏好（新建陪伴窗时生效）。
+const toolsSvc = createToolService({ getSettings: store.getSettings });
+
+// v3.8.0：加速悬浮球跟随 general.boostBallEnabled 即时显隐；winMgr 尚未就绪时静默跳过。
+function applyBoostBall() {
+  try {
+    if (!winMgr || typeof winMgr.applyBoostBall !== 'function') return;
+    const enabled = Boolean(store.getSettings().general.boostBallEnabled);
+    winMgr.applyBoostBall(enabled);
+  } catch {
+    /* 设置损坏或窗口不可用时只保留配置，不阻断启动 */
+  }
+}
 
 // 开机自启增量：general.autoLaunch 开关同步系统登录项（settings.json 持久化）。
 // 包装 setSettings：任何设置保存后立即应用，无需新增 IPC 通道。
@@ -233,6 +245,7 @@ store.setSettings = function setSettingsWithEffects(patch) {
   applyAutoLaunch();
   applyToggleHotkey();
   refreshShellBridge();
+  applyBoostBall();
   return result;
 };
 
@@ -422,6 +435,7 @@ app.whenReady().then(() => {
 
   // —— 关键路径到此为止：桌宠窗优先出现并可交互 ——
   winMgr.createPetWindow();
+  applyBoostBall();
   fileInteraction.restoreCarryOnStartup().catch(() => {});
   handleShellCommandLine(process.argv);
   if (pendingShellArgv.length) {

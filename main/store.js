@@ -269,7 +269,15 @@ function createStore(userDataDir) {
           ? general.autoCheckUpdate
           : defaults.general.autoCheckUpdate,
         // v3.6.2：活动模式是字符串枚举，不能走布尔白名单；非法值一律回落 'stay'。
-        petMode: general.petMode === 'free' ? 'free' : defaults.general.petMode
+        petMode: general.petMode === 'free' ? 'free' : defaults.general.petMode,
+        // v3.7.5：陪伴中心置顶开关，旧配置缺字段时补默认 false。
+        companionAlwaysOnTop: typeof general.companionAlwaysOnTop === 'boolean'
+          ? general.companionAlwaysOnTop
+          : defaults.general.companionAlwaysOnTop,
+        // v3.8.0：加速悬浮球开关，旧配置缺字段时补默认 false。
+        boostBallEnabled: typeof general.boostBallEnabled === 'boolean'
+          ? general.boostBallEnabled
+          : defaults.general.boostBallEnabled
       },
       appearance: {
         type: APPEARANCE_TYPES.includes(appearance.type) ? appearance.type : defaults.appearance.type,
@@ -341,7 +349,7 @@ function createStore(userDataDir) {
         .map((item) => item.trim());
     }
     if (patch.general && typeof patch.general === 'object') {
-      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate']) {
+      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled']) {
         if (Object.prototype.hasOwnProperty.call(patch.general, field)) {
           next.general[field] = Boolean(patch.general[field]);
         }

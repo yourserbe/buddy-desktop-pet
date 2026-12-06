@@ -95,6 +95,17 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
   background: rgba(var(--pet-primary-rgb), .24); box-shadow: 0 0 12px rgba(var(--pet-primary-rgb), .35);
 }
 .win-ctl:active { transform: translateY(1px); }
+/* v3.7.5：置顶按钮用纯 CSS 图钉，不依赖 emoji / 外链图标。 */
+.win-pin span {
+  display: block; width: 8px; height: 8px; margin-top: -3px;
+  border: 1.5px solid currentColor; border-radius: 50% 50% 50% 0;
+  transform: rotate(45deg);
+}
+.win-pin.is-active {
+  color: #fff; border-color: rgba(var(--pet-primary-rgb), .75);
+  background: rgba(var(--pet-primary-rgb), .28);
+  box-shadow: 0 0 10px rgba(var(--pet-primary-rgb), .32);
+}
 .win-min span { display: block; width: 10px; height: 2px; border-radius: 2px; background: currentColor; }
 .win-max span { display: block; width: 10px; height: 9px; border: 1.5px solid currentColor; border-radius: 2px; box-shadow: inset 0 2px 0 rgba(255,255,255,.18); }
 .win-close { border-color: rgba(255, 139, 167, .28); }
@@ -667,6 +678,7 @@ button.set-row:hover { background: #f7f7fa; }
 .set-ico-bt { background: linear-gradient(140deg, #4a90ff, #2f6ae0); }
 .set-ico-sim { background: linear-gradient(140deg, #4ecb8a, #28a26a); }
 .set-ico-link { background: linear-gradient(140deg, #5aa9ff, #3172e0); }
+.set-ico-boost { background: linear-gradient(140deg, #ffd257, #ff8a3d); }
 .set-ico-display { background: linear-gradient(140deg, #ffb84d, #ff9838); }
 .set-ico-sound { background: linear-gradient(140deg, #ff8fa8, #f06b8b); }
 .set-ico-notify { background: linear-gradient(140deg, #9aa2b4, #737c92); }

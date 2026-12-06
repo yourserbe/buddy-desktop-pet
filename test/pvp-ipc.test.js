@@ -128,7 +128,7 @@ test('constants ↔ preload ↔ ipc：9 个 PVP 通道三处一致', () => {
     assert.ok(ipcSource.includes(`handle(IPC.${key},`), `ipc.js 缺少 handler ${key}`);
   }
   assert.ok(!ipcSource.includes('handle(IPC.PVP_EVENT'), 'PVP_EVENT 不得注册 handler');
-  assert.equal(Object.values(IPC).length, 102, 'IPC 总数应为 102（v3.7.1 新增穿透重判推送 + 更新请求/推送）');
+  assert.equal(Object.values(IPC).length, 103, 'IPC 总数应为 103（v3.8.0 新增加速悬浮球动作）');
 });
 
 test('preload：9 个 PVP 方法齐备且 API 冻结', () => {

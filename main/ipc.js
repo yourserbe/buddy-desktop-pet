@@ -73,6 +73,8 @@ const { createCompanionService } = require('./companion');
 const { createDungeonService } = require('./dungeon');
 // v3.6.0 联机对战：协议 / 传输 / 会话 / 战绩 / 配置（纯 Node，ws 惰性 require，全部依赖可注入）。
 const { createPvpIpc } = require('./pvp-ipc');
+// v3.8.0 加速悬浮球：安全的后台进程清理（PowerShell 只读快照 + taskkill，依赖可注入）。
+const { createBoostService } = require('./boost');
 
 /**
  * 懒取 electron 的 dialog / app。
@@ -390,6 +392,16 @@ function updaterService(deps) {
 
 /** 仅供测试：重置模块级单例，避免用例间互相污染。 */
 function resetUpdaterService() { sharedUpdater = null; }
+
+/** 惰性获取加速清理服务（依赖可注入，便于单测）。 */
+function boostService(deps) {
+  if (deps.boost) return deps.boost;
+  if (!deps._boost) deps._boost = createBoostService({});
+  return deps._boost;
+}
+
+/** 最近一次清理结果（只在内存中，用于悬浮球回显，不落盘）。 */
+let lastBoostResult = null;
 
 /**
  * v2.8.0：把窗口控制的目标名解析为存活的 BrowserWindow。
@@ -767,6 +779,40 @@ function registerAll(deps = {}) {
       // 壁纸分区增量：内置默认天气壁纸的绝对路径（渲染层直接 wallpaperSet 应用）。
       bundledWallpaper: BUNDLED_WALLPAPER
     };
+  });
+
+  /**
+   * v3.8.0 加速悬浮球：单一动作白名单。
+   * state 只读、preview 只读、clean 才真正结束进程、disable 顺带关掉设置开关。
+   */
+  handle(IPC.BOOST_ACTION, async (payload) => {
+    const p = payload || {};
+    const action = p.action;
+    const settings = store.getSettings();
+    const enabled = Boolean(settings.general && settings.general.boostBallEnabled);
+    const visible = typeof winMgr.isBoostBallVisible === 'function' ? winMgr.isBoostBallVisible() : false;
+
+    if (action === 'state') return { enabled, visible, lastResult: lastBoostResult };
+    if (action === 'moveBy') {
+      const dx = Number(p.dx);
+      const dy = Number(p.dy);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw makeError(ERROR_CODES.E_INVALID_ARG, '位移必须是数字');
+      if (typeof winMgr.moveBoostBall === 'function') winMgr.moveBoostBall(dx, dy);
+      return { moved: true };
+    }
+    if (action === 'preview') return await boostService(deps).preview({ excludePids: [process.pid] });
+    if (action === 'clean') {
+      lastBoostResult = await boostService(deps).clean({ excludePids: [process.pid] });
+      return lastBoostResult;
+    }
+    if (action === 'disable') {
+      if (store && typeof store.setSettings === 'function') {
+        store.setSettings({ general: { boostBallEnabled: false } });
+      }
+      if (typeof winMgr.applyBoostBall === 'function') winMgr.applyBoostBall(false);
+      return { enabled: false, visible: false };
+    }
+    throw makeError(ERROR_CODES.E_INVALID_ARG, '未知加速操作');
   });
 
   // 网络能力增量：主动查询联网状态 + IP 定位（设置页/聊天徽标用）。
@@ -1159,6 +1205,21 @@ function registerAll(deps = {}) {
         if (wasMaximized && typeof win.unmaximize === 'function') win.unmaximize();
         else if (!wasMaximized && typeof win.maximize === 'function') win.maximize();
         return { maximized: !wasMaximized, target: p.target || 'companion' };
+      }
+      // v3.7.5：陪伴中心置顶开关。只调 setAlwaysOnTop，不切页、不导航、不重建窗口，
+      // 因此不会「顶掉」当前手机 / 背包页面；偏好落 settings，下次打开窗口仍生效。
+      case 'windowPin': {
+        const win = resolveControlWindow(deps, winMgr, p.target);
+        const target = p.target || 'companion';
+        const current = win && typeof win.isAlwaysOnTop === 'function' ? win.isAlwaysOnTop() : false;
+        const pinned = typeof p.pinned === 'boolean' ? p.pinned : !current;
+        if (win && typeof win.setAlwaysOnTop === 'function') {
+          try { win.setAlwaysOnTop(pinned); } catch { /* 窗口已销毁时忽略 */ }
+        }
+        if (target === 'companion' && store && typeof store.setSettings === 'function') {
+          try { store.setSettings({ general: { companionAlwaysOnTop: pinned } }); } catch { /* 持久化失败不影响本次切换 */ }
+        }
+        return { pinned, target };
       }
       case 'weather': {
         // 每日天气：联网能力与定位都在主进程，异常一律降级为 null（手机显示「未授权天气」）。

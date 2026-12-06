@@ -592,8 +592,8 @@ test('静态契约：三通道 constants ↔ preload ↔ ipc 三处一致，动�
   assert.equal(IPC.COMPANION_OPEN, 'companion:open');
   assert.equal(IPC.COMPANION_ACTION, 'companion:action');
   assert.equal(IPC.COMPANION_NAVIGATE, 'companion:navigate');
-  assert.equal(Object.values(IPC).length, 102, '通道总数 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1（穿透重判推送 + 更新请求/推送）');
-  for (const action of ['state', 'checkin', 'gift', 'interact', 'appInstall', 'appMove', 'appRemove', 'windowMin', 'windowMax', 'weather']) {
+  assert.equal(Object.values(IPC).length, 103, '通道总数 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球动作）');
+  for (const action of ['state', 'checkin', 'gift', 'interact', 'appInstall', 'appMove', 'appRemove', 'windowMin', 'windowMax', 'windowPin', 'weather']) {
     assert.ok(new RegExp(`case '${action}'`).test(ipc), `COMPANION_ACTION 缺少动作 ${action}`);
   }
   assert.ok(/default: throw makeError\(ERROR_CODES\.E_INVALID_ARG, '未知陪伴操作'\)/.test(ipc),
@@ -712,10 +712,12 @@ test('v2.6.0 无框标题栏：frame:false + 窗口按钮 + drag/no-drag + IPC �
   assert.match(companionBody[0], /minHeight: COMPANION_WINDOW\.min\[1\]/, '最小高度不得删');
   assert.match(companionBody[0], /resizable: false/, 'v2.8.0 手机为固定尺寸窗口');
   assert.match(companionBody[0], /ready-to-show/, '显示流程不得改');
-  for (const id of ['win-min', 'win-close']) {
+  for (const id of ['win-pin', 'win-min', 'win-close']) {
     assert.ok(html.includes(`id="${id}"`), `标题栏缺少 #${id}`);
   }
   assert.ok(!html.includes('id="win-max"'), 'v2.8.0 已移除最大化按钮');
+  assert.ok(html.includes('class="win-ctl win-pin"'), 'v3.7.5 必须有置顶按钮');
+  assert.ok(html.includes('aria-pressed="false"'), '置顶按钮初始状态必须可访问');
   assert.ok(html.includes('class="win-ctl win-min"'));
   assert.match(css, /\.win-bar \{[\s\S]*?-webkit-app-region: drag;/);
   assert.match(css, /\.win-tabs \{[\s\S]*?-webkit-app-region: no-drag;/);
@@ -731,6 +733,10 @@ test('v2.6.0 无框标题栏：frame:false + 窗口按钮 + drag/no-drag + IPC �
   assert.ok(!js.includes("windowControl('windowMax')"), '固定窗口不应有最大化接线');
   assert.match(ipc, /case 'windowMin':/, '最小化必须走 companion:action 白名单');
   assert.match(ipc, /case 'windowMax':/, '最大化必须走 companion:action 白名单');
+  assert.match(ipc, /case 'windowPin':/, '置顶必须走 companion:action 白名单');
+  assert.match(ipc, /setAlwaysOnTop\(pinned\)/, '置顶开关只改窗口层级');
+  assert.ok(js.includes("act('windowPin'") && js.includes('setPinState(result.pinned)'),
+    '置顶按钮必须回写按钮外观');
   assert.match(ipc, /\.minimize\(\)/);
   assert.match(ipc, /\.unmaximize\(\)/);
   assert.match(ipc, /\.maximize\(\)/);
@@ -887,7 +893,7 @@ test('v2.1.0 版本一致：package.json / APP_VERSION / 关于页逐字对齐',
   const pkg = JSON.parse(read('package.json'));
   const comp = read('renderer/companion/companion.js');
   const version = pkg.version;
-  assert.equal(version, '3.7.4', 'package.json 版本应与应用当前版本一致');
+  assert.equal(version, '3.8.0', 'package.json 版本应与应用当前版本一致');
   assert.ok(comp.includes(`const APP_VERSION = '${version}';`), '关于页版本必须与 package.json 逐字一致');
   assert.ok(comp.includes("setKv('版本', APP_VERSION)"), '关于页须显示当前版本');
 });

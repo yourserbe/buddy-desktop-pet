@@ -68,12 +68,26 @@ const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
 
 /**
  * 创建工具服务。
- * @param {{BrowserWindow?: object, dialog?: object, app?: object}} [deps] 注入项（缺省惰性取 electron）
+ * @param {{BrowserWindow?: object, dialog?: object, app?: object, getSettings?: function}} [deps] 注入项（缺省惰性取 electron）
  * @returns {object} 工具服务
  */
 function createToolService(deps = {}) {
   /** @type {Map<string, object>} */
   const windows = new Map();
+
+  /**
+   * 陪伴窗置顶偏好（v3.7.5）。只读设置，不在工具服务内写盘；
+   * 注入 getSettings 的场合取用户值，单测/无设置场合一律默认 false。
+   * @returns {boolean} 新建陪伴窗是否置顶
+   */
+  function companionPinned() {
+    try {
+      const settings = typeof deps.getSettings === 'function' ? deps.getSettings() : null;
+      return Boolean(settings && settings.general && settings.general.companionAlwaysOnTop);
+    } catch {
+      return false;
+    }
+  }
 
   function electron() {
     if (deps.BrowserWindow && deps.dialog) {
@@ -233,6 +247,8 @@ function createToolService(deps = {}) {
       frame: false,
       // v2.8.0：手机是固定尺寸窗口，禁止拉伸；最大化 / 还原按钮也已从 UI 移除。
       resizable: false,
+      // v3.7.5：置顶偏好只作用于窗口层级，窗口内页面 / 页签不受影响。
+      alwaysOnTop: companionPinned(),
       show: false,
       webPreferences: {
         preload: PRELOAD_PATH,

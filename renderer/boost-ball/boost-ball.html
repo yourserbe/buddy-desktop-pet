@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buddy 加速球</title>
+  <link rel="stylesheet" href="./boost-ball.css" />
+</head>
+<body>
+  <div class="ball-root" id="ball-root">
+    <button class="ball" id="ball-clean" type="button" title="点击清理后台多余进程" aria-label="清理后台多余进程">
+      <span class="ball-ring" aria-hidden="true"></span>
+      <span class="ball-label" id="ball-label">加速</span>
+      <span class="ball-sub" id="ball-sub">点击清理</span>
+    </button>
+    <button class="ball-close" id="ball-close" type="button" title="关闭悬浮球" aria-label="关闭悬浮球">×</button>
+    <div class="ball-toast is-hidden" id="ball-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="./boost-ball.js"></script>
+</body>
+</html>

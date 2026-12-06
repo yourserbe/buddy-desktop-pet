@@ -137,6 +137,8 @@ const IPC = Object.freeze({
   UPDATER_ACTION: 'updater:action',
   // —— v3.7.1：更新状态推送（主进程 → 渲染层，不注册 handler）——
   UPDATER_EVENT: 'updater:event',
+  // —— v3.8.0：加速悬浮球（单一动作白名单通道：state / moveBy / preview / clean / disable）——
+  BOOST_ACTION: 'boost:action',
   // —— v3.6.0：联机对战（8 请求 + 1 推送；PVP_EVENT 由会话直推 event.sender，不注册 handler）——
   PVP_HOST_START: 'pvp:hostStart',
   PVP_JOIN: 'pvp:join',
@@ -435,7 +437,11 @@ function createDefaultSettings() {
       // v3.7.1：启动时自动检查并在后台下载更新（安装与重启仍需用户确认）。
       autoCheckUpdate: true,
       // v3.6.2：桌宠活动模式。'stay' = 停留（原地不动，默认）；'free' = 自由活动（自己在屏幕内走动）。
-      petMode: 'stay'
+      petMode: 'stay',
+      // v3.7.5：陪伴中心窗口「置顶」开关。只影响窗口层级，不改变当前页面。
+      companionAlwaysOnTop: false,
+      // v3.8.0：加速悬浮球开关。显示/隐藏独立的置顶小球，点击清理后台多余进程。
+      boostBallEnabled: false
     },
     // 增量：缺字段的旧配置会自动补齐这两组默认值。
     appearance: {

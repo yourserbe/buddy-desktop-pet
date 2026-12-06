@@ -14,6 +14,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 /** IPC 通道枚举（与 main/constants.js 的 IPC 保持一致）。 */
 const IPC = Object.freeze({
   APP_GET_STATE: 'app:getState',
+  BOOST_ACTION: 'boost:action',
   WINDOW_MOVE_BY: 'window:moveBy',
   WINDOW_DRAG_START: 'window:dragStart',
   WINDOW_DRAG_END: 'window:dragEnd',
@@ -162,6 +163,9 @@ function on(channel, callback) {
 const buddyAPI = Object.freeze({
   // 应用
   getState: () => invoke(IPC.APP_GET_STATE),
+
+  // v3.8.0 加速悬浮球：state / preview / clean / disable
+  boostAction: (action, payload) => invoke(IPC.BOOST_ACTION, { ...(payload || {}), action }),
 
   // 窗口
   moveBy: (dx, dy) => invoke(IPC.WINDOW_MOVE_BY, { dx, dy }),

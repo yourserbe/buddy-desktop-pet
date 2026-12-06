@@ -18,6 +18,7 @@
         <button class="win-tab" type="button" data-tab="bag">背包</button>
       </nav>
       <div class="win-controls" role="group" aria-label="窗口控制">
+        <button id="win-pin" class="win-ctl win-pin" type="button" title="置顶窗口（不影响当前页面）" aria-label="置顶窗口" aria-pressed="false"><span aria-hidden="true"></span></button>
         <button id="win-min" class="win-ctl win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
         <button id="win-close" class="win-ctl win-close" type="button" title="关闭窗口" aria-label="关闭窗口"><span aria-hidden="true">✕</span></button>
       </div>
@@ -274,6 +275,12 @@
                   <span class="set-row-icon set-ico-bt">ᛒ</span>
                   <span class="set-row-main"><b>开机自启动</b><small>登录 Windows 后自动出现</small></span>
                   <button class="set-switch" type="button" role="switch" data-set-toggle="autoLaunch" aria-checked="false" aria-label="开机自启动"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
+                <div class="set-row" data-set-search="加速 悬浮球 后台进程 清理 内存 加速球">
+                  <span class="set-row-icon set-ico-boost">⚡</span>
+                  <span class="set-row-main"><b>加速悬浮球</b><small id="set-sub-boost">点击悬浮球清理后台多余进程</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="boostBallEnabled" aria-checked="false" aria-label="加速悬浮球"><i></i></button>
                 </div>
                 <div class="set-divider"></div>
                 <div class="set-row" data-set-search="双卡 移动网络 回答策略 标签">

@@ -45,6 +45,8 @@ const DRAG_TICK_SAFE_MS = (() => {
 const PRELOAD_PATH = path.join(__dirname, '..', 'preload', 'preload.js');
 const PET_URL = 'buddy://app/pet/pet.html';
 const PANEL_URL = 'buddy://app/panel/panel.html';
+/** 加速悬浮球页面（v3.8.0）。 */
+const BOOST_BALL_URL = 'buddy://app/boost-ball/boost-ball.html';
 /** 抠图工作台（编辑器）页面。 */
 const EDITOR_URL = 'buddy://app/cutout-editor/editor.html';
 
@@ -124,6 +126,8 @@ function createWindowManager() {
   let panelWindow = null;
   /** @type {BrowserWindow|null} 抠图工作台（编辑器）单例窗。 */
   let editorWindow = null;
+  /** @type {BrowserWindow|null} 加速悬浮球单例窗（v3.8.0）。 */
+  let boostBallWindow = null;
   /** @type {string|null} */
   let hiddenEdge = null;
   /** @type {object|null} */
@@ -252,6 +256,73 @@ function createWindowManager() {
     });
     panelWindow.loadURL(`${PANEL_URL}?view=chat`);
     return panelWindow;
+  }
+
+  /**
+   * 加速悬浮球（v3.8.0）：72×72 透明置顶小球，独立单例窗。
+   * 安全基线与宠物窗一致；不进系统任务栏，不影响任何页面路由。
+   * @returns {BrowserWindow} 悬浮球窗口
+   */
+  function createBoostBallWindow() {
+    if (boostBallWindow && !boostBallWindow.isDestroyed()) return boostBallWindow;
+    const workArea = getWorkArea();
+    boostBallWindow = new BrowserWindow({
+      width: 72,
+      height: 72,
+      x: Math.round(workArea.x + workArea.width - 92),
+      y: Math.round(workArea.y + workArea.height * 0.42),
+      transparent: true,
+      frame: false,
+      resizable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      fullscreenable: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    boostBallWindow.loadURL(BOOST_BALL_URL);
+    boostBallWindow.on('closed', () => { boostBallWindow = null; });
+    return boostBallWindow;
+  }
+
+  /** @returns {BrowserWindow|null} 悬浮球窗口（可能尚未创建） */
+  function getBoostBallWindow() {
+    return boostBallWindow && !boostBallWindow.isDestroyed() ? boostBallWindow : null;
+  }
+
+  /** 按设置显示 / 隐藏悬浮球。 @param {boolean} enabled 是否开启 */
+  function applyBoostBall(enabled) {
+    if (!enabled) {
+      if (getBoostBallWindow()) boostBallWindow.hide();
+      return { visible: false };
+    }
+    const win = createBoostBallWindow();
+    if (!win.isVisible()) win.show();
+    return { visible: true };
+  }
+
+  /** @returns {boolean} 悬浮球当前是否可见 */
+  function isBoostBallVisible() {
+    const win = getBoostBallWindow();
+    return Boolean(win && win.isVisible());
+  }
+
+  /**
+   * 相对移动悬浮球（独立处理，绝不复用 moveBy 的宠物窗句柄）。
+   * @param {number} dx X 增量
+   * @param {number} dy Y 增量
+   */
+  function moveBoostBall(dx, dy) {
+    const win = getBoostBallWindow();
+    if (!win) return;
+    const [x, y] = win.getPosition();
+    const bounds = win.getBounds();
+    const workArea = getWorkAreaForPoint(x, y);
+    const nextX = clamp(Math.round(x + (Number(dx) || 0)), workArea.x, workArea.x + workArea.width - bounds.width);
+    const nextY = clamp(Math.round(y + (Number(dy) || 0)), workArea.y, workArea.y + workArea.height - bounds.height);
+    if (nextX !== x || nextY !== y) safeSetPosition(win, nextX, nextY, 'moveBoostBall');
   }
 
   /**
@@ -748,7 +819,12 @@ function createWindowManager() {
     sendToPanel,
     getPetWindow: () => petWindow,
     getPanelWindow: () => panelWindow,
-    getEditorWindow: () => editorWindow
+    getEditorWindow: () => editorWindow,
+    createBoostBallWindow,
+    getBoostBallWindow,
+    applyBoostBall,
+    isBoostBallVisible,
+    moveBoostBall
   };
 }
 

@@ -688,3 +688,36 @@ test('tools.saveFile：cutout 独立抠图产物复用 PNG 保存对话框，字
   );
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('tools.openCompanion：置顶偏好只改窗口层级，不注入页面参数', () => {
+  const { createToolService } = loadWithElectron('main/tools.js', {});
+  const created = [];
+  class FakeWindow {
+    constructor(options) {
+      created.push(options);
+      this.url = '';
+    }
+    loadURL(url) { this.url = url; }
+    once() {}
+    on() {}
+    focus() {}
+    isDestroyed() { return false; }
+  }
+  const pinned = createToolService({
+    BrowserWindow: FakeWindow,
+    dialog: {},
+    getSettings: () => ({ general: { companionAlwaysOnTop: true } })
+  });
+  const first = pinned.openCompanion('bag');
+  assert.equal(first.opened, true);
+  assert.equal(created[0].alwaysOnTop, true, '偏好为 true 时新建陪伴窗应置顶');
+  assert.equal(created[0].frame, false, '无框基线不变');
+  assert.match(created[0].webPreferences.preload, /preload\.js$/, '安全基线不变');
+  assert.equal(pinned.getCompanionWindow().url, 'buddy://app/companion/companion.html?tab=bag',
+    '置顶偏好不得改写页面 URL');
+
+  created.length = 0;
+  const plain = createToolService({ BrowserWindow: FakeWindow, dialog: {} });
+  plain.openCompanion('phone');
+  assert.equal(created[0].alwaysOnTop, false, '缺省配置不得置顶');
+});
