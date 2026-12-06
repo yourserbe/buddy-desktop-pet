@@ -49,6 +49,8 @@ const PANEL_URL = 'buddy://app/panel/panel.html';
 const BOOST_BALL_URL = 'buddy://app/boost-ball/boost-ball.html';
 /** 进程管理小窗（v3.8.1）。 */
 const TASK_MANAGER_URL = 'buddy://app/task-manager/task-manager.html';
+/** 漫剧下载进度独立小窗（v3.8.2）。 */
+const DOWNLOAD_PROGRESS_URL = 'buddy://app/download-progress/download-progress.html';
 /** 抠图工作台（编辑器）页面。 */
 const EDITOR_URL = 'buddy://app/cutout-editor/editor.html';
 
@@ -132,6 +134,8 @@ function createWindowManager() {
   let boostBallWindow = null;
   /** @type {BrowserWindow|null} 进程管理小窗单例（v3.8.1）。 */
   let taskManagerWindow = null;
+  /** @type {BrowserWindow|null} 漫剧下载进度小窗单例（v3.8.2）。 */
+  let downloadWindow = null;
   /** @type {ReturnType<typeof setInterval>|null} 悬浮球拖拽跟随定时器。 */
   let boostDragTimer = null;
   /** @type {{x:number,y:number,startX:number,startY:number}|null} 悬浮球拖拽起点。 */
@@ -346,6 +350,62 @@ function createWindowManager() {
     const win = getTaskManagerWindow();
     if (win && win.isVisible()) win.hide();
     return { visible: false };
+  }
+
+  /** v3.8.2：创建漫剧下载进度小窗（单例，置顶、无边框、固定尺寸）。 */
+  function createDownloadWindow() {
+    if (downloadWindow && !downloadWindow.isDestroyed()) return downloadWindow;
+    const workArea = getWorkArea();
+    const width = 420;
+    const height = 250;
+    downloadWindow = new BrowserWindow({
+      width,
+      height,
+      x: Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2)),
+      y: Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2)),
+      backgroundColor: '#ffffff',
+      frame: false,
+      resizable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: false,
+      fullscreenable: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    downloadWindow.loadURL(DOWNLOAD_PROGRESS_URL);
+    downloadWindow.on('closed', () => { downloadWindow = null; });
+    return downloadWindow;
+  }
+
+  /** @returns {BrowserWindow|null} 下载进度窗（可能尚未创建） */
+  function getDownloadWindow() {
+    return downloadWindow && !downloadWindow.isDestroyed() ? downloadWindow : null;
+  }
+
+  /** 显示（或聚焦）下载进度窗，返回窗口对象供主进程补发最新进度。 */
+  function openDownloadWindow() {
+    const win = createDownloadWindow();
+    if (!win.isVisible()) win.show();
+    else win.focus();
+    return win;
+  }
+
+  /** 隐藏下载进度窗（不销毁，下次下载复用）。 */
+  function closeDownloadWindow() {
+    const win = getDownloadWindow();
+    if (win && win.isVisible()) win.hide();
+    return { visible: false };
+  }
+
+  /** 定向推送到下载进度窗；窗口不存在时静默返回，不落到面板。 */
+  function sendToDownloadWindow(channel, payload) {
+    const win = getDownloadWindow();
+    if (!win) return;
+    const contents = win.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    // 窗口可能在两次 isDestroyed 检查之间被用户关闭；推送失败只影响展示。
+    try { contents.send(channel, payload); } catch { /* 忽略已销毁窗口的推送异常 */ }
   }
 
   /** @returns {BrowserWindow|null} 悬浮球窗口（可能尚未创建） */
@@ -914,6 +974,9 @@ function createWindowManager() {
     } else if (channel === IPC.ROLE_EDITOR_RESULT) {
       // 抠图工作台产物只回面板：编辑器窗口自己不需要收到，宠物窗也不参与。
       sendToPanel(channel, payload);
+    } else if (channel === IPC.STORE_DOWNLOAD_PROGRESS) {
+      // v3.8.2：下载进度只推给独立进度窗，不打扰陪伴中心 / 面板。
+      sendToDownloadWindow(channel, payload);
     } else {
       sendToPanel(channel, payload);
     }
@@ -957,7 +1020,12 @@ function createWindowManager() {
     createTaskManagerWindow,
     getTaskManagerWindow,
     openTaskManager,
-    closeTaskManager
+    closeTaskManager,
+    createDownloadWindow,
+    getDownloadWindow,
+    openDownloadWindow,
+    closeDownloadWindow,
+    sendToDownloadWindow
   };
 }
 

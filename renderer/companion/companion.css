@@ -131,8 +131,8 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
   box-shadow: 0 0 40px rgba(255, 180, 140, .18), inset 0 0 30px rgba(255, 200, 170, .12);
   transform: rotate(-4deg);
 }
-/* 只给普通内容元素抬层级；全屏应用 / 右键菜单 / 编辑横幅保留自己的 absolute 定位 */
-.phone-shell > *:not(.phone-wallpaper):not(.app-view):not(.ctx-menu):not(.edit-banner) {
+/* 只给普通内容元素抬层级；全屏应用 / 右键菜单 / 编辑横幅 / 重命名弹层保留自己的 absolute 定位 */
+.phone-shell > *:not(.phone-wallpaper):not(.app-view):not(.ctx-menu):not(.edit-banner):not(.rename-sheet) {
   position: relative; z-index: 1;
 }
 
@@ -324,6 +324,14 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
 .ctx-cancel { color: var(--muted); }
 .edit-banner { position: absolute; left: 14px; right: 14px; bottom: 96px; z-index: 7; padding: 8px 10px; border: 1px solid var(--pet-primary); border-radius: 12px; background: rgba(30, 24, 50, .94); font-size: 10.5px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .edit-banner button { border: 0; background: transparent; color: var(--pet-primary); font-size: 10.5px; text-decoration: underline; }
+/* v3.8.2：快捷方式重命名输入层（页面内交互，不依赖 window.prompt） */
+.rename-sheet { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 7, 16, .66); }
+.rename-card { width: min(290px, calc(100% - 36px)); padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #241e35; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+.rename-title { display: block; margin-bottom: 10px; font-size: 12px; color: var(--ink); }
+.rename-input { width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.08); color: var(--ink); font-size: 12px; }
+.rename-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.rename-actions button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 11px; }
+.rename-actions .rename-save { border-color: var(--pet-primary); background: rgba(var(--pet-primary-rgb), .24); color: var(--pet-primary); }
 
 /* ───────────────── 物品栏 / 赠送 ───────────────── */
 #page-bag { display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; background: linear-gradient(180deg, #171326, #100d1c); scrollbar-width: thin; }

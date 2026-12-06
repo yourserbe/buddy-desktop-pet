@@ -592,7 +592,7 @@ test('静态契约：三通道 constants ↔ preload ↔ ipc 三处一致，动�
   assert.equal(IPC.COMPANION_OPEN, 'companion:open');
   assert.equal(IPC.COMPANION_ACTION, 'companion:action');
   assert.equal(IPC.COMPANION_NAVIGATE, 'companion:navigate');
-  assert.equal(Object.values(IPC).length, 103, '通道总数 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球动作）');
+  assert.equal(Object.values(IPC).length, 104, '通道总数 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球动作）+ 1 v3.8.2（漫剧下载进度推送）');
   for (const action of ['state', 'checkin', 'gift', 'interact', 'appInstall', 'appMove', 'appRemove', 'windowMin', 'windowMax', 'windowPin', 'weather']) {
     assert.ok(new RegExp(`case '${action}'`).test(ipc), `COMPANION_ACTION 缺少动作 ${action}`);
   }
@@ -893,7 +893,7 @@ test('v2.1.0 版本一致：package.json / APP_VERSION / 关于页逐字对齐',
   const pkg = JSON.parse(read('package.json'));
   const comp = read('renderer/companion/companion.js');
   const version = pkg.version;
-  assert.equal(version, '3.8.1', 'package.json 版本应与应用当前版本一致');
+  assert.equal(version, '3.8.2', 'package.json 版本应与应用当前版本一致');
   assert.ok(comp.includes(`const APP_VERSION = '${version}';`), '关于页版本必须与 package.json 逐字一致');
   assert.ok(comp.includes("setKv('版本', APP_VERSION)"), '关于页须显示当前版本');
 });

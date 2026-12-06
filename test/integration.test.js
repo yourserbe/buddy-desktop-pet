@@ -261,7 +261,9 @@ test('IPC 一致性：常量枚举与主进程注册一一对应（推送事件�
     IPC.NET_CHANGED, IPC.WALLPAPER_CHANGED, IPC.APPS_GAME_DOWNLOAD_PROGRESS,
     IPC.COMPANION_NAVIGATE, IPC.FILE_INTERACTION_EVENT, IPC.PVP_EVENT,
     // v3.7.1：纯推送（主进程 → 渲染层），窗口被移动后通知重判穿透 / 更新状态，不是请求通道。
-    IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT
+    IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT,
+    // v3.8.2：漫剧下载进度推送到独立进度窗，不是请求通道。
+    IPC.STORE_DOWNLOAD_PROGRESS
   ].includes(channel));
   assert.deepEqual([...registered].sort(), expected.sort());
   assert.deepEqual([...ipcMain.handlers.keys()].sort(), expected.sort());
@@ -1181,6 +1183,8 @@ test('v3.8.1：商城漫剧一键下载与桌面快捷方式走 companion:action
     storeDownload: {
       install: async () => { calls.push(['install']); return { version: '1.8.0', exePath: exe }; }
     },
+    // v3.8.2：注入中文名服务，避免测试去启动真实 PowerShell 读取版本资源。
+    exeInfo: { displayName: async () => 'My Player' },
     dialog: {
       showOpenDialog: async () => ({ canceled: false, filePaths: ['C://Apps//My Player.exe'] })
     },
@@ -1210,4 +1214,90 @@ test('v3.8.1：商城漫剧一键下载与桌面快捷方式走 companion:action
   assert.equal(opened.data.opened, true);
   assert.deepEqual(calls.find(([name]) => name === 'openPath'), ['openPath', exe]);
   assert.equal((await invoke('shortcutOpen', { id: 'shortcut-missing' })).ok, false);
+});
+
+test('v3.8.2：漫剧下载进度推送到独立窗、快捷方式中文名与重命名走白名单', async () => {
+  const { IPC } = require('../main/constants');
+  const pushed = [];
+  const delivered = [];
+  const failedPushed = [];
+  const calls = [];
+  const exe = 'C:/Apps/ApexDrama/ApexDrama.exe';
+  const fakeWin = {
+    isDestroyed: () => false,
+    webContents: {
+      isDestroyed: () => false,
+      isLoading: () => false,
+      send: (channel, payload) => delivered.push([channel, payload])
+    }
+  };
+  const base = {
+    winMgr: {
+      send: (channel, payload) => { if (channel === IPC.STORE_DOWNLOAD_PROGRESS) pushed.push(payload); },
+      moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {},
+      openDownloadWindow: () => { calls.push(['openDownloadWindow']); return fakeWin; }
+    },
+    store: {
+      getSettings: () => ({ ai: { apiKey: '', model: '' }, indexDirs: [] }),
+      maskSettings: () => ({ hasKey: false }),
+      setSettings: (patch) => patch
+    },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) },
+    companion: {
+      state: () => ({}),
+      addShortcut: (input) => ({ appId: input.id, slot: 9, state: {} }),
+      shortcutTarget: () => exe,
+      renameShortcut: (id, name) => { calls.push(['renameShortcut', id, name]); return { appId: id, name, state: {} }; }
+    },
+    exeInfo: { displayName: async () => '百度网盘' },
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:/Apps/BaiduNetdisk.exe'] }) },
+    shell: { openPath: async () => '' }
+  };
+
+  const ipcMain = makeIpcMain();
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    ...base,
+    storeDownload: {
+      install: async (onProgress) => {
+        assert.equal(typeof onProgress, 'function', 'appDownload 必须传入进度回调');
+        onProgress({ phase: 'download', percent: 42, received: 420, total: 1000, message: '正在下载…' });
+        onProgress({ phase: 'done', percent: 100, version: '1.8.0', message: '安装完成' });
+        return { version: '1.8.0', exePath: exe };
+      }
+    }
+  });
+  const invoke = (action, payload = {}) => ipcMain.handlers.get(IPC.COMPANION_ACTION)({}, { action, ...payload });
+
+  const downloaded = await invoke('appDownload', { appId: 'drama' });
+  assert.equal(downloaded.ok, true);
+  assert.equal(calls.filter(([name]) => name === 'openDownloadWindow').length, 1);
+  assert.deepEqual(pushed.map((item) => item.phase), ['meta', 'download', 'done']);
+  assert.equal(pushed[1].percent, 42);
+  assert.equal(delivered.length, 1, '窗口刚打开时应补发一次最新状态，避免首屏空白');
+  assert.equal(delivered[0][0], IPC.STORE_DOWNLOAD_PROGRESS);
+  assert.equal(delivered[0][1].phase, 'meta');
+
+  const picked = await invoke('shortcutPick');
+  assert.equal(picked.data.name, '百度网盘', '快捷方式名必须来自 exe 版本信息的中文描述');
+
+  const renamed = await invoke('shortcutRename', { id: 'shortcut-baidu', name: '我的网盘' });
+  assert.equal(renamed.data.name, '我的网盘');
+  assert.ok(calls.some(([name]) => name === 'renameShortcut'));
+
+  // 下载失败：推送 error 状态，错误仍按 ApiResult 返回。
+  const ipcMain2 = makeIpcMain();
+  loadWithElectron('main/ipc.js', { ipcMain: ipcMain2 }).registerAll({
+    ...base,
+    winMgr: {
+      ...base.winMgr,
+      send: (channel, payload) => { if (channel === IPC.STORE_DOWNLOAD_PROGRESS) failedPushed.push(payload); }
+    },
+    storeDownload: { install: async () => { throw new Error('网络中断'); } }
+  });
+  const failed = await ipcMain2.handlers.get(IPC.COMPANION_ACTION)({}, { action: 'appDownload', appId: 'drama' });
+  assert.equal(failed.ok, false);
+  assert.equal(failedPushed[failedPushed.length - 1].phase, 'error');
+  assert.match(failedPushed[failedPushed.length - 1].message, /网络中断/);
 });

@@ -74,6 +74,8 @@ const { createCompanionService } = require('./companion');
 const { createDungeonService } = require('./dungeon');
 // v3.8.1 应用商城漫剧：GitHub Releases 最新 Windows 版一键下载（受控网络边界，依赖可注入）。
 const { createStoreDownloadService } = require('./store-download');
+// v3.8.2 快捷方式中文名：读取 exe 版本资源里的中文描述（Base64 防乱码，依赖可注入）。
+const { createExeInfoService } = require('./exe-info');
 // v3.6.0 联机对战：协议 / 传输 / 会话 / 战绩 / 配置（纯 Node，ws 惰性 require，全部依赖可注入）。
 const { createPvpIpc } = require('./pvp-ipc');
 // v3.8.0 加速悬浮球：安全的后台进程清理（PowerShell 只读快照 + taskkill，依赖可注入）。
@@ -487,6 +489,57 @@ function storeDownloadService(deps, store) {
     deps._storeDownload = createStoreDownloadService({ baseDir: path.join(root, 'store-apps') });
   }
   return deps._storeDownload;
+}
+
+/**
+ * v3.8.2 惰性获取 exe 显示名服务：测试可注入 deps.exeInfo。
+ * @param {object} deps registerAll 依赖
+ */
+function exeInfoService(deps) {
+  if (deps.exeInfo) return deps.exeInfo;
+  if (!deps._exeInfo) deps._exeInfo = createExeInfoService({});
+  return deps._exeInfo;
+}
+
+/** @type {object|null} 最近一次漫剧下载进度，供进度窗加载完成后补发。 */
+let lastStoreProgress = null;
+
+/**
+ * 推送一次下载进度；缓存最新值，窗口刚创建还没加载完时也不会丢状态。
+ * @param {object} progress 进度对象
+ */
+function pushStoreProgress(progress) {
+  lastStoreProgress = { ...progress, ts: Date.now() };
+  // 进度展示是旁路能力：窗口已关闭 / webContents 异常时绝不能中断下载主流程。
+  try { emit(IPC.STORE_DOWNLOAD_PROGRESS, lastStoreProgress); } catch { /* 推送失败不影响下载 */ }
+}
+
+/**
+ * 打开独立进度窗并补发当前最新状态。
+ * 窗口首次 loadURL 时页面尚未就绪，直接 emit 会丢事件，故等 did-finish-load 再送一份。
+ * @param {object} deps registerAll 依赖
+ */
+function openStoreProgressWindow(deps) {
+  const wm = deps && deps.winMgr;
+  if (!wm || typeof wm.openDownloadWindow !== 'function') return;
+  let win;
+  try { win = wm.openDownloadWindow(); } catch { return; }
+  if (!win || !win.webContents || typeof win.webContents.send !== 'function') return;
+  const deliver = () => {
+    if (!lastStoreProgress) return;
+    try {
+      if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return;
+      if (typeof win.webContents.isDestroyed === 'function' && win.webContents.isDestroyed()) return;
+      win.webContents.send(IPC.STORE_DOWNLOAD_PROGRESS, lastStoreProgress);
+    } catch { /* 窗口已在下载期间被用户关闭 */ }
+  };
+  if (typeof win.webContents.isLoading === 'function' && win.webContents.isLoading()) {
+    // Electron 的真实事件名是 did-finish-load；旧拼写的事件名永不触发，
+    // 会让进度窗首次打开时停在「正在准备」，直到下一次进度推送才有内容。
+    win.webContents.once('did-finish-load', deliver);
+  } else {
+    deliver();
+  }
 }
 
 /**
@@ -1236,17 +1289,39 @@ function registerAll(deps = {}) {
       case 'appMove': return svc.moveApp(p.appId, p.slot);
       case 'appRemove': return svc.removeApp(p.appId);
       // v3.8.1 漫剧一键下载：只接受固定 appId；下载校验 + 解压后自动建桌面快捷方式。
+      // v3.8.2：各阶段进度推送到独立进度窗，失败时推送 error 状态。
       case 'appDownload': {
         if (p.appId !== 'drama') throw new Error('这个应用不支持一键下载');
-        const result = await storeDownloadService(deps, store).install();
-        const shortcut = svc.addShortcut({
-          id: 'shortcut-drama',
-          name: '漫剧',
-          target: result.exePath
+        pushStoreProgress({
+          phase: 'meta', percent: 0, received: 0, total: 0,
+          message: '正在获取最新版本信息…', appId: 'drama'
         });
-        return { ...result, ...shortcut };
+        openStoreProgressWindow(deps);
+        try {
+          const result = await storeDownloadService(deps, store).install(
+            (progress) => pushStoreProgress({ ...progress, appId: 'drama' })
+          );
+          const shortcut = svc.addShortcut({
+            id: 'shortcut-drama',
+            name: '漫剧',
+            target: result.exePath
+          });
+          return { ...result, ...shortcut };
+        } catch (error) {
+          const previous = lastStoreProgress || {};
+          pushStoreProgress({
+            phase: 'error',
+            percent: Number(previous.percent) || 0,
+            received: Number(previous.received) || 0,
+            total: Number(previous.total) || 0,
+            message: `下载失败：${String(error && error.message || error).slice(0, 120)}`,
+            appId: 'drama'
+          });
+          throw error;
+        }
       }
       // v3.8.1 用户自定义快捷方式：选择 exe / 添加 / 打开 / 移除。
+      // v3.8.2：名字优先取 exe 版本资源里的中文描述（百度网盘 而非 BaiduNetdisk）。
       case 'shortcutPick': {
         const dialog = deps.dialog || electron.dialog;
         if (!dialog || typeof dialog.showOpenDialog !== 'function') {
@@ -1262,13 +1337,26 @@ function registerAll(deps = {}) {
         }
         const target = path.resolve(picked.filePaths[0]);
         if (!/\.exe$/i.test(target)) throw new Error('只能添加 .exe 可执行程序');
-        return {
-          canceled: false,
-          name: (path.basename(target, '.exe') || '快捷方式').slice(0, 40),
-          target
-        };
+        const fallback = (path.basename(target, '.exe') || '快捷方式').slice(0, 40);
+        let name = fallback;
+        try {
+          const detected = await exeInfoService(deps).displayName(target);
+          if (detected && String(detected).trim()) name = String(detected).trim().slice(0, 40);
+        } catch { /* 读取版本信息失败时回落文件名，不阻断添加 */ }
+        return { canceled: false, name, target };
       }
       case 'shortcutAdd': return svc.addShortcut({ id: p.id, name: p.name, target: p.target });
+      case 'shortcutRename': return svc.renameShortcut(p.id, p.name);
+      // v3.8.2：对已存在（可能是旧版自动生成的英文名）的快捷方式重新识别中文名。
+      case 'shortcutAutoName': {
+        const target = svc.shortcutTarget(p.id);
+        if (!target) throw new Error('这个快捷方式已经不存在');
+        let detected = '';
+        try { detected = await exeInfoService(deps).displayName(target); } catch { /* 回落为空 */ }
+        const name = String(detected || '').trim().slice(0, 40);
+        if (!name) return { name: '', changed: false };
+        return { ...svc.renameShortcut(p.id, name), changed: true };
+      }
       case 'shortcutOpen': {
         const target = svc.shortcutTarget(p.id);
         if (!target) throw new Error('这个快捷方式已经不存在');

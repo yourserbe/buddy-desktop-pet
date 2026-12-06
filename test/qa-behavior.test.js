@@ -575,7 +575,9 @@ test('QA-IPC-1 constants ↔ preload ↔ ipc handler 三处逐条一致，安全
     IPC.APPEARANCE_CHANGED, IPC.PET_EMOTE, IPC.PANEL_SET_VIEW, IPC.THEME_CHANGED, IPC.NET_CHANGED, IPC.WALLPAPER_CHANGED,
     IPC.APPS_GAME_DOWNLOAD_PROGRESS, IPC.COMPANION_NAVIGATE, IPC.FILE_INTERACTION_EVENT, IPC.PVP_EVENT,
     // v3.7.1：两个纯推送通道（主进程 → 渲染层），不注册 handler。
-    IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT]);
+    IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT,
+    // v3.8.2：漫剧下载进度（纯推送到独立进度窗），不注册 handler。
+    IPC.STORE_DOWNLOAD_PROGRESS]);
   const channels = Object.values(IPC);
   for (const channel of channels) {
     assert.ok(preload.includes(`'${channel}'`), `preload 缺少通道 ${channel}`);
@@ -584,8 +586,8 @@ test('QA-IPC-1 constants ↔ preload ↔ ipc handler 三处逐条一致，安全
         `ipc.js 缺少 handler ${channel}`);
     }
   }
-  assert.equal(channels.length, 103,
-    'IPC 总量 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球）');
+  assert.equal(channels.length, 104,
+    'IPC 总量 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球）+ 1 v3.8.2（漫剧下载进度推送）');
   const windows = read('main/windows.js');
   const protocol = read('main/index.js');
   for (const line of ['contextIsolation: true', 'nodeIntegration: false', 'sandbox: true']) {

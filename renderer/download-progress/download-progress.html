@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>漫剧下载</title>
+  <link rel="stylesheet" href="./download-progress.css" />
+</head>
+<body>
+  <div class="dp-root" id="dp-root">
+    <header class="dp-bar">
+      <div class="dp-brand"><span class="dp-dot"></span><span>漫剧下载</span></div>
+      <button class="dp-close" id="dp-close" type="button" title="关闭窗口" aria-label="关闭窗口">×</button>
+    </header>
+
+    <main class="dp-body">
+      <div class="dp-app">
+        <span class="dp-app-icon" aria-hidden="true">▤</span>
+        <div class="dp-app-meta">
+          <b>Open Apex Drama</b>
+          <small id="dp-version">正在准备…</small>
+        </div>
+        <span class="dp-badge" id="dp-badge">准备中</span>
+      </div>
+
+      <div class="dp-stage" id="dp-stage" role="status" aria-live="polite">正在准备下载…</div>
+
+      <div class="dp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dp-track">
+        <div class="dp-fill" id="dp-fill"></div>
+      </div>
+
+      <div class="dp-meta">
+        <b id="dp-percent">0%</b>
+        <span id="dp-bytes">0 MB / -- MB</span>
+      </div>
+
+      <p class="dp-note" id="dp-note">下载完成后会自动在手机桌面创建「漫剧」快捷方式</p>
+    </main>
+
+    <footer class="dp-footer">
+      <button class="dp-btn dp-btn-primary is-hidden" id="dp-open" type="button">打开漫剧</button>
+      <button class="dp-btn" id="dp-done" type="button">关闭</button>
+    </footer>
+  </div>
+  <script src="./download-progress.js"></script>
+</body>
+</html>

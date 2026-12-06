@@ -672,6 +672,8 @@
         <div class="ctx-menu is-hidden" id="ctx-menu" role="menu">
           <div class="ctx-title" id="ctx-title">应用</div>
           <button class="ctx-item" type="button" data-ctx="move">↔ 编辑位置</button>
+          <button class="ctx-item is-hidden" type="button" id="ctx-autoname" data-ctx="autoname">⚙ 自动识别中文名</button>
+          <button class="ctx-item is-hidden" type="button" id="ctx-rename" data-ctx="rename">✎ 重命名</button>
           <button class="ctx-item" type="button" data-ctx="remove">✕ 移除应用</button>
           <button class="ctx-item ctx-cancel" type="button" data-ctx="cancel">取消</button>
         </div>
@@ -680,6 +682,17 @@
           <div class="ctx-title">桌面</div>
           <button class="ctx-item" type="button" id="ctx-add-shortcut">＋ 添加快捷方式</button>
           <button class="ctx-item ctx-cancel" type="button" id="ctx-empty-cancel">取消</button>
+        </div>
+        <!-- v3.8.2：快捷方式重命名（页面内输入，替代 Electron 下不稳定的 window.prompt） -->
+        <div class="rename-sheet is-hidden" id="rename-sheet" role="dialog" aria-modal="true" aria-label="重命名快捷方式">
+          <div class="rename-card">
+            <b class="rename-title" id="rename-title">输入桌面显示名称（支持中文）</b>
+            <input class="rename-input" id="rename-input" type="text" maxlength="40" autocomplete="off" aria-label="新的显示名称" />
+            <div class="rename-actions">
+              <button class="rename-cancel" id="rename-cancel" type="button">取消</button>
+              <button class="rename-save" id="rename-save" type="button">保存</button>
+            </div>
+          </div>
         </div>
         <div class="edit-banner is-hidden" id="edit-banner">点一个格子，把应用放到那儿（点已有应用则交换）· <button id="edit-cancel" type="button">取消</button></div>
       </div>

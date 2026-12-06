@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.1';
+const APP_VERSION = '3.8.2';
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
 const CHAT_EMOJIS = Object.freeze(['😀', '🥰', '😎', '🤖', '✨', '🔥', '🎮', '🌙', '☕', '🐣', '💎', '🚀', '🎁', '🪶', '❄', '⚡']);
@@ -110,6 +110,8 @@ let petAppearance = null;
 let weather = null;
 let moveAppId = '';
 let ctxAppId = '';
+/** v3.8.2：正在重命名的快捷方式 id（空串表示输入层未打开）。 */
+let renameTargetId = '';
 let searchText = '';
 let toastTimer = null;
 let themeReady = false;
@@ -466,6 +468,11 @@ function showCtx(appId, x, y) {
   const removeBtn = menu.querySelector('[data-ctx="remove"]');
   removeBtn.disabled = Boolean(app.system);
   removeBtn.textContent = app.system ? '✕ 自带软件不可移除' : '✕ 移除应用';
+  // v3.8.2：只有用户自建快捷方式才能改名 / 重新识别中文名（内置应用名称固定）。
+  for (const id of ['#ctx-rename', '#ctx-autoname']) {
+    const btn = menu.querySelector(id);
+    if (btn) btn.classList.toggle('is-hidden', app.kind !== 'shortcut');
+  }
   menu.classList.remove('is-hidden');
   const rect = shell.getBoundingClientRect();
   const mw = menu.offsetWidth || 146;
@@ -487,12 +494,74 @@ async function addLocalShortcut() {
   toast(`「${picked.name}」已添加到手机桌面`);
 }
 
+/**
+ * v3.8.2：打开应用内重命名输入层。
+ * Electron 对 window.prompt 支持不稳定（无框窗可能不弹或弹在后台），
+ * 因此沿用手机桌面的弹层惯例：页面内输入 + 保存 / 取消，零新增依赖。
+ * @param {string} targetId 快捷方式 id，或 `role:<角色 id>`
+ * @param {string} name 当前显示名
+ * @param {string} [title] 弹层标题
+ * @param {number} [maxLength] 名称最大长度
+ */
+function openRenameInput(targetId, name, title = '输入桌面显示名称（支持中文）', maxLength = 40) {
+  const sheet = $('#rename-sheet');
+  const input = $('#rename-input');
+  const titleNode = $('#rename-title');
+  if (!sheet || !input) return;
+  renameTargetId = targetId;
+  if (titleNode) titleNode.textContent = title;
+  input.maxLength = maxLength;
+  input.value = String(name || '');
+  sheet.classList.remove('is-hidden');
+  input.focus();
+  input.select();
+}
+
+/** 关闭重命名输入层（幂等）。 */
+function closeRenameInput() {
+  renameTargetId = '';
+  const sheet = $('#rename-sheet');
+  if (sheet) sheet.classList.add('is-hidden');
+}
+
+/** 提交重命名：快捷方式走白名单动作，自定义角色复用已有 roleRename（全程页面内输入）。 */
+async function submitRename() {
+  const input = $('#rename-input');
+  const target = renameTargetId;
+  const limit = Number(input && input.maxLength) || 40;
+  const name = String((input && input.value) || '').trim().slice(0, limit);
+  if (!target || !name) { closeRenameInput(); return; }
+  const isRole = target.startsWith('role:');
+  const id = isRole ? target.slice('role:'.length) : target;
+  closeRenameInput();
+  if (isRole) {
+    const result = await unwrap(window.buddyAPI.roleRename(id, name));
+    const data = result.data || {};
+    if (!result.ok || data.ok === false) {
+      setAppHint('role-hint', data.message || (result.error && result.error.message) || '改名失败');
+      return;
+    }
+    await refreshPetIdentity();
+    await refreshRoleList();
+    const label = $('#role-dossier-name');
+    if (label) label.textContent = petName;
+    setAppHint('role-hint', '已改名');
+    return;
+  }
+  if (!currentState) return;
+  const app = currentState.phone.apps.find((item) => item.id === id);
+  if (!app || app.kind !== 'shortcut' || name === app.name) return;
+  const data = await act('shortcutRename', { id, name });
+  if (data) { renderAll(); toast(`已改名为「${name}」`); }
+}
+
 /** v3.8.1：商城漫剧一键下载，完成后主进程自动建桌面快捷方式。 */
 async function downloadDrama(btn) {
   if (!btn || btn.disabled) return;
   const previous = btn.textContent;
   btn.disabled = true;
   btn.textContent = '下载中…';
+  toast('已打开下载进度窗口，可在那里查看实时进度');
   try {
     const data = await act('appDownload', { appId: 'drama' });
     if (!data) return;
@@ -3490,23 +3559,8 @@ async function renameSelectedRole() {
   const id = selectedCustomRoleId();
   if (!id) { setAppHint('role-hint', '内置立绘不支持改名'); return; }
   const role = roleListCache.find((entry) => entry.id === id);
-  let name = '';
-  try {
-    name = String(window.prompt('输入新的角色名称（最多 30 字）', role && role.name ? role.name : '') || '')
-      .trim().slice(0, 30);
-  } catch { name = ''; }
-  if (!name) { setAppHint('role-hint', '已取消改名'); return; }
-  const result = await unwrap(window.buddyAPI.roleRename(id, name));
-  const data = result.data || {};
-  if (!result.ok || data.ok === false) {
-    setAppHint('role-hint', data.message || (result.error && result.error.message) || '改名失败');
-    return;
-  }
-  await refreshPetIdentity();
-  await refreshRoleList();
-  const label = $('#role-dossier-name');
-  if (label) label.textContent = petName;
-  setAppHint('role-hint', '已改名');
+  // v3.8.2：与快捷方式重命名共用页面内输入层，不再依赖 window.prompt。
+  openRenameInput(`role:${id}`, role && role.name ? role.name : '', '输入新的角色名称（最多 30 字）', 30);
 }
 
 /** 删除（仅自定义角色；删除当前形象时主进程自动回落内置立绘）。 @returns {Promise<void>} */
@@ -3953,12 +4007,33 @@ function bindEvents() {
     const appId = ctxAppId;
     hideCtx();
     if (action === 'move') { setMoveMode(true, appId); return; }
+    if (action === 'autoname') {
+      const app = currentState && currentState.phone.apps.find((item) => item.id === appId);
+      if (!app || app.kind !== 'shortcut') return;
+      const data = await act('shortcutAutoName', { id: appId });
+      if (data && data.changed) { renderAll(); toast(`已识别为「${data.name}」`); }
+      else toast('没读到中文名，可以在「重命名」里手动输入');
+      return;
+    }
+    if (action === 'rename') {
+      const app = currentState && currentState.phone.apps.find((item) => item.id === appId);
+      if (!app || app.kind !== 'shortcut') return;
+      openRenameInput(appId, app.name);
+      return;
+    }
     if (action === 'remove') {
       const app = currentState && currentState.phone.apps.find((item) => item.id === appId);
       if (!app || app.system) { toast('手机自带软件不能移除，但可以调整位置'); return; }
       const data = await act('appRemove', { appId });
       if (data) { renderAll(); toast(`已移除「${app.name}」，可在商城重新获取`); }
     }
+  });
+  // v3.8.2：页面内重命名输入层（保存 / 取消 / 回车 / Esc）。
+  $('#rename-cancel')?.addEventListener('click', closeRenameInput);
+  $('#rename-save')?.addEventListener('click', () => { submitRename(); });
+  $('#rename-input')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); submitRename(); }
+    else if (event.key === 'Escape') { event.preventDefault(); closeRenameInput(); }
   });
   $('#edit-cancel').addEventListener('click', () => setMoveMode(false));
 

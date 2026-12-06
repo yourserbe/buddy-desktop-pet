@@ -140,6 +140,8 @@ const IPC = Object.freeze({
   // —— v3.8.0/3.8.1：加速悬浮球 + 进程管理（动作白名单：state / moveBy / preview / clean /
   //     dragStart / dragEnd / list / kill / openTaskManager / closeTaskManager / disable）——
   BOOST_ACTION: 'boost:action',
+  // —— v3.8.2：漫剧下载进度推送（主进程 → 独立进度窗，不注册 handler）——
+  STORE_DOWNLOAD_PROGRESS: 'store:downloadProgress',
   // —— v3.6.0：联机对战（8 请求 + 1 推送；PVP_EVENT 由会话直推 event.sender，不注册 handler）——
   PVP_HOST_START: 'pvp:hostStart',
   PVP_JOIN: 'pvp:join',

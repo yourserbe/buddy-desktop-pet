@@ -33,3 +33,5 @@ test/cutout-out-*/
 test/game-dl-*/
 test/tools-out-*/
 test/fake-pe-*.exe
+# 壁纸测试运行时生成的夹具（每次测试重建，不入库）
+test/fixture-wallpaper.html

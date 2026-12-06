@@ -15,6 +15,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 const IPC = Object.freeze({
   APP_GET_STATE: 'app:getState',
   BOOST_ACTION: 'boost:action',
+  // v3.8.2 漫剧下载进度推送（与 main/constants.js 镜像）
+  STORE_DOWNLOAD_PROGRESS: 'store:downloadProgress',
   WINDOW_MOVE_BY: 'window:moveBy',
   WINDOW_DRAG_START: 'window:dragStart',
   WINDOW_DRAG_END: 'window:dragEnd',
@@ -250,6 +252,9 @@ const buddyAPI = Object.freeze({
   // 游戏识别增强：官方渠道一键获取安装器（type: 'site' 打开官网 / 'installer' 下载并运行）
   gameDownload: (payload) => invoke(IPC.APPS_GAME_DOWNLOAD, payload || {}),
   onGameDownloadProgress: (callback) => on(IPC.APPS_GAME_DOWNLOAD_PROGRESS, callback),
+
+  // v3.8.2：漫剧下载独立进度窗订阅（阶段 / 百分比 / 字节数）
+  onStoreDownloadProgress: (callback) => on(IPC.STORE_DOWNLOAD_PROGRESS, callback),
 
   // v3.4.0：桌宠文件互动回执与事件
   fileInteractionAction: (payload) => invoke(IPC.FILE_INTERACTION_ACTION, payload || {}),

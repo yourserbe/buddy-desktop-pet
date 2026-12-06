@@ -107,26 +107,43 @@ async function guardedFetch(fetchImpl, url, timeoutMs, maxBytes) {
   }
 }
 
-/** 读取响应体为 Buffer，超过上限立即取消。 */
-async function readLimitedBuffer(res, maxBytes) {
+/**
+ * 读取响应体为 Buffer，超过上限立即取消。
+ * v3.8.2：可选 onProgress(received, declaredTotal) 只在整数百分比变化时上报，
+ * 避免每个数据块都推一次 IPC；declaredTotal 为 0 时只报字节数。
+ */
+async function readLimitedBuffer(res, maxBytes, onProgress, declaredTotal) {
+  const totalBytes = Number(declaredTotal) > 0 ? Number(declaredTotal) : 0;
+  let lastPercent = -1;
+  const report = typeof onProgress === 'function'
+    ? (received) => {
+      const percent = totalBytes > 0 ? Math.min(100, Math.round(received / totalBytes * 100)) : 0;
+      if (percent === lastPercent) return;
+      lastPercent = percent;
+      try { onProgress(received, totalBytes); } catch { /* 进度回调不得影响下载 */ }
+    }
+    : null;
+
   if (res.body && typeof res.body.getReader === 'function') {
     const reader = res.body.getReader();
     const chunks = [];
-    let total = 0;
+    let received = 0;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      total += value.length;
-      if (total > maxBytes) {
+      received += value.length;
+      if (received > maxBytes) {
         try { await reader.cancel(); } catch { /* 已超限，忽略取消异常 */ }
         throw new Error(`响应超过 ${maxBytes} 字节上限`);
       }
       chunks.push(Buffer.from(value));
+      if (report) report(received);
     }
     return Buffer.concat(chunks);
   }
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > maxBytes) throw new Error(`响应超过 ${maxBytes} 字节上限`);
+  if (report) report(buf.length);
   return buf;
 }
 
@@ -196,18 +213,46 @@ function createStoreDownloadService(deps = {}) {
   /**
    * 下载最新版便携包 → 校验 sha256 → 解压 → 返回 exe 路径。
    * 解压目录先落在 .staging，成功后再整体替换正式目录，旧版不会先被删掉。
+   *
+   * v3.8.2：可选 onProgress(progress) 上报 {phase, percent, received, total, message}。
+   * phase: meta / download / verify / extract / done；回调抛错一律吞掉，绝不影响下载。
+   * @param {(progress:object)=>void} [onProgress] 进度回调
    */
-  async function install() {
+  async function install(onProgress) {
+    const report = typeof onProgress === 'function'
+      ? (phase, extra = {}) => {
+        const payload = {
+          phase,
+          percent: 0,
+          received: 0,
+          total: 0,
+          message: '',
+          ...extra
+        };
+        try { onProgress(payload); } catch { /* 进度回调不得影响下载 */ }
+      }
+      : () => {};
+
     ensureWindows();
     if (!baseDir) {
       const error = new Error('用户数据目录不可用，无法保存下载内容');
       error.code = 'E_NO_DIR';
       throw error;
     }
+    report('meta', { message: '正在获取最新版本信息…' });
     const meta = await latest();
+    report('download', { percent: 0, total: meta.size, message: '正在下载…' });
     const res = await guardedFetch(fetchImpl, meta.url, DOWNLOAD_TIMEOUT_MS, MAX_ARCHIVE_BYTES);
-    const buf = await readLimitedBuffer(res, MAX_ARCHIVE_BYTES);
+    const buf = await readLimitedBuffer(res, MAX_ARCHIVE_BYTES, (received) => {
+      report('download', {
+        percent: meta.size > 0 ? Math.min(99, Math.round(received / meta.size * 100)) : 0,
+        received,
+        total: meta.size,
+        message: '正在下载…'
+      });
+    }, meta.size);
     if (buf.length !== meta.size) throw new Error(`下载大小不符（${buf.length} / ${meta.size}）`);
+    report('verify', { percent: 100, received: buf.length, total: meta.size, message: '下载完成，正在校验 SHA-256…' });
     const digest = crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
     if (digest !== meta.sha256) throw new Error('压缩包校验失败（SHA-256 不符），已丢弃');
 
@@ -215,9 +260,11 @@ function createStoreDownloadService(deps = {}) {
     const zipFile = path.join(staging, meta.fileName);
     const unpacked = path.join(staging, `apex-drama-${meta.version}`);
     const finalDir = path.join(baseDir, `apex-drama-${meta.version}`);
-    await fs.promises.mkdir(staging, { recursive: true });
-    await fs.promises.writeFile(zipFile, buf);
+    // 从创建暂存目录起全部纳入 finally：写盘 / 解压 / 搬移任一步失败都不留半成品。
     try {
+      await fs.promises.mkdir(staging, { recursive: true });
+      await fs.promises.writeFile(zipFile, buf);
+      report('extract', { percent: 100, received: buf.length, total: meta.size, message: '校验通过，正在解压安装…' });
       await fs.promises.rm(unpacked, { recursive: true, force: true });
       const script = `$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath ${psQuote(zipFile)} `
         + `-DestinationPath ${psQuote(unpacked)} -Force`;
@@ -233,7 +280,7 @@ function createStoreDownloadService(deps = {}) {
       await fs.promises.rename(unpacked, finalDir);
       // exe 可能位于压缩包内的子目录，保留相对层级再拼到正式目录。
       const finalExe = path.join(finalDir, path.relative(unpacked, exePath));
-      return {
+      const installResult = {
         version: meta.version,
         name: meta.name,
         exePath: finalExe,
@@ -241,6 +288,15 @@ function createStoreDownloadService(deps = {}) {
         sha256: meta.sha256,
         installedAt: now()
       };
+      report('done', {
+        percent: 100,
+        received: buf.length,
+        total: meta.size,
+        version: meta.version,
+        name: meta.name,
+        message: `漫剧 v${meta.version} 安装完成`
+      });
+      return installResult;
     } finally {
       // 失败时清理暂存；成功时 unpacked 已被 rename，zip 仍可安全删除。
       try { await fs.promises.rm(zipFile, { force: true }); } catch { /* 清理失败无害 */ }

@@ -697,6 +697,28 @@ function createCompanionService(options = {}) {
   }
 
   /**
+   * v3.8.2：重命名桌面快捷方式（用户可把自动识别不理想的英文名改成中文）。
+   * 只改显示名，不动目标路径与槽位。
+   * @param {string} id 快捷方式 id
+   * @param {string} name 新名称
+   */
+  function renameShortcut(id, name) {
+    if (typeof id !== 'string' || !SHORTCUT_ID_RE.test(id)) throw new Error('未知快捷方式');
+    const cleaned = String(name == null ? '' : name)
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim().slice(0, 40).trim();
+    if (!cleaned) throw new Error('名称不能为空');
+    const data = read();
+    const entry = data.phone.shortcuts.find((item) => item.id === id);
+    if (!entry) throw new Error('这个快捷方式不存在');
+    entry.name = cleaned;
+    pushHistory(data, 'install', `把桌面快捷方式改名为「${cleaned}」`);
+    write(data);
+    return { appId: id, name: cleaned, state: state() };
+  }
+
+  /**
    * 把应用移动到指定槽位；目标槽位已有应用时两者交换位置。
    * @param {string} appId 应用 id
    * @param {number} slot 目标槽位 0..23
@@ -742,6 +764,7 @@ function createCompanionService(options = {}) {
     addShortcut,
     shortcutTarget,
     removeShortcut,
+    renameShortcut,
     moveApp,
     removeApp,
     read,
