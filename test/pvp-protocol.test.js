@@ -130,15 +130,25 @@ test('房间码：1000 次生成全部 6 位、在字符集内、不含 0 O 1 I'
   assert.equal(P.makeRoomCode(() => Buffer.from([0, 31, 32, 33, 255, 128])), 'A9AB9A');
 });
 
-test('地址护栏：仅私有网段通过', () => {
-  for (const ok of ['192.168.1.5', '10.0.0.2', '172.16.0.1', '172.31.255.255', '127.0.0.1']) {
+test('地址护栏：仅私有 / 虚拟局域网网段通过', () => {
+  for (const ok of [
+    '192.168.1.5', '10.0.0.2', '172.16.0.1', '172.31.255.255', '127.0.0.1',
+    '100.64.0.1', '100.127.255.254'
+  ]) {
     assert.equal(P.isPrivateAddr(ok), true, `${ok} 应通过`);
   }
-  for (const bad of ['8.8.8.8', '1.1.1.1', '172.32.0.1', '999.1.1.1', 'abc', '', '192.168.1', '::1']) {
+  for (const bad of [
+    '8.8.8.8', '1.1.1.1', '172.32.0.1', '999.1.1.1', 'abc', '', '192.168.1', '::1',
+    '100.63.255.255', '100.128.0.1'
+  ]) {
     assert.equal(P.isPrivateAddr(bad), false, `${bad} 应拒绝`);
   }
   assert.deepEqual(P.parseLanTarget('192.168.1.5'), { host: '192.168.1.5', port: 45731 });
   assert.deepEqual(P.parseLanTarget('192.168.1.5:50000'), { host: '192.168.1.5', port: 50000 });
+  // Tailscale 100.64/10：虚拟局域网直连地址可与普通内网地址一样手动加入。
+  assert.deepEqual(P.parseLanTarget('100.64.0.1:45731'), { host: '100.64.0.1', port: 45731 });
+  assert.deepEqual(P.parseLanTarget('100.127.255.254'), { host: '100.127.255.254', port: 45731 });
+  assert.equal(P.parseLanTarget('100.128.0.1'), null);
   assert.equal(P.parseLanTarget('8.8.8.8'), null);
   assert.equal(P.parseLanTarget('192.168.1.5:99999'), null);
   assert.equal(P.parseLanTarget('192.168.1.5:80'), null, '端口必须 ≥1024');

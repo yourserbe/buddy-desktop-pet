@@ -63,7 +63,12 @@
           <div class="phone-grid" id="phone-grid" role="grid" aria-label="手机桌面应用"></div>
         </div>
 
-        <div class="page-dots" aria-hidden="true"><i class="is-active"></i><i></i><i></i></div>
+        <!-- v3.8.2 UI：可点击的真实分页（3 页，槽位索引仍沿用 0..23 的数据模型）。 -->
+        <div class="page-dots" id="page-dots" role="tablist" aria-label="手机桌面分页">
+          <button class="page-dot is-active" type="button" role="tab" data-page="0" aria-label="第 1 页" aria-selected="true" tabindex="0"><i class="is-active"></i></button>
+          <button class="page-dot" type="button" role="tab" data-page="1" aria-label="第 2 页" aria-selected="false" tabindex="-1"><i></i></button>
+          <button class="page-dot" type="button" role="tab" data-page="2" aria-label="第 3 页" aria-selected="false" tabindex="-1"><i></i></button>
+        </div>
 
         <form class="phone-search" id="phone-search" autocomplete="off">
           <span aria-hidden="true">🔍</span>

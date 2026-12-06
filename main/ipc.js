@@ -1339,13 +1339,17 @@ function registerAll(deps = {}) {
         if (!/\.exe$/i.test(target)) throw new Error('只能添加 .exe 可执行程序');
         const fallback = (path.basename(target, '.exe') || '快捷方式').slice(0, 40);
         let name = fallback;
+        let iconData = '';
         try {
-          const detected = await exeInfoService(deps).displayName(target);
+          const service = exeInfoService(deps);
+          const detected = await service.displayName(target);
           if (detected && String(detected).trim()) name = String(detected).trim().slice(0, 40);
-        } catch { /* 读取版本信息失败时回落文件名，不阻断添加 */ }
-        return { canceled: false, name, target };
+          // v3.8.2 UI：真实 exe 图标随 picked 返回；提取失败仅回落通用字形。
+          if (typeof service.icon === 'function') iconData = await service.icon(target) || '';
+        } catch { /* 读取版本信息 / 图标失败时回落文件名与通用字形，不阻断添加 */ }
+        return { canceled: false, name, target, iconData };
       }
-      case 'shortcutAdd': return svc.addShortcut({ id: p.id, name: p.name, target: p.target });
+      case 'shortcutAdd': return svc.addShortcut({ id: p.id, name: p.name, target: p.target, iconData: p.iconData });
       case 'shortcutRename': return svc.renameShortcut(p.id, p.name);
       // v3.8.2：对已存在（可能是旧版自动生成的英文名）的快捷方式重新识别中文名。
       case 'shortcutAutoName': {

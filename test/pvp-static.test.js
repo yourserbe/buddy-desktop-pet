@@ -206,9 +206,10 @@ test('大厅两处原文提示逐字一致（NO_RELAY_HINT / HAZARDS_OFF_HINT）
   const { ERR_MESSAGES, ERR_CODES } = require('../main/pvp-protocol');
   const { ERROR_CODES } = require('../main/constants');
   const { HAZARDS_OFF_MESSAGE } = require('../main/pvp-ipc');
-  const noRelay = '未配置联机服务器，仅局域网可用';
-  assert.ok(lobby.includes(noRelay), '大厅缺少「未配置联机服务器，仅局域网可用」原文');
+  const noRelay = '未配置中转服务器 · 可用 Tailscale/ZeroTier 组虚拟局域网后填写主机地址（支持 100.x 内网地址）';
+  assert.ok(lobby.includes(noRelay), '大厅缺少可操作的虚拟局域网 / 自建中转引导文案');
   assert.equal(ERR_MESSAGES.E_PVP_NO_SERVER, noRelay, 'E_PVP_NO_SERVER 文案必须逐字一致');
+  assert.ok(lobby.includes('跨网也可直接用 Tailscale/ZeroTier 组虚拟局域网'), '大厅缺少局域网面板的虚拟局域网直连提示');
   assert.ok(lobby.includes(HAZARDS_OFF_MESSAGE), `大厅缺少「${HAZARDS_OFF_MESSAGE}」原文`);
   assert.match(HAZARDS_OFF_MESSAGE, /危险物同步未启用/);
   // 18 个错误码在 constants 与协议层逐字一致。

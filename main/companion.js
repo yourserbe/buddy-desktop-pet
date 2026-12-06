@@ -167,6 +167,21 @@ const MAX_SHORTCUTS = 16;
 const MAX_TARGET_LENGTH = 600;
 const SHORTCUT_GLYPH = '▣';
 const SHORTCUT_COLOR = '#7c9bff';
+/** v3.8.2 UI：快捷方式图标仅接受受控 PNG data URL（64×64，原始 ≤32KB）。 */
+const ICON_DATA_PREFIX = 'data:image/png;base64,';
+const ICON_DATA_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+const MAX_ICON_DATA_LENGTH = ICON_DATA_PREFIX.length + Math.ceil((32 * 1024) * 4 / 3) + 8;
+
+/** 清洗持久化图标：非法 / 超大 / 非 PNG 一律回落空串（旧快捷方式保持通用字形）。 */
+function sanitizeIconData(value) {
+  if (typeof value !== 'string' || !value || value.length > MAX_ICON_DATA_LENGTH) return '';
+  const cleaned = value.trim();
+  if (!ICON_DATA_RE.test(cleaned)) return '';
+  const bytes = Buffer.from(cleaned.slice(ICON_DATA_PREFIX.length), 'base64');
+  if (!bytes.length || bytes.length > 32 * 1024) return '';
+  if (!bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '';
+  return cleaned;
+}
 
 /** 快捷方式 → 桌面 app 视图（只读映射，不落盘）。 */
 function decorateShortcut(entry) {
@@ -177,6 +192,7 @@ function decorateShortcut(entry) {
     color: SHORTCUT_COLOR,
     kind: 'shortcut',
     target: entry.target,
+    iconData: sanitizeIconData(entry.iconData),
     system: false
   };
 }
@@ -333,7 +349,10 @@ function normalizeState(raw) {
         const target = String(entry.target || '');
         if (!SHORTCUT_ID_RE.test(id) || !name || !isExecutableTarget(target) || seenShortcuts.has(id)) continue;
         seenShortcuts.add(id);
-        state.phone.shortcuts.push({ id, name, target, addedAt: Number(entry.addedAt) || 0 });
+        const saved = { id, name, target, addedAt: Number(entry.addedAt) || 0 };
+        const iconData = sanitizeIconData(entry.iconData);
+        if (iconData) saved.iconData = iconData;
+        state.phone.shortcuts.push(saved);
       }
     }
     // 槽位：只接受已知 app id（含快捷方式）+ 0..23 整数；冲突时自动找空位。
@@ -639,7 +658,7 @@ function createCompanionService(options = {}) {
   /**
    * v3.8.1：新增 / 更新桌面快捷方式（本地 exe 绝对路径）。
    * id 固定时可覆盖（漫剧重新下载后刷新目标路径），否则自动生成。
-   * @param {{id?:string,name:string,target:string}} input 快捷方式信息
+   * @param {{id?:string,name:string,target:string,iconData?:string}} input 快捷方式信息（iconData 可选）
    * @returns {{appId:string,slot:number,state:object}}
    */
   function addShortcut(input = {}) {
@@ -655,14 +674,19 @@ function createCompanionService(options = {}) {
     for (const [knownId, slot] of Object.entries(normalizeState(data).phone.slots)) {
       if (data.phone.slots[knownId] === undefined) data.phone.slots[knownId] = slot;
     }
+    const iconData = sanitizeIconData(input.iconData);
     const existing = data.phone.shortcuts.find((entry) => entry.id === id);
     if (existing) {
       existing.name = name;
       existing.target = target;
       existing.addedAt = now();
+      // 无新图标时保留旧图标（例如商城重新下载只刷新路径）。
+      if (iconData) existing.iconData = iconData;
     } else {
       if (data.phone.shortcuts.length >= MAX_SHORTCUTS) throw new Error('桌面快捷方式已达上限');
-      data.phone.shortcuts.push({ id, name, target, addedAt: now() });
+      const entry = { id, name, target, addedAt: now() };
+      if (iconData) entry.iconData = iconData;
+      data.phone.shortcuts.push(entry);
     }
     if (data.phone.slots[id] === undefined) {
       const used = new Set(Object.values(data.phone.slots));
@@ -792,5 +816,6 @@ module.exports = {
   levelFor,
   freshState,
   normalizeState,
+  sanitizeIconData,
   createCompanionService
 };

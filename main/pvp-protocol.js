@@ -9,7 +9,7 @@
  *  - 19 个权威事件 kind（含协议增量 `hazardSpawn` / `playerHit` / `chestOpen`）与逐 kind 子 schema；
  *  - 危险物 4 种类型（bullet/fan/zone/beam）的初始参数必填护栏（事件化同步，客机本地确定性推进）；
  *  - `hit{targetUid}`（主机分配的敌机实例 uid，非类型 id）；
- *  - 房间码、私有网段护栏、wss 中转地址白名单、昵称规范化、FNV-1a；
+ *  - 房间码、私有/虚拟局域网地址护栏（含 Tailscale 100.64/10）、wss 中转地址白名单、昵称规范化、FNV-1a；
  *  - 速率限制器与连接上下文。
  *
  * 纪律：
@@ -140,7 +140,7 @@ const ERR_CODES = Object.freeze([
 
 /** 错误码 → 中文提示（渲染层直接展示，不自行拼接）。 */
 const ERR_MESSAGES = Object.freeze({
-  E_PVP_NO_SERVER: '未配置联机服务器，仅局域网可用',
+  E_PVP_NO_SERVER: '未配置中转服务器 · 可用 Tailscale/ZeroTier 组虚拟局域网后填写主机地址（支持 100.x 内网地址）',
   E_PVP_UNREACHABLE: '服务器不可达',
   E_PVP_ROOM_INVALID: '房间不存在或已过期',
   E_PVP_ROOM_FULL: '房间已满',
@@ -463,9 +463,12 @@ function isValidRoomCode(value) {
 }
 
 /**
- * 私有网段判定：10/8、172.16/12、192.168/16、127/8（§3.8）。
+ * 可用的虚拟局域网地址判定（§3.8）：
+ * 10/8、172.16/12、192.168/16、127/8（回环），
+ * 以及 Tailscale 的 CGNAT 段 100.64/10（100.64.0.0 ~ 100.127.255.255）。
+ * ZeroTier 默认可自定义 10.x 网段，已被 10/8 覆盖。
  * @param {string} host 主机地址（纯 IPv4 点分十进制）
- * @returns {boolean} 是否为私有网段
+ * @returns {boolean} 是否属于允许的虚拟 / 私有网段
  */
 function isPrivateAddr(host) {
   if (typeof host !== 'string' || !host.trim()) return false;
@@ -483,11 +486,13 @@ function isPrivateAddr(host) {
   if (a === 127) return true;
   if (a === 192 && b === 168) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
+  // Tailscale 100.64/10：跨网虚拟局域网直连使用的 CGNAT 地址段。
+  if (a === 100 && b >= 64 && b <= 127) return true;
   return false;
 }
 
 /**
- * 解析手动直连地址：仅接受私有网段 IPv4，端口 1024..65535（缺省 45731）。
+ * 解析手动直连地址：仅接受私有 / 虚拟局域网 IPv4（含 100.64/10），端口 1024..65535（缺省 45731）。
  * @param {string} raw 用户输入
  * @returns {{host: string, port: number}|null} 解析结果，非法返回 null
  */

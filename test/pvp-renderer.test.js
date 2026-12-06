@@ -5,7 +5,7 @@
  *
  * 目的：证明（不是"读代码推断"）
  *  - `pvp.enabled=false` → 联机入口**不创建任何节点**（单机零感知）；
- *  - 未配置中转 → 互联网选项置灰 + 原文提示「未配置联机服务器，仅局域网可用」；
+ *  - 未配置中转 → 互联网（自建中转服务器）选项置灰 + 可操作提示「未配置中转服务器 · 可用 Tailscale/ZeroTier …」；
  *  - `pvp.hazardsSync=false` → 地牢选项置灰 + 提示「危险物同步未启用，地牢合作不可用」；
  *  - 全程**零 innerHTML / outerHTML 赋值**、**零 style 属性**（任何一次赋值都会被替身记录并判失败）；
  *  - 昵称 / 表情 / 提示文本全部走 `textContent`（含 `<script>` 的昵称不会被解析成节点）；
@@ -156,7 +156,7 @@ test('pvp.enabled=false → 联机入口不创建任何节点（单机零感知�
 
 test('未配置中转 → 互联网选项置灰 + 原文提示', async () => {
   violations.length = 0;
-  const { mountPvpEntry, NO_RELAY_HINT } = await import(importUrl('renderer/pvp/pvp-lobby.js'));
+  const { mountPvpEntry, NO_RELAY_HINT, LAN_VPN_HINT } = await import(importUrl('renderer/pvp/pvp-lobby.js'));
   const doc = installDoc();
   const root = makeEl('div', doc);
   const client = makeClient({ ...baseConfig });
@@ -165,7 +165,8 @@ test('未配置中转 → 互联网选项置灰 + 原文提示', async () => {
 
   const texts = collectText(root);
   assert.ok(texts.includes(NO_RELAY_HINT), `必须出现原文提示：${NO_RELAY_HINT}`);
-  assert.equal(NO_RELAY_HINT, '未配置联机服务器，仅局域网可用');
+  assert.equal(NO_RELAY_HINT, '未配置中转服务器 · 可用 Tailscale/ZeroTier 组虚拟局域网后填写主机地址（支持 100.x 内网地址）');
+  assert.ok(texts.includes(LAN_VPN_HINT), `必须出现虚拟局域网直连提示：${LAN_VPN_HINT}`);
 
   const radios = findAll(root, (n) => n.tagName === 'INPUT' && n.type === 'radio');
   const relay = radios.find((n) => n.value === 'relay');

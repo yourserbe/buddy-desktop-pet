@@ -481,7 +481,7 @@ interface Envelope {
 
 | `code` | 含义 | 触发 | 客户端文案 |
 |---|---|---|---|
-| `E_PVP_NO_SERVER` | 未配置中转服务器 | 互联网选项未配置 | 未配置联机服务器，仅局域网可用 |
+| `E_PVP_NO_SERVER` | 未配置中转服务器 | 互联网选项未配置 | 未配置中转服务器 · 可用 Tailscale/ZeroTier 组虚拟局域网后填写主机地址（支持 100.x 内网地址） |
 | `E_PVP_UNREACHABLE` | 服务器/主机不可达 | 连接失败/超时 | 服务器不可达 |
 | `E_PVP_ROOM_INVALID` | 房间码无效或已过期 | 房间不存在/10 分钟过期 | 房间不存在或已过期 |
 | `E_PVP_ROOM_FULL` | 房间已满 | 已有 2 人 | 房间已满 |
@@ -668,10 +668,12 @@ interface Envelope {
 |---|---|
 | `192.168.1.5` / `192.168.1.5:45731` | ✅ 通过 |
 | `10.0.0.2` / `172.16.0.1` / `127.0.0.1` | ✅ 通过 |
+| `100.64.0.1` / `100.127.255.254`（Tailscale CGNAT） | ✅ 通过（虚拟局域网直连，端口规则相同） |
+| `100.63.255.255` / `100.128.0.1` | ❌ `E_PVP_BAD_ADDR`（不在 100.64/10 内） |
 | `8.8.8.8` / `1.1.1.1` | ❌ `E_PVP_BAD_ADDR`，提示"跨网请配置中转服务器" |
 | `999.1.1.1` / `abc` / 空 / `192.168.1.5:99999` | ❌ `E_PVP_BAD_ADDR`，提示格式错误 |
 
-**私有网段判定**：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`127.0.0.0/8`。端口范围 `1024..65535`，缺省 `45731`。
+**地址护栏判定**：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`127.0.0.0/8`，外加 Tailscale 的 `100.64.0.0/10`（`100.64.0.0` ~ `100.127.255.255`，CGNAT 段）。ZeroTier 用户可自定义 `10.x` 网段，已被 `10/8` 覆盖。端口范围 `1024..65535`，缺省 `45731`。UDP 广播仍只达本子网：跨网时先用 Tailscale/ZeroTier 组网，再在「主机地址」填虚拟 IP 直连；自建 `wss://` 中转是另一条独立路径。
 
 ---
 
@@ -1676,7 +1678,7 @@ sequenceDiagram
 | **T-B0-3** | 传输与发现 | `main/pvp-transport.js`、`main/pvp-discovery.js` | T-B0-2 | 单测：端口冲突自动降级 `listen(0)`；UDP 信标编解码；双实例脚本 `scripts/pvp-smoke.js` 中 A 建房 → B `discover()` ≤ 2000 ms 返回含 A |
 | **T-B0-4** | 会话/房间/凭证/战绩/配置 | `main/pvp-session.js`、`main/pvp-coop-credential.js`、`main/pvp-records.js`、`main/pvp-config.js` | T-B0-2、T-B0-3 | `test/pvp-session.test.js`（状态机、非法 10 条配额、seq 乱序、心跳 3 次丢包、120s/30s 窗口、版本拒绝路径）；`test/pvp-credential.test.js`（签发/验签/篡改/重放/过期）；`test/pvp-records.test.js`（201→200、统计、隐私键） |
 | **T-B0-5** | IPC 接线与 preload | `main/pvp-ipc.js`、`main/ipc.js`、`preload/preload.js`、`main/store.js`、`main/tools.js`（query 支持） | T-B0-4 | `test/pvp-ipc.test.js`；**6 个既有断言文件全部更新为 99 并通过**；`qa-behavior` push 集合含 `PVP_EVENT`；`preload-channels` 两条全等断言通过 |
-| **T-B0-6** | 渲染层大厅与客户端 | `renderer/pvp/{pvp-client.js,pvp-lobby.js,pvp-room.js,pvp-ui.css,emotes.js}`、`renderer/companion/*`（卡片按钮） | T-B0-5 | UI 断言：未配置时互联网选项 `disabled===true` 且提示文本完全匹配"未配置联机服务器，仅局域网可用"；7 种连接状态文案不重叠；`test/pvp-static.test.js` 零 `WebSocket(`/`fetch(` |
+| **T-B0-6** | 渲染层大厅与客户端 | `renderer/pvp/{pvp-client.js,pvp-lobby.js,pvp-room.js,pvp-ui.css,emotes.js}`、`renderer/companion/*`（卡片按钮） | T-B0-5 | UI 断言：未配置时互联网选项 `disabled===true` 且提示文本完全匹配"未配置联机服务器，仅局域网可用"（历史批次验收文案；当前已更新为 R-08 表述，见 §3.8）；7 种连接状态文案不重叠；`test/pvp-static.test.js` 零 `WebSocket(`/`fetch(` |
 | **T-B0-7** | 静态安全扫描与冒烟脚本 | `test/pvp-static.test.js`、`scripts/pvp-smoke.js` | T-B0-6 | `renderer/**` 零 `new WebSocket(`/`fetch(`/`http(s)://`；`main/pvp-*.js` 与 `server/` 零 `child_process`/`exec`/`spawn`/`eval`/`Function(` |
 
 > **Batch 0 出口标准**：`npm test` 全绿（600 既有 + 新增）；两台机器/双实例可完成"建房→发现→加入→握手→准备→开局（空对局）→离开"；**未配置中转时互联网选项置灰**。
@@ -1725,7 +1727,7 @@ sequenceDiagram
 | **T-B5-3** | 战绩页与设置项 | `renderer/pvp/*`、`main/pvp-records.js`、`main/pvp-config.js` | T-B5-2 | UI 断言：按游戏分组展示 + 清空二次确认；设置项 4 项齐全；导出 JSON 可 `JSON.parse`（P2） |
 | **T-B5-4** | 中转服务器 | `server/relay.js`、`server/package.json`、`server/README.md` | T-B0-4 | 脚本：房间路由正确；连续 6 次错误房间码 → 第 6 次返回"尝试过于频繁，请 60 秒后重试"；房间空闲 10 分钟 → 加入返回"房间不存在或已过期"；**日志仅含连接数与错误计数**；`test/pvp-static.test.js` 断言零 `child_process`/`eval` |
 | **T-B5-5** | 部署文档 | `docs/PVP-RELAY-DEPLOY.md` | T-B5-4 | 文档含可直接复制的启动命令、完整 nginx 反代配置片段、TLS 证书配置、常见问题 |
-| **T-B5-6** | README 能力边界 | `README.md` | T-B5-5 | 全文**无**"支持远程联机"无条件承诺；仅表述"支持通过自建中转服务器进行远程联机"；未配置时明确"仅局域网可用" |
+| **T-B5-6** | README 能力边界 | `README.md` | T-B5-5 | 全文**无**"支持远程联机"无条件承诺；仅表述"支持通过自建中转服务器进行远程联机"；未配置时明确"仅局域网可用"（当前改为引导用户用 Tailscale/ZeroTier 组虚拟局域网直连，见 §3.8） |
 
 ### Batch 6 — 全量回归与打包（P0）
 
@@ -1978,7 +1980,7 @@ fnv1a32(str)             // 返回 8 位十六进制
 | `pvp.coopSettle` | `true` | 地牢合作**不结算**（明确提示），不降级为无凭证结算 |
 | `pvp.coopDowned` | `true` | 地牢合作退回"单人倒下即失败" |
 | `pvp.prediction` | `true` | 贪吃蛇/地牢客机关闭本地预测（纯插值） |
-| `pvp.relayEnabled` | `true` | 互联网选项隐藏，仅局域网 |
+| `pvp.relayEnabled` | `true` | 互联网选项隐藏，引导使用 Tailscale/ZeroTier 虚拟局域网直连 |
 
 **回滚演练要求**：每个 flag 关闭后 `npm test` 必须仍全绿，且单机玩法零变化。
 

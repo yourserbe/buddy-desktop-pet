@@ -262,6 +262,68 @@ test('PVP_JOIN：非私有网段 → E_PVP_BAD_ADDR；未配置中转 → E_PVP_
   assert.equal(noRelay.error.code, 'E_PVP_NO_SERVER');
 });
 
+test('PVP_JOIN：Tailscale 100.64/10 地址可经虚拟局域网直连成功建连（注入桩，零真实网络）', async () => {
+  const { IPC } = require('../main/constants');
+  const { PROTO_VERSION } = require('../main/pvp-protocol');
+  const appVersion = require('../package.json').version;
+  const ROOM = 'ABCDEF';
+
+  /** 最小 WebSocket 桩：open 后立即以 helloAck 完成客机握手，不建立任何真实连接。 */
+  const sockets = [];
+  class FakeGuestWebSocket {
+    constructor(url, options) {
+      this.url = url;
+      this.options = options;
+      this.readyState = 1;
+      this.handlers = new Map();
+      sockets.push(this);
+      setImmediate(() => this._emit('open'));
+    }
+
+    on(event, fn) {
+      if (!this.handlers.has(event)) this.handlers.set(event, []);
+      this.handlers.get(event).push(fn);
+      return this;
+    }
+
+    send(text) {
+      const frame = JSON.parse(String(text));
+      if (frame.t !== 'hello') return;
+      setImmediate(() => this._emit('message', JSON.stringify({
+        v: PROTO_VERSION, t: 'helloAck', s: 1, r: ROOM, f: 'h',
+        d: {
+          appVersion,
+          proto: PROTO_VERSION,
+          roomCode: ROOM,
+          hostNick: '房主',
+          game: 'xiangqi',
+          mode: 'duel',
+          params: {}
+        }
+      })));
+    }
+
+    close() {
+      this.readyState = 3;
+      this._emit('close', 1000);
+    }
+
+    _emit(event, ...args) {
+      for (const fn of [...(this.handlers.get(event) || [])]) fn(...args);
+    }
+  }
+
+  const ctx = setup({ pvpWs: { WebSocket: FakeGuestWebSocket }, pvpDgram: makeFakeDgram() });
+  const join = await ctx.invoke(IPC.PVP_JOIN, {
+    via: 'lan', host: '100.64.0.1', port: 45731
+  }, { sender: makeSender() });
+  assert.equal(join.ok, true, `100.x 虚拟局域网地址应可建连：${join.error && join.error.message}`);
+  assert.equal(join.data.roomCode, ROOM);
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, 'ws://100.64.0.1:45731');
+  await ctx.invoke(IPC.PVP_LEAVE, { reason: 'quit' });
+});
+
 test('ws 缺失 → E_PVP_NO_WS（UI 置灰依据）', async () => {
   const { IPC } = setup({ pvpDgram: makeFakeDgram() });
   const ctx = setup({ pvpDgram: makeFakeDgram(), pvpWsAvailable: () => false });

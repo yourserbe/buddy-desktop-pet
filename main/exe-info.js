@@ -17,6 +17,10 @@ const nodePath = require('node:path');
 
 const RUN_TIMEOUT_MS = 5000;
 const MAX_NAME_LENGTH = 40;
+/** v3.8.2 UI：单个 exe 图标缩放为 64×64 PNG，原始字节上限 32KB（base64 入 settings.json 约 44KB）。 */
+const ICON_SIZE = 64;
+const MAX_ICON_BYTES = 32 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PLACEHOLDER_RE = /^(?:todo|unknown|n\/a|file description|product name|company name|-|\(.*\))$/i;
 const CJK_RE = /[\u3400-\u9fff\u3040-\u30ff]/u;
 
@@ -62,6 +66,47 @@ function displayNameScript(filePath) {
     + 'CompanyName=[string]$v.CompanyName '
     + '} | ConvertTo-Json -Compress; '
     + '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))';
+}
+
+/**
+ * 生成提取 exe 图标的 PowerShell 脚本：只读关联图标资源，缩放为 64×64 PNG 后输出 Base64。
+ * 安全边界：LiteralPath + 单引号转义；绝不执行 exe 内容；任何失败静默 exit 0；
+ * 输出只有一行 Base64，避免 PowerShell 的 GBK 控制台乱码污染。
+ */
+function iconScript(filePath) {
+  return '$ErrorActionPreference=\'SilentlyContinue\'; try { '
+    + `Add-Type -AssemblyName System.Drawing; `
+    + `$f=Get-Item -LiteralPath ${psQuote(filePath)} -ErrorAction Stop; `
+    + '$ic=[System.Drawing.Icon]::ExtractAssociatedIcon($f.FullName); '
+    + 'if(-not $ic){ exit 0 }; '
+    + '$src=$ic.ToBitmap(); '
+    + '$bmp=New-Object System.Drawing.Bitmap ' + ICON_SIZE + ',' + ICON_SIZE + '; '
+    + '$g=[System.Drawing.Graphics]::FromImage($bmp); '
+    + '$g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; '
+    + '$g.DrawImage($src,0,0,' + ICON_SIZE + ',' + ICON_SIZE + '); '
+    + '$g.Dispose(); $src.Dispose(); $ic.Dispose(); '
+    + '$ms=New-Object System.IO.MemoryStream; '
+    + '$bmp.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); '
+    + '$bmp.Dispose(); '
+    + `$bytes=$ms.ToArray(); $ms.Dispose(); `
+    + `if($bytes.Length -gt ${MAX_ICON_BYTES}){ exit 0 }; `
+    + '[Convert]::ToBase64String($bytes) '
+    + '} catch { exit 0 }';
+}
+
+/**
+ * Base64 → 受控 PNG data URL：校验签名与体积，非法数据一律回落空串。
+ * @param {string} raw PowerShell 输出的 Base64
+ * @returns {string} 可直接用于 <img src> 的 data URL，失败为空串
+ */
+function cleanIcon(raw) {
+  const value = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
+  if (!value || value.length > Math.ceil(MAX_ICON_BYTES * 4 / 3) + 8) return '';
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return '';
+  const bytes = Buffer.from(value, 'base64');
+  if (!bytes.length || bytes.length > MAX_ICON_BYTES) return '';
+  if (!bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) return '';
+  return `data:image/png;base64,${bytes.toString('base64')}`;
 }
 
 /** 默认命令执行器：spawn + 收集 stdout，带超时，永不 reject。 */
@@ -137,14 +182,38 @@ function createExeInfoService(deps = {}) {
     return pickDisplayName(info, fallback);
   }
 
-  return { displayName };
+  /**
+   * 提取 exe 的真实图标（失败 / 非 Windows / 非 .exe 一律返回空串，绝不阻断添加流程）。
+   * @param {string} filePath exe 绝对路径
+   * @returns {Promise<string>} 受控 PNG data URL
+   */
+  async function icon(filePath) {
+    const target = String(filePath || '');
+    if (platform !== 'win32' || !/\.exe$/i.test(target)) return '';
+    if (typeof path.isAbsolute === 'function' && !path.isAbsolute(target)) return '';
+    let result;
+    try {
+      result = await run('powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', iconScript(target)], RUN_TIMEOUT_MS);
+    } catch {
+      return '';
+    }
+    if (!result || result.code !== 0) return '';
+    return cleanIcon(result.stdout);
+  }
+
+  return { displayName, icon };
 }
 
 module.exports = {
   createExeInfoService,
   displayNameScript,
+  iconScript,
   cleanName,
+  cleanIcon,
   pickDisplayName,
   psQuote,
-  MAX_NAME_LENGTH
+  MAX_NAME_LENGTH,
+  MAX_ICON_BYTES,
+  ICON_SIZE
 };

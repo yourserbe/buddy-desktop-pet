@@ -27,8 +27,14 @@ export const MODE_NAMES = Object.freeze({
   endless: '无尽积分'
 });
 
-/** 未配置中转时的原文提示（§2.4 / K-07，**逐字**不得改动）。 */
-export const NO_RELAY_HINT = '未配置联机服务器，仅局域网可用';
+/**
+ * 未配置中转时的可操作引导（§2.4 / K-07）：需与 ERR_MESSAGES.E_PVP_NO_SERVER 逐字一致。
+ * 两条跨网路径：Tailscale/ZeroTier 虚拟局域网直连（填 100.x 主机地址）或自建 wss 中转。
+ */
+export const NO_RELAY_HINT = '未配置中转服务器 · 可用 Tailscale/ZeroTier 组虚拟局域网后填写主机地址（支持 100.x 内网地址）';
+
+/** 局域网面板内的虚拟局域网提示，与自建中转形成清晰的两条路径。 */
+export const LAN_VPN_HINT = '跨网也可直接用 Tailscale/ZeroTier 组虚拟局域网，在「主机地址」填对方的 100.x 地址直连。';
 
 /** `pvp.hazardsSync=false` 时的提示（§12.2 / K-20，与主进程 HAZARDS_OFF_MESSAGE 逐字一致）。 */
 export const HAZARDS_OFF_HINT = '危险物同步未启用，地牢合作不可用';
@@ -220,18 +226,19 @@ export function mountLobby(root, options = {}) {
   manualRow.appendChild(el('label', 'pvp-label', '主机地址'));
   const hostInput = el('input', 'pvp-input');
   hostInput.type = 'text';
-  hostInput.placeholder = '192.168.1.5 或 192.168.1.5:45731';
+  hostInput.placeholder = '192.168.1.5 / 100.x.x.x（可带 :45731）';
   hostInput.setAttribute('aria-label', '主机地址');
   manualRow.appendChild(hostInput);
   const joinLanBtn = el('button', 'pvp-btn', '加入');
   joinLanBtn.type = 'button';
   manualRow.appendChild(joinLanBtn);
   lanBox.appendChild(manualRow);
+  lanBox.appendChild(el('p', 'pvp-hint', LAN_VPN_HINT));
   panel.appendChild(lanBox);
 
-  // ── 互联网：房间码 ──
+  // ── 互联网：自建中转服务器房间码（与上面的虚拟局域网直连是两条独立路径） ──
   const relayBox = el('div', 'pvp-box');
-  relayBox.appendChild(el('h3', 'pvp-subtitle', '互联网'));
+  relayBox.appendChild(el('h3', 'pvp-subtitle', '互联网（自建中转服务器）'));
   const relayRow = el('div', 'pvp-row');
   relayRow.appendChild(el('label', 'pvp-label', '房间码'));
   const codeInput = el('input', 'pvp-input');

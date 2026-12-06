@@ -40,6 +40,13 @@ const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
 const APP_VERSION = '3.8.2';
+/**
+ * v3.8.2 UI：手机桌面「视图分页」。数据模型仍是 24 个槽位（4×6），
+ * 此处只决定一次渲染哪些槽位：24 ÷ 3 = 每页 8 个（4 列 × 2 行）。
+ * 槽位 id → slot 的持久化索引完全不变，移动 / 右键 / 搜索照旧。
+ */
+const PHONE_PAGE_COUNT = 3;
+const PHONE_SLOTS_PER_PAGE = 8;
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
 const CHAT_EMOJIS = Object.freeze(['😀', '🥰', '😎', '🤖', '✨', '🔥', '🎮', '🌙', '☕', '🐣', '💎', '🚀', '🎁', '🪶', '❄', '⚡']);
@@ -113,6 +120,8 @@ let ctxAppId = '';
 /** v3.8.2：正在重命名的快捷方式 id（空串表示输入层未打开）。 */
 let renameTargetId = '';
 let searchText = '';
+/** v3.8.2 UI：当前手机桌面视图页（0-based，仅视图状态，不入档）。 */
+let phonePage = 0;
 let toastTimer = null;
 let themeReady = false;
 let currentThemeColors = { ...THEME_PRESETS['deep-space'] };
@@ -401,11 +410,77 @@ async function loadWeather() {
 
 /* ───────────────────── 手机桌面 ───────────────────── */
 
-/** 重绘 4×6 桌面网格（含编辑位置高亮与搜索过滤）。 */
+/** 桌面视图页数：24 槽位均分 3 页；异常 slotCount 退化为 1 页。 */
+function phonePageCount() {
+  const total = currentState && Number(currentState.phone && currentState.phone.slotCount);
+  if (!Number.isFinite(total) || total <= 0) return 1;
+  return Math.max(1, Math.min(PHONE_PAGE_COUNT, Math.ceil(total / PHONE_SLOTS_PER_PAGE)));
+}
+
+/** 每页槽位数：24 ÷ 3 = 8（4 列 × 2 行），数据模型的 slot 索引不变。 */
+function phoneSlotsPerPage() {
+  const total = currentState && Number(currentState.phone && currentState.phone.slotCount);
+  if (!Number.isFinite(total) || total <= 0) return PHONE_SLOTS_PER_PAGE;
+  return Math.ceil(total / phonePageCount());
+}
+
+/** 切换视图页（越界夹取）；翻页只重绘网格与分页点，不影响移动模式。 */
+function setPhonePage(page) {
+  const count = phonePageCount();
+  const next = Math.max(0, Math.min(count - 1, Number(page) || 0));
+  if (next === phonePage) return;
+  phonePage = next;
+  hideCtx();
+  renderPhone();
+}
+
+/** 新增应用后跳到它所在页，避免「添加了却看不见」。 */
+function focusPhoneSlot(slot) {
+  if (!Number.isInteger(slot) || slot < 0) return;
+  const per = phoneSlotsPerPage();
+  const next = Math.floor(slot / per);
+  if (next >= 0 && next < phonePageCount()) phonePage = next;
+}
+
+/** 同步分页圆点的可访问性状态（role=tab / aria-selected / tabindex）。 */
+function renderPageDots() {
+  const wrap = $('#page-dots');
+  if (!wrap) return;
+  const dots = Array.from(wrap.querySelectorAll('[data-page]'));
+  const count = phonePageCount();
+  for (let index = 0; index < dots.length; index += 1) {
+    const dot = dots[index];
+    const active = index === phonePage;
+    dot.classList.toggle('is-hidden', index >= count);
+    dot.classList.toggle('is-active', active);
+    dot.setAttribute('aria-selected', active ? 'true' : 'false');
+    dot.tabIndex = active ? 0 : -1;
+    const inner = dot.querySelector('i');
+    if (inner) inner.classList.toggle('is-active', active);
+  }
+}
+
+/** 渲染层二次校验图标 data URL，杜绝坏档注入（主进程已 sanitize）。 */
+function safeIconData(value) {
+  if (typeof value !== 'string' || !value || value.length > 46000) return '';
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '';
+  return value;
+}
+
+/**
+ * 重绘当前视图页的桌面槽位（4 列 × 2 行），含编辑高亮、搜索过滤与真实 exe 图标。
+ * 注意：只重绘 #phone-grid，绝不动 .phone-grid-wrap 里的 launcher。
+ */
 function renderPhone() {
   const s = currentState;
   const grid = $('#phone-grid');
   if (!s || !grid) return;
+  const count = phonePageCount();
+  if (phonePage >= count) phonePage = count - 1;
+  const per = phoneSlotsPerPage();
+  const start = phonePage * per;
+  const end = Math.min(start + per, s.phone.slotCount);
+  grid.classList.add('is-paged');
   const slots = s.phone.slots || {};
   const apps = new Map(s.phone.apps.map((app) => [app.id, app]));
   const bySlot = new Map();
@@ -413,7 +488,7 @@ function renderPhone() {
     if (apps.has(id) && Number.isInteger(slot)) bySlot.set(slot, { id, app: apps.get(id) });
   }
   const parts = [];
-  for (let i = 0; i < s.phone.slotCount; i += 1) {
+  for (let i = start; i < end; i += 1) {
     const entry = bySlot.get(i);
     const target = moveAppId ? ' is-target' : '';
     if (!entry) {
@@ -423,15 +498,20 @@ function renderPhone() {
     const app = entry.app;
     const dim = searchText && !app.name.includes(searchText) ? ' is-dim' : '';
     const moving = moveAppId === entry.id ? ' is-moving' : '';
+    const iconData = safeIconData(app.iconData);
+    const icon = iconData
+      ? `<img class="app-icon-img" src="${escapeHtml(iconData)}" alt="" draggable="false" />`
+      : '';
     parts.push(`<div class="phone-slot${target}" data-slot="${i}">
       <button class="phone-app${dim}${moving}" type="button" data-app-id="${escapeHtml(entry.id)}"
               title="${escapeHtml(app.name)}（左键打开 · 右键编辑）">
-        <span class="app-icon" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${escapeHtml(app.glyph)}</span>
+        <span class="app-icon${icon ? ' has-icon-img' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${icon}<span class="app-glyph">${escapeHtml(app.glyph)}</span></span>
         <span class="app-label">${escapeHtml(app.name)}</span>
       </button>
     </div>`);
   }
   grid.innerHTML = parts.join('');
+  renderPageDots();
 }
 
 /** @param {string} appId 应用 id */
@@ -488,8 +568,11 @@ function showCtx(appId, x, y) {
 async function addLocalShortcut() {
   const picked = await act('shortcutPick');
   if (!picked || picked.canceled) return;
-  const data = await act('shortcutAdd', { name: picked.name, target: picked.target });
+  const data = await act('shortcutAdd', {
+    name: picked.name, target: picked.target, iconData: picked.iconData || ''
+  });
   if (!data) return;
+  focusPhoneSlot(Number(data.slot));
   renderAll();
   toast(`「${picked.name}」已添加到手机桌面`);
 }
@@ -565,6 +648,7 @@ async function downloadDrama(btn) {
   try {
     const data = await act('appDownload', { appId: 'drama' });
     if (!data) return;
+    focusPhoneSlot(Number(data.slot));
     renderAll();
     toast(`漫剧 v${data.version || ''} 已下载并放到桌面`);
   } finally {
@@ -3989,6 +4073,34 @@ function bindEvents() {
     if (!appBtn) { showEmptyCtx(event.clientX, event.clientY); return; }
     showCtx(appBtn.dataset.appId, event.clientX, event.clientY);
   });
+  // v3.8.2 UI：真实翻页——分页点点击 / 滚轮 / ← → 三种入口共用 setPhonePage。
+  $('#page-dots')?.addEventListener('click', (event) => {
+    const dot = event.target.closest('[data-page]');
+    if (dot) setPhonePage(Number(dot.dataset.page));
+  });
+  $('.phone-grid-wrap')?.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) < 8) return;
+    const wrap = event.currentTarget;
+    // 网格自身可滚动时优先保留原生滚动（例如联机 launcher 插入后的长内容）。
+    if (wrap.scrollHeight > wrap.clientHeight + 2) return;
+    event.preventDefault();
+    setPhonePage(phonePage + (event.deltaY > 0 ? 1 : -1));
+  }, { passive: false });
+  document.addEventListener('keydown', (event) => {
+    if (currentTab !== 'phone' || storeOpen || activeApp || moveAppId) return;
+    const target = event.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); setPhonePage(phonePage + 1); }
+    else if (event.key === 'ArrowLeft') { event.preventDefault(); setPhonePage(phonePage - 1); }
+  });
+  // 坏档图标解码失败时移除 <img>，自动露出通用字形，不影响点击 / 右键。
+  $('#phone-grid').addEventListener('error', (event) => {
+    const img = event.target;
+    if (!img || !img.classList || !img.classList.contains('app-icon-img')) return;
+    const icon = img.parentElement;
+    img.remove();
+    if (icon) icon.classList.remove('has-icon-img');
+  }, true);
   // 点菜单之外的任意位置收起；不用 grid 的 mouseleave（菜单常落在网格外，会误关）。
   document.addEventListener('click', (event) => {
     if (!event.target.closest('#ctx-menu') && !event.target.closest('#ctx-empty')
