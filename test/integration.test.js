@@ -1085,7 +1085,11 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
       hideToTray: () => {}, openPanel: () => {},
       isBoostBallVisible: () => enabled,
       applyBoostBall: (value) => { enabled = value; calls.push(['applyBoostBall', value]); },
-      moveBoostBall: (dx, dy) => { calls.push(['moveBoostBall', dx, dy]); }
+      moveBoostBall: (dx, dy) => { calls.push(['moveBoostBall', dx, dy]); },
+      boostDragStart: () => { calls.push(['boostDragStart']); return { started: true }; },
+      boostDragEnd: (options) => { calls.push(['boostDragEnd', options]); return { moved: false }; },
+      openTaskManager: () => { calls.push(['openTaskManager']); return { visible: true }; },
+      closeTaskManager: () => { calls.push(['closeTaskManager']); return { visible: false }; }
     },
     store: {
       getSettings: () => ({ ai: { apiKey: '', model: '' }, general: { boostBallEnabled: enabled }, indexDirs: [] }),
@@ -1097,11 +1101,13 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
     ai: { chat: async () => ({}) },
     boost: {
       preview: async () => ({ count: 2, estimatedMb: 20 }),
-      clean: async () => { cleanCalls += 1; return { killed: [{ pid: 7, name: 'A.exe' }], killedMb: 10 }; }
+      clean: async () => { cleanCalls += 1; return { killed: [{ pid: 7, name: 'A.exe' }], killedMb: 10 }; },
+      list: async () => ({ processCount: 2, processes: [{ pid: 31, name: 'svchost.exe', system: true }, { pid: 32, name: 'App.exe', system: false }] }),
+      kill: async (pid) => ({ pid, ok: true })
     }
   });
 
-  const invoke = (action) => ipcMain.handlers.get(IPC.BOOST_ACTION)({}, { action });
+  const invoke = (action, payload = {}) => ipcMain.handlers.get(IPC.BOOST_ACTION)({}, { action, ...payload });
   const state = await invoke('state');
   assert.equal(state.ok, true);
   assert.equal(state.data.enabled, true);
@@ -1120,6 +1126,27 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
   assert.equal(clean.data.killed.length, 1);
   assert.equal(cleanCalls, 1);
 
+  // v3.8.1：拖动起止由主进程跟随光标，dragEnd 回传 moved 区分点击。
+  calls.length = 0;
+  const dragStart = await invoke('dragStart');
+  assert.equal(dragStart.data.started, true);
+  const dragEnd = await invoke('dragEnd', { cancel: true });
+  assert.equal(dragEnd.data.moved, false, '未移动应触发点击清理');
+  assert.deepEqual(calls, [['boostDragStart'], ['boostDragEnd', { cancel: true }]]);
+
+  // v3.8.1：进程列表只读、结束单个进程需有效 pid、小窗开关不改设置页。
+  calls.length = 0;
+  const procs = await invoke('list');
+  assert.equal(procs.data.processCount, 2);
+  const killed = await invoke('kill', { pid: 32 });
+  assert.deepEqual(killed.data, { pid: 32, ok: true });
+  assert.equal((await invoke('kill', { pid: 0 })).error.code, 'E_INVALID_ARG');
+  assert.equal((await invoke('openTaskManager')).data.visible, true);
+  assert.equal((await invoke('closeTaskManager')).data.visible, false);
+  assert.deepEqual(calls, [['openTaskManager'], ['closeTaskManager']]);
+  assert.equal(cleanCalls, 1, '列进程与结束单项不得触发一键清理');
+
+  calls.length = 0;
   const disabled = await invoke('disable');
   assert.equal(disabled.data.enabled, false);
   assert.deepEqual(saved, [{ general: { boostBallEnabled: false } }]);
@@ -1128,4 +1155,59 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
   const bad = await invoke('unknown');
   assert.equal(bad.ok, false);
   assert.equal(bad.error.code, 'E_INVALID_ARG');
+});
+
+test('v3.8.1：商城漫剧一键下载与桌面快捷方式走 companion:action 白名单', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require('../main/constants');
+  const calls = [];
+  const exe = 'C://Apps//ApexDrama//ApexDrama.exe';
+
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    winMgr: { send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {} },
+    store: {
+      getSettings: () => ({ ai: { apiKey: '', model: '' }, indexDirs: [] }),
+      maskSettings: () => ({ hasKey: false }),
+      setSettings: (patch) => patch
+    },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) },
+    companion: {
+      state: () => ({ today: '2026-12-06' }),
+      addShortcut: (input) => { calls.push(['addShortcut', input]); return { appId: input.id, slot: 9, state: { ok: true } }; },
+      shortcutTarget: (id) => (id === 'shortcut-drama' ? exe : '')
+    },
+    storeDownload: {
+      install: async () => { calls.push(['install']); return { version: '1.8.0', exePath: exe }; }
+    },
+    dialog: {
+      showOpenDialog: async () => ({ canceled: false, filePaths: ['C://Apps//My Player.exe'] })
+    },
+    shell: {
+      openPath: async (target) => { calls.push(['openPath', target]); return ''; }
+    }
+  });
+
+  const invoke = (action, payload = {}) => ipcMain.handlers.get(IPC.COMPANION_ACTION)({}, { action, ...payload });
+
+  const downloaded = await invoke('appDownload', { appId: 'drama' });
+  assert.equal(downloaded.ok, true);
+  assert.equal(downloaded.data.version, '1.8.0');
+  assert.deepEqual(calls.find(([name]) => name === 'addShortcut')[1], {
+    id: 'shortcut-drama', name: '漫剧', target: exe
+  });
+  assert.equal((await invoke('appDownload', { appId: 'game' })).ok, false, '只有漫剧允许一键下载');
+
+  const picked = await invoke('shortcutPick');
+  assert.equal(picked.ok, true);
+  assert.equal(picked.data.name, 'My Player');
+  assert.equal(picked.data.target, path.resolve('C:\\Apps\\My Player.exe'));
+  const added = await invoke('shortcutAdd', { name: 'My Player', target: path.resolve('C:\\Apps\\My Player.exe') });
+  assert.equal(added.data.slot, 9);
+
+  const opened = await invoke('shortcutOpen', { id: 'shortcut-drama' });
+  assert.equal(opened.data.opened, true);
+  assert.deepEqual(calls.find(([name]) => name === 'openPath'), ['openPath', exe]);
+  assert.equal((await invoke('shortcutOpen', { id: 'shortcut-missing' })).ok, false);
 });

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buddy 进程管理</title>
+  <link rel="stylesheet" href="./task-manager.css" />
+</head>
+<body>
+  <div class="tm-root" id="tm-root">
+    <header class="tm-bar">
+      <div class="tm-brand"><span class="tm-dot"></span><span>进程管理</span></div>
+      <div class="tm-bar-actions">
+        <button class="tm-bar-btn" id="tm-refresh" type="button" title="刷新列表" aria-label="刷新列表">⟳</button>
+        <button class="tm-bar-btn tm-bar-close" id="tm-close" type="button" title="关闭窗口" aria-label="关闭窗口">×</button>
+      </div>
+    </header>
+
+    <section class="tm-summary">
+      <div class="tm-summary-top">
+        <div class="tm-summary-text">
+          <div class="tm-summary-title">内存使用率 <b id="tm-used-pct">--</b></div>
+          <div class="tm-summary-sub" id="tm-mem-sub">正在读取进程…</div>
+        </div>
+        <button class="tm-boost" id="tm-boost" type="button">一键加速</button>
+      </div>
+      <div class="tm-track"><div class="tm-track-fill" id="tm-track-fill"></div></div>
+    </section>
+
+    <div class="tm-search-wrap">
+      <span class="tm-search-ico" aria-hidden="true">⌕</span>
+      <input id="tm-search" type="search" placeholder="搜索进程名称" aria-label="搜索进程名称" autocomplete="off" />
+    </div>
+
+    <div class="tm-table-head">
+      <span>名称</span>
+      <button id="tm-sort" type="button" title="按内存排序">内存使用 <i id="tm-sort-arrow">↓</i></button>
+      <span>操作</span>
+    </div>
+
+    <div class="tm-list" id="tm-list" role="list"></div>
+
+    <footer class="tm-foot">
+      <label class="tm-check"><input type="checkbox" id="tm-hide-system" /> <span>隐藏不可操作项</span></label>
+      <span id="tm-count">共 0 项</span>
+    </footer>
+
+    <div class="tm-toast is-hidden" id="tm-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="./task-manager.js"></script>
+</body>
+</html>

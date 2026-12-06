@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.0';
+const APP_VERSION = '3.8.1';
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
 const CHAT_EMOJIS = Object.freeze(['😀', '🥰', '😎', '🤖', '✨', '🔥', '🎮', '🌙', '☕', '🐣', '💎', '🚀', '🎁', '🪶', '❄', '⚡']);
@@ -440,6 +440,13 @@ function openAppById(appId) {
   // 系统三件套（chat / todo / settings）在手机内全屏运行，绝不打开独立面板窗。
   if (app.kind === 'app') { openPhoneApp(appId); return; }
   if (app.kind === 'store') { openStore(); return; }
+  // v3.8.1：用户自建快捷方式——主进程按持久化路径打开外部 exe。
+  if (app.kind === 'shortcut') {
+    act('shortcutOpen', { id: appId }).then((data) => {
+      if (data && data.opened === false) toast(`打开失败：${data.error || '程序已不存在'}`);
+    });
+    return;
+  }
   if (app.kind === 'panel') window.buddyAPI.openPanel(app.view);
   else if (app.kind === 'tool') window.buddyAPI.toolOpen(app.tool);
   else if (app.kind === 'editor') {
@@ -467,10 +474,58 @@ function showCtx(appId, x, y) {
   menu.style.top = `${Math.max(6, Math.min(y - rect.top, rect.height - mh - 6))}px`;
 }
 
+/**
+ * v3.8.1：从本机选择一个 .exe，添加到手机桌面。
+ * 选择框在主进程弹出，渲染层只拿到「名称 + 绝对路径」，不接触本地文件系统。
+ */
+async function addLocalShortcut() {
+  const picked = await act('shortcutPick');
+  if (!picked || picked.canceled) return;
+  const data = await act('shortcutAdd', { name: picked.name, target: picked.target });
+  if (!data) return;
+  renderAll();
+  toast(`「${picked.name}」已添加到手机桌面`);
+}
+
+/** v3.8.1：商城漫剧一键下载，完成后主进程自动建桌面快捷方式。 */
+async function downloadDrama(btn) {
+  if (!btn || btn.disabled) return;
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '下载中…';
+  try {
+    const data = await act('appDownload', { appId: 'drama' });
+    if (!data) return;
+    renderAll();
+    toast(`漫剧 v${data.version || ''} 已下载并放到桌面`);
+  } finally {
+    // renderAll 会重建商城 DOM；只有按钮还在页面上时才恢复文本。
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = previous;
+    }
+  }
+}
+
 /** 隐藏右键菜单。 */
 function hideCtx() {
   ctxAppId = '';
   $('#ctx-menu').classList.add('is-hidden');
+  $('#ctx-empty')?.classList.add('is-hidden');
+}
+
+/** 桌面空白处右键：显示「添加快捷方式」菜单（v3.8.1）。 */
+function showEmptyCtx(x, y) {
+  hideCtx();
+  const menu = $('#ctx-empty');
+  const shell = $('.phone-shell');
+  if (!menu || !shell) return;
+  menu.classList.remove('is-hidden');
+  const rect = shell.getBoundingClientRect();
+  const mw = menu.offsetWidth || 146;
+  const mh = menu.offsetHeight || 80;
+  menu.style.left = `${Math.max(6, Math.min(x - rect.left, rect.width - mw - 6))}px`;
+  menu.style.top = `${Math.max(6, Math.min(y - rect.top, rect.height - mh - 6))}px`;
 }
 
 /**
@@ -633,12 +688,18 @@ function renderStore() {
   const installed = new Set(s.phone.installed);
   const list = s.phone.downloadable;
   $('#store-count').textContent = `${installed.size} / ${list.length} 已安装`;
+  const shortcuts = Array.isArray(s.phone.shortcuts) ? s.phone.shortcuts : [];
   $('#store-list').innerHTML = list.map((app) => {
     const has = installed.has(app.id);
+    const downloadable = app.kind === 'download';
+    const got = downloadable && shortcuts.some((item) => item.id === `shortcut-${app.id}`);
+    const button = downloadable
+      ? `<button class="store-get is-download" type="button" data-download="${escapeHtml(app.id)}">${got ? '重新下载' : '一键下载'}</button>`
+      : `<button class="store-get" type="button" data-install="${escapeHtml(app.id)}" ${has ? 'disabled' : ''}>${has ? '已安装' : '获取'}</button>`;
     return `<article class="store-card">
       <span class="app-icon" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${escapeHtml(app.glyph)}</span>
       <div class="store-card-info"><b>${escapeHtml(app.name)}</b><small>${escapeHtml(app.desc)}</small></div>
-      <button class="store-get" type="button" data-install="${escapeHtml(app.id)}" ${has ? 'disabled' : ''}>${has ? '已安装' : '获取'}</button>
+      ${button}
     </article>`;
   }).join('');
   renderThemeControls();
@@ -3871,13 +3932,19 @@ function bindEvents() {
   $('#phone-grid').addEventListener('contextmenu', (event) => {
     event.preventDefault();
     const appBtn = event.target.closest('.phone-app');
-    if (!appBtn) { hideCtx(); return; }
+    if (!appBtn) { showEmptyCtx(event.clientX, event.clientY); return; }
     showCtx(appBtn.dataset.appId, event.clientX, event.clientY);
   });
   // 点菜单之外的任意位置收起；不用 grid 的 mouseleave（菜单常落在网格外，会误关）。
   document.addEventListener('click', (event) => {
-    if (!event.target.closest('#ctx-menu') && !event.target.closest('.phone-app')) hideCtx();
+    if (!event.target.closest('#ctx-menu') && !event.target.closest('#ctx-empty')
+        && !event.target.closest('.phone-app')) hideCtx();
   });
+  $('#ctx-empty')?.addEventListener('click', (event) => {
+    if (event.target.closest('#ctx-empty-cancel')) { hideCtx(); return; }
+    if (event.target.closest('#ctx-add-shortcut')) { hideCtx(); addLocalShortcut(); }
+  });
+  $('#store-local-add')?.addEventListener('click', () => { hideCtx(); addLocalShortcut(); });
   $('#ctx-menu').addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-ctx]');
     if (!btn) return;
@@ -3931,6 +3998,8 @@ function bindEvents() {
 
   // 商城：获取应用 / 戳一戳
   $('#store-list').addEventListener('click', async (event) => {
+    const downloadBtn = event.target.closest('[data-download]');
+    if (downloadBtn) { downloadDrama(downloadBtn); return; }
     const btn = event.target.closest('[data-install]');
     if (!btn || btn.disabled) return;
     const appId = btn.dataset.install;

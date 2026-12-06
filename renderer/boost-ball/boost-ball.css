@@ -33,14 +33,19 @@ html, body {
 .ball-label { font-size: 17px; font-weight: 600; line-height: 1.1; letter-spacing: 1px; }
 .ball-sub { margin-top: 2px; font-size: 9px; opacity: .78; letter-spacing: .5px; }
 
-.ball-close {
-  position: absolute; right: 2px; top: 2px; width: 18px; height: 18px;
+.ball-mini {
+  position: absolute; top: 2px; width: 18px; height: 18px;
   display: none; align-items: center; justify-content: center;
   border: 1px solid rgba(255, 255, 255, .35); border-radius: 50%;
-  color: #fff; background: rgba(24, 16, 54, .88); font-size: 13px; line-height: 1; cursor: pointer;
+  color: #fff; background: rgba(24, 16, 54, .88); font-size: 12px; line-height: 1; cursor: pointer;
+  padding: 0;
 }
-.ball-root:hover .ball-close { display: flex; }
+.ball-manager { left: 2px; }
+.ball-close { right: 2px; }
+.ball-root:hover .ball-mini { display: flex; }
+.ball-manager:hover { background: #3f63d8; }
 .ball-close:hover { background: #c2415c; }
+.ball.is-dragging { transition: none; }
 
 .ball-toast {
   position: absolute; right: 68px; top: 12px; width: max-content; max-width: 240px;

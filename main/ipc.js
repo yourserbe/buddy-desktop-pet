@@ -5,7 +5,8 @@
  * 关键职责：参数校验、错误码映射、密钥脱敏、对话意图路由（隐私边界）。
  */
 
-const { ipcMain, screen } = require('electron');
+const electron = require('electron');
+const { ipcMain, screen } = electron;
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -71,6 +72,8 @@ const { createFileInteractionService } = require('./file-interaction');
 const { createCompanionService } = require('./companion');
 // v2.3.0 地牢探险：职业 / 武器 / 地图 / Boss 数值与存档（纯 Node，目录可注入）。
 const { createDungeonService } = require('./dungeon');
+// v3.8.1 应用商城漫剧：GitHub Releases 最新 Windows 版一键下载（受控网络边界，依赖可注入）。
+const { createStoreDownloadService } = require('./store-download');
 // v3.6.0 联机对战：协议 / 传输 / 会话 / 战绩 / 配置（纯 Node，ws 惰性 require，全部依赖可注入）。
 const { createPvpIpc } = require('./pvp-ipc');
 // v3.8.0 加速悬浮球：安全的后台进程清理（PowerShell 只读快照 + taskkill，依赖可注入）。
@@ -471,6 +474,22 @@ function companionService(deps, store) {
 }
 
 /**
+ * 惰性获取漫剧下载服务：测试可注入 deps.storeDownload。
+ * @param {object} deps registerAll 依赖
+ * @returns {object} StoreDownloadService
+ */
+function storeDownloadService(deps, store) {
+  if (deps.storeDownload) return deps.storeDownload;
+  if (!deps._storeDownload) {
+    const root = store && typeof store.getUserDataDir === 'function'
+      ? store.getUserDataDir()
+      : path.join(os.tmpdir(), 'buddy-desktop-pet-store');
+    deps._storeDownload = createStoreDownloadService({ baseDir: path.join(root, 'store-apps') });
+  }
+  return deps._storeDownload;
+}
+
+/**
  * 惰性获取音乐服务：测试可注入 deps.music。
  * @param {object} deps registerAll 依赖
  * @returns {object} MusicService
@@ -782,8 +801,9 @@ function registerAll(deps = {}) {
   });
 
   /**
-   * v3.8.0 加速悬浮球：单一动作白名单。
-   * state 只读、preview 只读、clean 才真正结束进程、disable 顺带关掉设置开关。
+   * v3.8.0/3.8.1 加速悬浮球 + 进程管理：单一动作白名单。
+   * state / preview / list / dragStart / dragEnd 只读；kill / clean 才真正结束进程
+   * （kill 由服务重新快照校验）；disable 顺带关掉设置开关。
    */
   handle(IPC.BOOST_ACTION, async (payload) => {
     const p = payload || {};
@@ -804,6 +824,30 @@ function registerAll(deps = {}) {
     if (action === 'clean') {
       lastBoostResult = await boostService(deps).clean({ excludePids: [process.pid] });
       return lastBoostResult;
+    }
+    // v3.8.1：悬浮球拖拽起止——主进程跟随系统光标，结束时回传 moved 区分点击。
+    if (action === 'dragStart') {
+      if (typeof winMgr.boostDragStart !== 'function') return { started: false };
+      return winMgr.boostDragStart();
+    }
+    if (action === 'dragEnd') {
+      if (typeof winMgr.boostDragEnd !== 'function') return { moved: true };
+      return winMgr.boostDragEnd({ cancel: p.cancel === true });
+    }
+    // v3.8.1：进程管理小窗（只读列表 / 用户主动逐个结束 / 开关窗）。
+    if (action === 'list') return await boostService(deps).list();
+    if (action === 'kill') {
+      const pid = Number(p.pid);
+      if (!Number.isInteger(pid) || pid <= 0) throw makeError(ERROR_CODES.E_INVALID_ARG, '无效的进程号');
+      return await boostService(deps).kill(pid);
+    }
+    if (action === 'openTaskManager') {
+      if (typeof winMgr.openTaskManager !== 'function') return { visible: false };
+      return winMgr.openTaskManager();
+    }
+    if (action === 'closeTaskManager') {
+      if (typeof winMgr.closeTaskManager !== 'function') return { visible: false };
+      return winMgr.closeTaskManager();
     }
     if (action === 'disable') {
       if (store && typeof store.setSettings === 'function') {
@@ -1191,6 +1235,48 @@ function registerAll(deps = {}) {
       case 'appInstall': return svc.installApp(p.appId);
       case 'appMove': return svc.moveApp(p.appId, p.slot);
       case 'appRemove': return svc.removeApp(p.appId);
+      // v3.8.1 漫剧一键下载：只接受固定 appId；下载校验 + 解压后自动建桌面快捷方式。
+      case 'appDownload': {
+        if (p.appId !== 'drama') throw new Error('这个应用不支持一键下载');
+        const result = await storeDownloadService(deps, store).install();
+        const shortcut = svc.addShortcut({
+          id: 'shortcut-drama',
+          name: '漫剧',
+          target: result.exePath
+        });
+        return { ...result, ...shortcut };
+      }
+      // v3.8.1 用户自定义快捷方式：选择 exe / 添加 / 打开 / 移除。
+      case 'shortcutPick': {
+        const dialog = deps.dialog || electron.dialog;
+        if (!dialog || typeof dialog.showOpenDialog !== 'function') {
+          throw new Error('当前环境不支持选择本地文件');
+        }
+        const picked = await dialog.showOpenDialog({
+          title: '选择要添加到手机桌面的软件',
+          properties: ['openFile'],
+          filters: [{ name: 'Windows 程序', extensions: ['exe'] }]
+        });
+        if (!picked || picked.canceled || !Array.isArray(picked.filePaths) || !picked.filePaths[0]) {
+          return { canceled: true };
+        }
+        const target = path.resolve(picked.filePaths[0]);
+        if (!/\.exe$/i.test(target)) throw new Error('只能添加 .exe 可执行程序');
+        return {
+          canceled: false,
+          name: (path.basename(target, '.exe') || '快捷方式').slice(0, 40),
+          target
+        };
+      }
+      case 'shortcutAdd': return svc.addShortcut({ id: p.id, name: p.name, target: p.target });
+      case 'shortcutOpen': {
+        const target = svc.shortcutTarget(p.id);
+        if (!target) throw new Error('这个快捷方式已经不存在');
+        const shell = deps.shell || electron.shell;
+        if (!shell || typeof shell.openPath !== 'function') throw new Error('当前环境不支持打开外部程序');
+        const errorText = await shell.openPath(target);
+        return { opened: !errorText, error: errorText || '' };
+      }
       // v2.6.0 引入、v2.8.0 扩展：无框窗的窗口控制复用本白名单，不新增 IPC 通道。
       // target 可选（缺省 companion），工具窗传各自 id；白名单校验见 resolveControlWindow。
       case 'windowMin': {

@@ -163,7 +163,8 @@ test('集成契约：商城 / 工具窗 / IPC / CSP / QA 钩子', () => {
   const preload = fs.readFileSync(path.join(ROOT, 'preload/preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'renderer/drama/drama.html'), 'utf8');
   const js = fs.readFileSync(path.join(ROOT, 'renderer/drama/drama.js'), 'utf8');
-  assert.match(companion, /id: 'drama'[\s\S]*?tool: 'drama'/);
+  // v3.8.1：商城入口改为一键下载外部最新版；内置播放器工具窗仍然保留。
+  assert.match(companion, /id: 'drama'[\s\S]*?kind: 'download'/);
   assert.match(tools, /drama: \{ url: 'buddy:\/\/app\/drama\/drama\.html'/);
   assert.match(constants, /DRAMA_SYNC: 'drama:sync'/);
   assert.match(preload, /DRAMA_SYNC: 'drama:sync'/);

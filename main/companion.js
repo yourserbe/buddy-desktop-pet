@@ -129,8 +129,9 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
   Object.freeze({ id: 'dungeon', name: '地牢探险', glyph: '⚔', color: '#e2566c', kind: 'tool', tool: 'dungeon', desc: '星核之渊：九职业、全武器谱、房间制地牢与地图 Boss 的横版闯关。' }),
   // v3.0.0 / v3.3.0：磁盘清理助手——只读扫描 + 永久删除 / 清空回收站。
   Object.freeze({ id: 'disk-cleaner', name: '磁盘清理', glyph: '◫', color: '#4dd6c1', kind: 'tool', tool: 'disk-cleaner', desc: '选盘扫描、识别已装应用与大文件夹，进入路径查看、智能说明用途；支持永久删除与清空回收站，高危操作需二次确认，删后概不负责。' }),
-  // v3.1.0：星漫剧场——原创示例分镜漫剧 + 本地视频，全功能独立播放器。
-  Object.freeze({ id: 'drama', name: '漫剧', glyph: '▤', color: '#ff6b9d', kind: 'tool', tool: 'drama', desc: '星漫剧场：原创示例分镜漫剧与本地视频播放，追剧 / 历史 / 弹幕 / 倍速 / 定时 / WebDAV 同步，独立窗口运行。' }),
+  // v3.8.1：漫剧改为「一键下载」——从 open-apex-drama 的 GitHub Releases 取最新
+  // Windows x64 便携包，下载校验后自动在手机桌面建快捷方式；内置播放器页面保留但不再作为商城入口。
+  Object.freeze({ id: 'drama', name: '漫剧', glyph: '▤', color: '#ff6b9d', kind: 'download', desc: 'ApexDrama：从 GitHub 一键下载 open-apex-drama 最新 Windows 版，下载后自动在手机桌面生成快捷方式。' }),
   // v3.3.0：专业棋类游戏，独立窗口运行。
   Object.freeze({ id: 'xiangqi', name: '中国象棋', glyph: '象', color: '#d6b56d', kind: 'tool', tool: 'xiangqi', desc: '楚河汉界：完整象棋规则、合法走法提示、将军判定、悔棋与棋谱；简单 / 普通 / 困难 / 无法击败四档 AI。' }),
   Object.freeze({ id: 'gomoku', name: '五子棋', glyph: '●', color: '#69c4a2', kind: 'tool', tool: 'gomoku', desc: '连珠对局：15×15 专业棋盘、胜负判定、活三冲四评估、悔棋与提示；简单 / 普通 / 困难 / 无法击败四档 AI。' }),
@@ -155,6 +156,45 @@ const PHONE_APPS = Object.freeze(PHONE_SYSTEM_APPS.concat(PHONE_DOWNLOAD_APPS));
 const APP_IDS = Object.freeze(new Set(PHONE_APPS.map((app) => app.id)));
 const DOWNLOAD_IDS = Object.freeze(new Set(PHONE_DOWNLOAD_APPS.map((app) => app.id)));
 const APP_BY_ID = Object.freeze(new Map(PHONE_APPS.map((app) => [app.id, app])));
+
+/**
+ * v3.8.1 手机桌面快捷方式：用户自己下载的 exe 或商城下载的软件，
+ * 以 shortcut-<id> 形式占一个桌面槽位，点击由主进程打开对应可执行文件。
+ */
+const SHORTCUT_ID_RE = /^shortcut-[\w-]{1,60}$/;
+const SHORTCUT_DRAMA_ID = 'shortcut-drama';
+const MAX_SHORTCUTS = 16;
+const MAX_TARGET_LENGTH = 600;
+const SHORTCUT_GLYPH = '▣';
+const SHORTCUT_COLOR = '#7c9bff';
+
+/** 快捷方式 → 桌面 app 视图（只读映射，不落盘）。 */
+function decorateShortcut(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    glyph: SHORTCUT_GLYPH,
+    color: SHORTCUT_COLOR,
+    kind: 'shortcut',
+    target: entry.target,
+    system: false
+  };
+}
+
+/** @param {object} data 存档 @param {string} id 应用 id @returns {boolean} 是否为已知应用（含快捷方式） */
+function isKnownAppId(data, id) {
+  if (typeof id !== 'string') return false;
+  if (APP_IDS.has(id)) return true;
+  if (!SHORTCUT_ID_RE.test(id)) return false;
+  return Array.isArray(data && data.phone && data.phone.shortcuts)
+    && data.phone.shortcuts.some((entry) => entry.id === id);
+}
+
+/** @param {string} target 本地路径 @returns {boolean} 是否是可执行的绝对路径 */
+function isExecutableTarget(target) {
+  if (typeof target !== 'string' || target.length > MAX_TARGET_LENGTH) return false;
+  return /^[a-z]:\\/i.test(target) && /\.exe$/i.test(target) && !/[\0\r\n]/.test(target);
+}
 
 /**
  * 本地日期键 YYYY-MM-DD（本地时区，不用 toISOString 避免 UTC 偏移）。
@@ -222,7 +262,7 @@ function freshState() {
     streak: 0,
     items: [],
     checkinGrants: {},
-    phone: { installed: PREINSTALLED_APP_IDS.slice(), slots },
+    phone: { installed: PREINSTALLED_APP_IDS.slice(), slots, shortcuts: [] },
     interactionsToday: { date: '', count: 0 },
     history: []
   };
@@ -283,12 +323,25 @@ function normalizeState(raw) {
     for (const id of PREINSTALLED_APP_IDS) {
       if (!state.phone.installed.includes(id)) state.phone.installed.push(id);
     }
-    // 槽位：只接受已知 app id + 0..23 整数；冲突时自动找空位。
+    // v3.8.1：用户自建快捷方式（白名单校验 id / 名称 / 本地 exe 绝对路径）。
+    if (Array.isArray(raw.phone.shortcuts)) {
+      const seenShortcuts = new Set();
+      for (const entry of raw.phone.shortcuts.slice(0, MAX_SHORTCUTS)) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const id = entry.id;
+        const name = String(entry.name || '').trim().slice(0, 40);
+        const target = String(entry.target || '');
+        if (!SHORTCUT_ID_RE.test(id) || !name || !isExecutableTarget(target) || seenShortcuts.has(id)) continue;
+        seenShortcuts.add(id);
+        state.phone.shortcuts.push({ id, name, target, addedAt: Number(entry.addedAt) || 0 });
+      }
+    }
+    // 槽位：只接受已知 app id（含快捷方式）+ 0..23 整数；冲突时自动找空位。
     // 先清掉 freshState 预置的默认布局，避免持久化位置被默认值挡住。
     state.phone.slots = {};
     const used = new Set();
     const assign = (id, slot) => {
-      if (typeof id !== 'string' || !APP_IDS.has(id) || state.phone.slots[id] !== undefined) return;
+      if (!isKnownAppId(state, id) || state.phone.slots[id] !== undefined) return;
       let target = Number(slot);
       if (!Number.isInteger(target) || target < 0 || target >= PHONE_SLOTS || used.has(target)) {
         target = 0;
@@ -306,8 +359,9 @@ function normalizeState(raw) {
       assign(app.id, Number.isInteger(Number(saved)) ? Number(saved) : index);
     });
     for (const id of state.phone.installed) assign(id, savedSlots[id]);
+    for (const entry of state.phone.shortcuts) assign(entry.id, savedSlots[entry.id]);
     // 任何已安装但没抢到槽位的应用，补到第一个空位。
-    for (const id of state.phone.installed) {
+    for (const id of state.phone.installed.concat(state.phone.shortcuts.map((entry) => entry.id))) {
       if (state.phone.slots[id] !== undefined) continue;
       let target = 0;
       while (used.has(target) && target < PHONE_SLOTS) target += 1;
@@ -450,10 +504,11 @@ function createCompanionService(options = {}) {
       bagSlots: BAG_SLOTS,
       bagCols: BAG_COLS,
       phone: {
-        apps: PHONE_APPS,
+        apps: PHONE_APPS.concat(data.phone.shortcuts.map(decorateShortcut)),
         system: PHONE_SYSTEM_APPS,
         downloadable: PHONE_DOWNLOAD_APPS,
         installed: data.phone.installed.slice(),
+        shortcuts: data.phone.shortcuts.map((entry) => ({ ...entry })),
         slots: { ...data.phone.slots },
         slotCount: PHONE_SLOTS
       },
@@ -566,6 +621,7 @@ function createCompanionService(options = {}) {
    */
   function installApp(appId) {
     if (typeof appId !== 'string' || !DOWNLOAD_IDS.has(appId)) throw new Error('这个应用不在商城里');
+    if (APP_BY_ID.get(appId).kind === 'download') throw new Error('这个应用需要一键下载，请点「一键下载」按钮');
     const data = read();
     if (!data.phone.installed.includes(appId)) data.phone.installed.push(appId);
     if (data.phone.slots[appId] === undefined) {
@@ -581,16 +637,77 @@ function createCompanionService(options = {}) {
   }
 
   /**
+   * v3.8.1：新增 / 更新桌面快捷方式（本地 exe 绝对路径）。
+   * id 固定时可覆盖（漫剧重新下载后刷新目标路径），否则自动生成。
+   * @param {{id?:string,name:string,target:string}} input 快捷方式信息
+   * @returns {{appId:string,slot:number,state:object}}
+   */
+  function addShortcut(input = {}) {
+    const id = typeof input.id === 'string' && SHORTCUT_ID_RE.test(input.id)
+      ? input.id
+      : `shortcut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const name = String(input.name || '').trim().slice(0, 40);
+    const target = String(input.target || '');
+    if (!name || !isExecutableTarget(target)) throw new Error('请选择一个 Windows 可执行程序（.exe）');
+    const data = read();
+    // 首次启动时 freshState 只给系统应用预置槽位；预装应用在 normalizeState 时才补位。
+    // 先与规范化视图对齐，避免新快捷方式占了稍后会被预装应用抢走的槽位。
+    for (const [knownId, slot] of Object.entries(normalizeState(data).phone.slots)) {
+      if (data.phone.slots[knownId] === undefined) data.phone.slots[knownId] = slot;
+    }
+    const existing = data.phone.shortcuts.find((entry) => entry.id === id);
+    if (existing) {
+      existing.name = name;
+      existing.target = target;
+      existing.addedAt = now();
+    } else {
+      if (data.phone.shortcuts.length >= MAX_SHORTCUTS) throw new Error('桌面快捷方式已达上限');
+      data.phone.shortcuts.push({ id, name, target, addedAt: now() });
+    }
+    if (data.phone.slots[id] === undefined) {
+      const used = new Set(Object.values(data.phone.slots));
+      let slot = 0;
+      while (used.has(slot) && slot < PHONE_SLOTS) slot += 1;
+      if (slot >= PHONE_SLOTS) throw new Error('手机桌面已经放满啦');
+      data.phone.slots[id] = slot;
+    }
+    pushHistory(data, 'install', `添加了桌面快捷方式「${name}」`);
+    write(data);
+    return { appId: id, slot: data.phone.slots[id], state: state() };
+  }
+
+  /** @param {string} id 快捷方式 id @returns {string} 目标 exe 路径（只读） */
+  function shortcutTarget(id) {
+    if (typeof id !== 'string' || !SHORTCUT_ID_RE.test(id)) return '';
+    const entry = read().phone.shortcuts.find((item) => item.id === id);
+    return entry ? entry.target : '';
+  }
+
+  /** @param {string} id 快捷方式 id */
+  function removeShortcut(id) {
+    if (typeof id !== 'string' || !SHORTCUT_ID_RE.test(id)) throw new Error('未知快捷方式');
+    const data = read();
+    const before = data.phone.shortcuts.length;
+    data.phone.shortcuts = data.phone.shortcuts.filter((entry) => entry.id !== id);
+    if (data.phone.shortcuts.length === before) throw new Error('这个快捷方式不存在');
+    delete data.phone.slots[id];
+    pushHistory(data, 'install', '移除了一个桌面快捷方式');
+    write(data);
+    return { appId: id, state: state() };
+  }
+
+  /**
    * 把应用移动到指定槽位；目标槽位已有应用时两者交换位置。
    * @param {string} appId 应用 id
    * @param {number} slot 目标槽位 0..23
    * @returns {{appId:string, slot:number, swappedWith:string|null, state:object}}
    */
   function moveApp(appId, slot) {
-    if (typeof appId !== 'string' || !APP_IDS.has(appId)) throw new Error('未知应用');
+    if (typeof appId !== 'string') throw new Error('未知应用');
     const target = Number(slot);
     if (!Number.isInteger(target) || target < 0 || target >= PHONE_SLOTS) throw new Error('位置不合法');
     const data = read();
+    if (!isKnownAppId(data, appId)) throw new Error('未知应用');
     if (data.phone.slots[appId] === undefined) throw new Error('这个应用还没在桌面上');
     const from = data.phone.slots[appId];
     const occupant = Object.keys(data.phone.slots).find((id) => id !== appId && data.phone.slots[id] === target);
@@ -606,6 +723,7 @@ function createCompanionService(options = {}) {
    * @returns {{appId:string, state:object}}
    */
   function removeApp(appId) {
+    if (typeof appId === 'string' && SHORTCUT_ID_RE.test(appId)) return removeShortcut(appId);
     if (typeof appId !== 'string' || !DOWNLOAD_IDS.has(appId)) throw new Error('手机自带软件不能移除');
     const data = read();
     data.phone.installed = data.phone.installed.filter((id) => id !== appId);
@@ -621,6 +739,9 @@ function createCompanionService(options = {}) {
     gift,
     interact,
     installApp,
+    addShortcut,
+    shortcutTarget,
+    removeShortcut,
     moveApp,
     removeApp,
     read,

@@ -47,6 +47,8 @@ const PET_URL = 'buddy://app/pet/pet.html';
 const PANEL_URL = 'buddy://app/panel/panel.html';
 /** 加速悬浮球页面（v3.8.0）。 */
 const BOOST_BALL_URL = 'buddy://app/boost-ball/boost-ball.html';
+/** 进程管理小窗（v3.8.1）。 */
+const TASK_MANAGER_URL = 'buddy://app/task-manager/task-manager.html';
 /** 抠图工作台（编辑器）页面。 */
 const EDITOR_URL = 'buddy://app/cutout-editor/editor.html';
 
@@ -128,6 +130,12 @@ function createWindowManager() {
   let editorWindow = null;
   /** @type {BrowserWindow|null} 加速悬浮球单例窗（v3.8.0）。 */
   let boostBallWindow = null;
+  /** @type {BrowserWindow|null} 进程管理小窗单例（v3.8.1）。 */
+  let taskManagerWindow = null;
+  /** @type {ReturnType<typeof setInterval>|null} 悬浮球拖拽跟随定时器。 */
+  let boostDragTimer = null;
+  /** @type {{x:number,y:number,startX:number,startY:number}|null} 悬浮球拖拽起点。 */
+  let boostDragOrigin = null;
   /** @type {string|null} */
   let hiddenEdge = null;
   /** @type {object|null} */
@@ -283,8 +291,61 @@ function createWindowManager() {
       webPreferences: webPreferences()
     });
     boostBallWindow.loadURL(BOOST_BALL_URL);
-    boostBallWindow.on('closed', () => { boostBallWindow = null; });
+    boostBallWindow.on('closed', () => {
+      boostDragStop();
+      boostBallWindow = null;
+    });
     return boostBallWindow;
+  }
+
+  /**
+   * 进程管理小窗（v3.8.1）：400×580 的可缩放普通窗，独立单例。
+   * 从悬浮球「列表」按钮打开；关闭时只隐藏，保留窗口与滚动位置。
+   * @returns {BrowserWindow}
+   */
+  function createTaskManagerWindow() {
+    if (taskManagerWindow && !taskManagerWindow.isDestroyed()) return taskManagerWindow;
+    const workArea = getWorkArea();
+    taskManagerWindow = new BrowserWindow({
+      width: 400,
+      height: 580,
+      minWidth: 340,
+      minHeight: 400,
+      x: Math.round(workArea.x + workArea.width - 432),
+      y: Math.round(workArea.y + Math.max(24, (workArea.height - 580) / 2)),
+      backgroundColor: '#ffffff',
+      frame: false,
+      resizable: true,
+      movable: true,
+      alwaysOnTop: false,
+      skipTaskbar: false,
+      fullscreenable: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    taskManagerWindow.loadURL(TASK_MANAGER_URL);
+    taskManagerWindow.on('closed', () => { taskManagerWindow = null; });
+    return taskManagerWindow;
+  }
+
+  /** @returns {BrowserWindow|null} 进程管理窗（可能尚未创建） */
+  function getTaskManagerWindow() {
+    return taskManagerWindow && !taskManagerWindow.isDestroyed() ? taskManagerWindow : null;
+  }
+
+  /** 显示（或聚焦）进程管理小窗。 */
+  function openTaskManager() {
+    const win = createTaskManagerWindow();
+    if (!win.isVisible()) win.show();
+    else win.focus();
+    return { visible: true };
+  }
+
+  /** 隐藏进程管理小窗（不销毁，保留滚动位置）。 */
+  function closeTaskManager() {
+    const win = getTaskManagerWindow();
+    if (win && win.isVisible()) win.hide();
+    return { visible: false };
   }
 
   /** @returns {BrowserWindow|null} 悬浮球窗口（可能尚未创建） */
@@ -323,6 +384,71 @@ function createWindowManager() {
     const nextX = clamp(Math.round(x + (Number(dx) || 0)), workArea.x, workArea.x + workArea.width - bounds.width);
     const nextY = clamp(Math.round(y + (Number(dy) || 0)), workArea.y, workArea.y + workArea.height - bounds.height);
     if (nextX !== x || nextY !== y) safeSetPosition(win, nextX, nextY, 'moveBoostBall');
+  }
+
+  /** 停止悬浮球拖拽跟随（幂等）。 */
+  function boostDragStop() {
+    if (!boostDragTimer) return;
+    clearInterval(boostDragTimer);
+    boostDragTimer = null;
+  }
+
+  /**
+   * 悬浮球拖拽开始：与桌宠同款「主进程跟随系统光标」方案。
+   *
+   * 旧方案用渲染层 pointermove 的 clientX 差值逐帧 moveBy：窗口一旦跟随光标移动，
+   * clientX 是窗口内相对坐标，几乎不再变化，于是球跟不上手、松手还误判成点击。
+   * 现在主进程直接读屏幕光标，渲染层只负责起止信号，拖动与点击彻底分开。
+   */
+  function boostDragStart() {
+    const win = getBoostBallWindow();
+    if (!win) return { started: false };
+    boostDragStop();
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = win.getBounds();
+    if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) ||
+        !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)) return { started: false };
+    let offsetX = cursor.x - bounds.x;
+    let offsetY = cursor.y - bounds.y;
+    // 抓取点异常时退回窗口中心，避免第一帧把球甩出屏幕。
+    const insideX = offsetX >= -40 && offsetX <= bounds.width + 40;
+    const insideY = offsetY >= -40 && offsetY <= bounds.height + 40;
+    if (!insideX || !insideY) {
+      offsetX = Math.round(bounds.width / 2);
+      offsetY = Math.round(bounds.height / 2);
+    }
+    boostDragOrigin = { offsetX, offsetY, startX: cursor.x, startY: cursor.y };
+    boostDragTimer = setInterval(() => {
+      const ball = getBoostBallWindow();
+      if (!ball || !boostDragOrigin) { boostDragStop(); return; }
+      const point = screen.getCursorScreenPoint();
+      const [x, y] = ball.getPosition();
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const workArea = getWorkAreaForPoint(x, y);
+      const size = ball.getBounds();
+      const nextX = clamp(Math.round(point.x - boostDragOrigin.offsetX),
+        workArea.x, workArea.x + workArea.width - size.width);
+      const nextY = clamp(Math.round(point.y - boostDragOrigin.offsetY),
+        workArea.y, workArea.y + workArea.height - size.height);
+      if (nextX !== x || nextY !== y) safeSetPosition(ball, nextX, nextY, 'boostDrag');
+    }, DRAG_TICK_SAFE_MS);
+    if (typeof boostDragTimer.unref === 'function') boostDragTimer.unref();
+    return { started: true };
+  }
+
+  /**
+   * 结束悬浮球拖拽，并回传是否真的移动过（渲染层据此区分「点击清理」）。
+   * @param {{cancel?: boolean}} [options] cancel=true 表示取消（如 pointercancel），不当作点击
+   */
+  function boostDragEnd(options = {}) {
+    const cancelled = Boolean(options && options.cancel);
+    const origin = boostDragOrigin;
+    boostDragStop();
+    boostDragOrigin = null;
+    if (!origin) return { moved: true, cancelled, snapped: false };
+    const point = screen.getCursorScreenPoint();
+    const distance = Math.abs(point.x - origin.startX) + Math.abs(point.y - origin.startY);
+    return { moved: distance >= 4 || cancelled, cancelled, snapped: false };
   }
 
   /**
@@ -824,7 +950,14 @@ function createWindowManager() {
     getBoostBallWindow,
     applyBoostBall,
     isBoostBallVisible,
-    moveBoostBall
+    moveBoostBall,
+    boostDragStart,
+    boostDragEnd,
+    boostDragStop,
+    createTaskManagerWindow,
+    getTaskManagerWindow,
+    openTaskManager,
+    closeTaskManager
   };
 }
 

@@ -1,20 +1,25 @@
 'use strict';
 
 /**
- * 加速悬浮球（v3.8.0）：拖拽用 Buddy API 的 moveBy，点击才触发清理。
+ * 加速悬浮球（v3.8.1）：拖动由主进程跟随系统光标，渲染层只发「开始/结束」信号。
+ *
+ * 旧版用 pointermove 的 clientX 差值逐帧 moveBy：窗口跟随光标后 clientX 不再变化，
+ * 表现为球跟不上手、松手又误触发清理。现在拖动手感与桌宠一致，
+ * 且由主进程回传 moved 判定点击，拖动结束绝不会误清理。
+ *
  * 渲染层不出现任何 IPC 通道字符串，全部经白名单 buddyAPI.boostAction 完成。
  */
 
 const root = document.getElementById('ball-root');
 const cleanBtn = document.getElementById('ball-clean');
+const managerBtn = document.getElementById('ball-manager');
 const label = document.getElementById('ball-label');
 const sub = document.getElementById('ball-sub');
 const toast = document.getElementById('ball-toast');
 const closeBtn = document.getElementById('ball-close');
 
 let toastTimer = null;
-let down = null;
-let moved = false;
+let dragging = false;
 
 function showToast(text) {
   if (!toast) return;
@@ -54,40 +59,40 @@ async function doClean() {
 
 cleanBtn.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
-  down = { x: event.clientX, y: event.clientY };
-  moved = false;
+  dragging = true;
+  cleanBtn.classList.add('is-dragging');
   cleanBtn.setPointerCapture?.(event.pointerId);
+  // 不 await：主进程立即开始跟随光标，渲染层不做任何坐标换算。
+  window.buddyAPI.boostAction('dragStart').catch(() => {});
 });
 
-cleanBtn.addEventListener('pointermove', (event) => {
-  if (!down) return;
-  const dx = event.clientX - down.x;
-  const dy = event.clientY - down.y;
-  if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-  if (!moved) return;
-  // 以最后一次事件为基准累加，避免 pointer capture 下坐标跳变。
-  down = { x: event.clientX, y: event.clientY };
-  const x = Math.round(dx);
-  const y = Math.round(dy);
-  if (x || y) window.buddyAPI.boostAction('moveBy', { dx: x, dy: y });
-});
-
-cleanBtn.addEventListener('pointerup', () => {
-  const wasMoved = moved;
-  down = null;
-  moved = false;
-  if (!wasMoved) doClean();
+cleanBtn.addEventListener('pointerup', async () => {
+  if (!dragging) return;
+  dragging = false;
+  cleanBtn.classList.remove('is-dragging');
+  let result = null;
+  try {
+    result = await window.buddyAPI.boostAction('dragEnd');
+  } catch { /* 主进程异常时按点击处理 */ }
+  const moved = Boolean(result && result.ok && result.data && result.data.moved);
+  if (!moved) doClean();
 });
 
 cleanBtn.addEventListener('pointercancel', () => {
-  down = null;
-  moved = false;
+  if (!dragging) return;
+  dragging = false;
+  cleanBtn.classList.remove('is-dragging');
+  window.buddyAPI.boostAction('dragEnd', { cancel: true }).catch(() => {});
 });
 
-closeBtn.addEventListener('click', async () => {
-  try {
-    await window.buddyAPI.boostAction('disable');
-  } catch { /* 关闭失败时保留当前状态 */ }
+managerBtn?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  window.buddyAPI.boostAction('openTaskManager').catch(() => {});
+});
+
+closeBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  window.buddyAPI.boostAction('disable').catch(() => { /* 关闭失败时保留当前状态 */ });
 });
 
 root.addEventListener('contextmenu', (event) => event.preventDefault());

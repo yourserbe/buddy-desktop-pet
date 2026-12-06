@@ -94,7 +94,7 @@
           <div class="app-scroll">
             <div class="store-hero">
               <span class="store-hero-icon">▦</span>
-              <div><b>Buddy 应用商城</b><small>获取的软件会出现在手机桌面 · 全程本地、零下载</small></div>
+              <div><b>Buddy 应用商城</b><small>内置应用即点即用 · 漫剧一键下载官方最新版 · 支持添加本地软件到桌面</small></div>
             </div>
 
             <section class="store-section" id="section-role">
@@ -118,6 +118,7 @@
             <section class="store-section">
               <h3>可获取的应用 <span class="sec-tag" id="store-count">0 / 7</span></h3>
               <div id="store-list" class="store-list"></div>
+              <button class="store-local-add" id="store-local-add" type="button">＋ 从电脑添加软件到桌面（选择 .exe）</button>
             </section>
 
             <section class="store-section">
@@ -673,6 +674,12 @@
           <button class="ctx-item" type="button" data-ctx="move">↔ 编辑位置</button>
           <button class="ctx-item" type="button" data-ctx="remove">✕ 移除应用</button>
           <button class="ctx-item ctx-cancel" type="button" data-ctx="cancel">取消</button>
+        </div>
+        <!-- 桌面空白处右键：添加用户自己的软件快捷方式 -->
+        <div class="ctx-menu is-hidden" id="ctx-empty" role="menu">
+          <div class="ctx-title">桌面</div>
+          <button class="ctx-item" type="button" id="ctx-add-shortcut">＋ 添加快捷方式</button>
+          <button class="ctx-item ctx-cancel" type="button" id="ctx-empty-cancel">取消</button>
         </div>
         <div class="edit-banner is-hidden" id="edit-banner">点一个格子，把应用放到那儿（点已有应用则交换）· <button id="edit-cancel" type="button">取消</button></div>
       </div>

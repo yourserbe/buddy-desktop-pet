@@ -15,6 +15,7 @@
  */
 
 const { spawn } = require('node:child_process');
+const path = require('node:path');
 
 /** 单次最多结束的进程数。 */
 const MAX_KILLS = 20;
@@ -43,6 +44,25 @@ const PROTECTED_NAMES = Object.freeze(new Set([
   // 开发工具与本项目
   'node', 'npm', 'npx', 'git', 'code', 'devenv', 'electron', 'buddy',
   'workbuddy', 'workbuddy desktop pet', 'buddy-desktop-pet'
+]));
+
+/**
+ * v3.8.1 进程管理窗的「不可操作」名单：只含真正不能碰的系统关键进程与本项目自身。
+ *
+ * 与上面 clean 的保守名单不同：进程管理窗是用户主动逐个点「结束」的任务管理器，
+ * 微信 / 浏览器 / 普通应用归用户决定，不再一律禁掉；但系统内核、登录、安全软件
+ * 与 Buddy 自身仍然硬性禁止，避免因误点导致系统或应用崩溃。
+ */
+const SYSTEM_CRITICAL_NAMES = Object.freeze(new Set([
+  'system', 'system idle process', 'registry', 'smss', 'csrss', 'wininit', 'winlogon',
+  'services', 'lsass', 'svchost', 'explorer', 'dwm', 'fontdrvhost', 'audiodg', 'ctfmon',
+  'sihost', 'runtimebroker', 'shellexperiencehost', 'startmenuexperiencehost',
+  'textinputhost', 'lockapp', 'applicationframehost', 'searchindexer', 'searchapp',
+  'searchhost', 'spoolsv', 'winmgmt', 'wudfhost', 'wlanext', 'conhost', 'dllhost',
+  'taskkill', 'powershell', 'pwsh', 'cmd',
+  'msmpeng', 'msascui', 'nissrv', 'mssense', 'securityhealthservice',
+  'securityhealthsystray', 'defendernotifications',
+  'workbuddy', 'workbuddy desktop pet', 'buddy-desktop-pet', 'buddy'
 ]));
 
 /**
@@ -100,6 +120,51 @@ function isInstalledAppPath(filePath) {
   if (/^[a-z]:\\(?:windows|program files(?: \(x86\))?|programdata|users)\\/i.test(p)) return true;
   const lower = p.toLowerCase();
   return PROTECTED_PATH_PARTS.some((part) => lower.includes(part));
+}
+
+/**
+ * 进程管理窗用：判断一项是否「不可操作」（系统关键 / 自身 / 路径不可读）。
+ * 普通应用即使有窗口也允许用户主动结束——这是任务管理器的正常行为，
+ * 结束前界面会做二次确认。
+ * @param {object} proc 进程快照项
+ * @param {number} selfPid 主进程 pid
+ * @param {string} selfName 主进程可执行文件名
+ * @returns {boolean}
+ */
+function isSystemProcess(proc, selfPid = 0, selfName = '') {
+  const pid = Number(proc && proc.Id);
+  const name = normalizeName(proc && proc.ProcessName);
+  const exePath = String((proc && proc.Path) || '').trim();
+  if (!name) return true;
+  if (Number.isInteger(selfPid) && selfPid > 0 && pid === selfPid) return true;
+  if (selfName && name === normalizeName(selfName)) return true;
+  if (SYSTEM_CRITICAL_NAMES.has(name)) return true;
+  // 宿主 WorkBuddy 的所有子进程（WorkBuddy-app / WorkBuddy-xxx）一律保护，
+  // 否则用户在列表里连点两次「结束」会直接关掉当前 WorkBuddy 会话。
+  if (name.startsWith('workbuddy')) return true;
+  if (!exePath || isWindowsPath(exePath)) return true;
+  return false;
+}
+
+/**
+ * 全量进程快照脚本（v3.8.1）：返回内存总量/可用量 + 全部进程。
+ *
+ * 用 Base64 包一层是为了绕开 PowerShell 5.1 的控制台编码——
+ * 含中文路径的 JSON 经 GBK 输出会乱码，Node 解 base64 后按 UTF-8 解析则完全无损。
+ * @param {number} selfPid 主进程 pid
+ * @returns {string}
+ */
+function allSnapshotScript(selfPid) {
+  const pid = Number.isInteger(selfPid) && selfPid > 0 ? selfPid : 0;
+  return "$ErrorActionPreference='SilentlyContinue'; "
+    + "$os=Get-CimInstance Win32_OperatingSystem; "
+    + '$json=[pscustomobject]@{ '
+    + 'totalMb=[math]::Round($os.TotalVisibleMemorySize/1024); '
+    + 'freeMb=[math]::Round($os.FreePhysicalMemory/1024); '
+    + 'procs=@(Get-Process | Where-Object { $_.Id -ne ' + pid + ' } | '
+    + 'Select-Object Id,ProcessName,MainWindowHandle,Path,WorkingSet64) '
+    + '} | ConvertTo-Json -Compress -Depth 4; '
+    + '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))';
 }
 
 /**
@@ -220,6 +285,9 @@ function createBoostService(deps = {}) {
   const run = typeof deps.run === 'function' ? deps.run : defaultRun;
   const now = typeof deps.now === 'function' ? deps.now : () => Date.now();
   const selfPid = Number.isInteger(deps.selfPid) && deps.selfPid > 0 ? deps.selfPid : process.pid;
+  const selfName = typeof deps.selfName === 'string' && deps.selfName
+    ? deps.selfName
+    : (process.execPath ? path.basename(process.execPath) : '');
 
   function ensureWindows() {
     if (platform !== 'win32') {
@@ -272,7 +340,102 @@ function createBoostService(deps = {}) {
     };
   }
 
-  return { preview, clean, planCleanup, isProtectedName, PROTECTED_NAMES, MAX_KILLS };
+  /**
+   * v3.8.1：全量进程列表 + 系统内存占用（只读，绝不结束任何进程）。
+   * @returns {Promise<{totalMb:number,freeMb:number,usedPct:number,processCount:number,
+   *   processes:Array<{pid:number,name:string,mb:number,system:boolean,window:boolean}>,at:number}>}
+   */
+  async function list() {
+    ensureWindows();
+    const result = await run('powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', allSnapshotScript(selfPid)]);
+    const raw = String((result && result.stdout) || '').trim();
+    if (!raw) {
+      const error = new Error('读取进程列表失败');
+      error.code = 'E_SNAPSHOT';
+      throw error;
+    }
+    let parsed = null;
+    try {
+      // PowerShell 5.1 中文输出会乱码，脚本用 Base64 保证无损；兼容纯 JSON 桩。
+      parsed = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+    } catch {
+      try { parsed = JSON.parse(raw); } catch {
+        const error = new Error('进程列表解析失败');
+        error.code = 'E_SNAPSHOT';
+        throw error;
+      }
+    }
+    const procs = asProcessArray(parsed && parsed.procs);
+    const totalMb = Math.max(0, Math.round(Number(parsed && parsed.totalMb) || 0));
+    const freeMb = Math.max(0, Math.round(Number(parsed && parsed.freeMb) || 0));
+    const processes = [];
+    for (const proc of procs) {
+      const pid = Number(proc && proc.Id);
+      const name = String((proc && proc.ProcessName) || '').trim();
+      if (!Number.isInteger(pid) || pid <= 0 || !name) continue;
+      const bytes = Number(proc.WorkingSet64);
+      processes.push({
+        pid,
+        name,
+        mb: Number.isFinite(bytes) && bytes > 0 ? Math.round(bytes / 1048576) : 0,
+        system: isSystemProcess(proc, selfPid, selfName),
+        window: Number(proc.MainWindowHandle || 0) !== 0
+      });
+    }
+    // 占用高的在前；同名进程按 pid 稳定排序。
+    processes.sort((a, b) => b.mb - a.mb || a.pid - b.pid);
+    return {
+      totalMb,
+      freeMb,
+      usedMb: Math.max(0, totalMb - freeMb),
+      usedPct: totalMb > 0 ? Math.max(0, Math.min(100, Math.round((totalMb - freeMb) / totalMb * 100))) : 0,
+      processCount: processes.length,
+      processes,
+      at: now()
+    };
+  }
+
+  /**
+   * v3.8.1：结束单个进程。必须重新快照校验 pid 仍存在且未被归入「系统」，
+   * 防止旧列表里的 pid 被系统复用后误杀别的进程；不使用 /T 递归。
+   */
+  async function kill(pid) {
+    ensureWindows();
+    const target = Number(pid);
+    if (!Number.isInteger(target) || target <= 0) {
+      const error = new Error('无效的进程号');
+      error.code = 'E_INVALID_ARG';
+      throw error;
+    }
+    const snap = await list();
+    const item = snap.processes.find((proc) => proc.pid === target);
+    if (!item) {
+      const error = new Error('进程已退出，请刷新列表');
+      error.code = 'E_NOT_FOUND';
+      throw error;
+    }
+    if (item.system) {
+      const error = new Error('系统关键进程不能结束');
+      error.code = 'E_PROTECTED';
+      throw error;
+    }
+    const result = await run('taskkill.exe', ['/PID', String(target), '/F']);
+    const ok = Boolean(result && result.code === 0);
+    return {
+      pid: target,
+      name: item.name,
+      ok,
+      reason: ok ? '' : (String((result && result.stderr) || '').trim().slice(0, 160) || '结束失败'),
+      at: now()
+    };
+  }
+
+  return {
+    preview, clean, list, kill,
+    planCleanup, isProtectedName, isSystemProcess,
+    PROTECTED_NAMES, SYSTEM_CRITICAL_NAMES, MAX_KILLS
+  };
 }
 
 module.exports = {
@@ -283,9 +446,12 @@ module.exports = {
   asProcessArray,
   planCleanup,
   snapshotScript,
+  allSnapshotScript,
   isInstalledAppPath,
+  isSystemProcess,
   PROTECTED_NAMES,
   PROTECTED_PREFIXES,
   PROTECTED_PATH_PARTS,
+  SYSTEM_CRITICAL_NAMES,
   MAX_KILLS
 };

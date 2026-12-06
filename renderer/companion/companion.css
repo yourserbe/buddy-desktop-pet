@@ -296,6 +296,11 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
 .store-get { padding: 6px 12px; border: 1px solid rgba(var(--pet-primary-rgb), .6); border-radius: 10px; background: rgba(var(--pet-primary-rgb), .24); color: var(--ink); font-size: 11px; white-space: nowrap; }
 .store-get:hover { background: rgba(var(--pet-primary-rgb), .42); }
 .store-get:disabled { opacity: .5; cursor: default; }
+.store-get.is-download { border-color: rgba(255, 143, 107, .7); background: rgba(255, 143, 107, .2); }
+.store-get.is-download:hover { background: rgba(255, 143, 107, .36); }
+.store-get.is-download:disabled { border-color: rgba(var(--pet-primary-rgb), .6); background: rgba(var(--pet-primary-rgb), .24); }
+.store-local-add { width: 100%; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 11px; background: rgba(255,255,255,.025); color: var(--muted); font-size: 11px; }
+.store-local-add:hover { border-color: rgba(var(--pet-primary-rgb), .65); color: var(--ink); }
 
 .theme-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .preset-btn { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.04); color: var(--muted); font-size: 10px; }

@@ -137,7 +137,8 @@ const IPC = Object.freeze({
   UPDATER_ACTION: 'updater:action',
   // —— v3.7.1：更新状态推送（主进程 → 渲染层，不注册 handler）——
   UPDATER_EVENT: 'updater:event',
-  // —— v3.8.0：加速悬浮球（单一动作白名单通道：state / moveBy / preview / clean / disable）——
+  // —— v3.8.0/3.8.1：加速悬浮球 + 进程管理（动作白名单：state / moveBy / preview / clean /
+  //     dragStart / dragEnd / list / kill / openTaskManager / closeTaskManager / disable）——
   BOOST_ACTION: 'boost:action',
   // —— v3.6.0：联机对战（8 请求 + 1 推送；PVP_EVENT 由会话直推 event.sender，不注册 handler）——
   PVP_HOST_START: 'pvp:hostStart',

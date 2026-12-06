@@ -20,7 +20,10 @@ const {
   isInstalledAppPath,
   planCleanup,
   snapshotScript,
+  allSnapshotScript,
+  isSystemProcess,
   PROTECTED_NAMES,
+  SYSTEM_CRITICAL_NAMES,
   MAX_KILLS
 } = require('../main/boost');
 
@@ -142,6 +145,93 @@ test('boost.clean：taskkill 失败逐项记录，不中断其余清理', async 
   assert.match(result.failed[0].reason, /denied/);
 });
 
+test('v3.8.1 isSystemProcess：系统关键 / 自身 / 无路径不可操作，普通应用可操作', () => {
+  assert.equal(isSystemProcess(PROC(1, 'svchost.exe')), true);
+  assert.equal(isSystemProcess(PROC(2, 'explorer.exe')), true);
+  assert.equal(isSystemProcess(PROC(3, 'msmpeng.exe')), true);
+  assert.equal(isSystemProcess(PROC(4, 'WorkBuddy Desktop Pet.exe')), true);
+  assert.equal(isSystemProcess(PROC(5, 'App.exe', { Path: '' })), true);
+  assert.equal(isSystemProcess(PROC(6, 'Tool.exe', { Path: 'C:\\Windows\\System32\\Tool.exe' })), true);
+  assert.equal(isSystemProcess(PROC(7, 'App.exe'), 7, 'Buddy.exe'), true, '主进程 pid 必须排除');
+  assert.equal(isSystemProcess(PROC(8, 'Buddy.exe'), 7, 'Buddy.exe'), true, '自身同名进程必须排除');
+  assert.equal(isSystemProcess(PROC(80, 'WorkBuddy-app.exe')), true, '宿主 WorkBuddy 必须保护');
+  assert.equal(isSystemProcess(PROC(81, 'WorkBuddy-helper.exe')), true, '宿主子进程必须保护');
+  // 用户主动在任务管理器里结束普通应用是允许的（与 clean 的保守名单不同）。
+  assert.equal(isSystemProcess(PROC(9, 'WeChatAppEx.exe')), false);
+  assert.equal(isSystemProcess(PROC(10, 'chrome.exe')), false);
+  assert.equal(isSystemProcess(PROC(11, 'UnknownTool.exe')), false);
+  assert.ok(SYSTEM_CRITICAL_NAMES.size > 20);
+});
+
+test('v3.8.1 allSnapshotScript：pid 整数、内存统计、Base64 输出且无多余打印', () => {
+  const script = allSnapshotScript(4242);
+  assert.match(script, /\$_.Id -ne 4242/);
+  assert.match(script, /TotalVisibleMemorySize/);
+  assert.match(script, /FreePhysicalMemory/);
+  assert.match(script, /ToBase64String/);
+  assert.match(snapshotScript('not-a-number'), /\$_.Id -ne 0/);
+});
+
+test('v3.8.1 boost.list：全量进程只读快照，标记不可操作项并按内存排序', async () => {
+  const calls = [];
+  const payload = {
+    totalMb: 16384,
+    freeMb: 8192,
+    procs: [
+      PROC(21, 'svchost.exe', { WorkingSet64: 500 * 1048576 }),
+      PROC(22, 'WeChatAppEx.exe', { WorkingSet64: 100 * 1048576 }),
+      PROC(23, 'Helper.exe', { WorkingSet64: 300 * 1048576, MainWindowHandle: 12 }),
+      PROC(24, 'Empty.exe', { WorkingSet64: 0, Path: '' })
+    ]
+  };
+  const run = async (command, args) => {
+    calls.push([command, args]);
+    return {
+      code: 0,
+      stdout: Buffer.from(JSON.stringify(payload), 'utf8').toString('base64'),
+      stderr: ''
+    };
+  };
+  const svc = createBoostService({ platform: 'win32', run, selfPid: 7, selfName: 'Buddy.exe', now: () => 999 });
+  const result = await svc.list();
+  assert.equal(calls.length, 1, 'list 只读，不得调用 taskkill');
+  assert.equal(calls[0][0], 'powershell.exe');
+  assert.equal(result.totalMb, 16384);
+  assert.equal(result.usedMb, 8192);
+  assert.equal(result.usedPct, 50);
+  assert.equal(result.processCount, 4);
+  assert.deepEqual(result.processes.map((p) => p.pid), [21, 23, 22, 24]);
+  assert.equal(result.processes.find((p) => p.pid === 21).system, true);
+  assert.equal(result.processes.find((p) => p.pid === 23).window, true);
+  assert.equal(result.processes.find((p) => p.pid === 22).system, false);
+  assert.equal(result.at, 999);
+});
+
+test('v3.8.1 boost.kill：重新快照校验，系统项与已退出项拒绝，普通项才结束', async () => {
+  const calls = [];
+  const payload = {
+    totalMb: 8192, freeMb: 4096,
+    procs: [PROC(31, 'svchost.exe'), PROC(32, 'Helper.exe', { WorkingSet64: 42 * 1048576 })]
+  };
+  const run = async (command, args) => {
+    calls.push([command, args]);
+    if (command === 'powershell.exe') {
+      return { code: 0, stdout: Buffer.from(JSON.stringify(payload), 'utf8').toString('base64'), stderr: '' };
+    }
+    return { code: args[1] === '32' ? 0 : 5, stdout: '', stderr: 'denied' };
+  };
+  const svc = createBoostService({ platform: 'win32', run, selfPid: 7, selfName: 'Buddy.exe' });
+  await assert.rejects(() => svc.kill(31), (error) => error.code === 'E_PROTECTED', '系统进程必须拒绝');
+  await assert.rejects(() => svc.kill(999), (error) => error.code === 'E_NOT_FOUND', '已退出进程必须拒绝');
+  await assert.rejects(() => svc.kill(-1), (error) => error.code === 'E_INVALID_ARG');
+  assert.equal(calls.filter(([cmd]) => cmd === 'taskkill.exe').length, 0, '拒绝时不得结束任何进程');
+
+  const ok = await svc.kill(32);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.name, 'Helper.exe');
+  assert.deepEqual(calls.find(([cmd]) => cmd === 'taskkill.exe')[1], ['/PID', '32', '/F'], '不得递归结束子进程');
+});
+
 test('boost：非 Windows 平台直接拒绝，且不执行任何命令', async () => {
   let called = false;
   const svc = createBoostService({ platform: 'darwin', run: async () => { called = true; return { code: 0, stdout: '[]' }; } });
@@ -164,14 +254,33 @@ test('静态契约：preload API / 设置开关 / 悬浮球页面 / IPC 白名�
   const js = read('renderer/companion/companion.js');
   const ballHtml = read('renderer/boost-ball/boost-ball.html');
   const ballJs = read('renderer/boost-ball/boost-ball.js');
+  const taskHtml = read('renderer/task-manager/task-manager.html');
+  const taskJs = read('renderer/task-manager/task-manager.js');
+  const windows = read('main/windows.js');
 
   assert.ok(preload.includes('boostAction: (action, payload)'));
-  for (const action of ['state', 'moveBy', 'preview', 'clean', 'disable']) {
+  for (const action of ['state', 'moveBy', 'preview', 'clean', 'disable',
+    'dragStart', 'dragEnd', 'list', 'kill', 'openTaskManager', 'closeTaskManager']) {
     assert.ok(ipc.includes(`action === '${action}'`), `boost:action 缺少动作 ${action}`);
   }
   assert.ok(html.includes('data-set-toggle="boostBallEnabled"'), '设置页缺少加速球开关');
   assert.ok(js.includes('boostBallEnabled: Boolean(general.boostBallEnabled)'));
   assert.ok(ballHtml.includes('id="ball-clean"') && ballHtml.includes('id="ball-close"'));
+  assert.ok(ballHtml.includes('id="ball-manager"'), '悬浮球缺少进程管理入口');
   assert.ok(ballJs.includes("boostAction('clean')") && ballJs.includes("boostAction('disable')"));
+  assert.ok(ballJs.includes("boostAction('dragStart')") && ballJs.includes("boostAction('dragEnd')"));
+  assert.ok(ballJs.includes("boostAction('openTaskManager')"));
   assert.ok(!/ipcRenderer/.test(ballJs), '悬浮球渲染层不得直连 IPC');
+  assert.ok(windows.includes('function boostDragStart') && windows.includes('function boostDragEnd'));
+  assert.ok(windows.includes('function openTaskManager') && windows.includes('function closeTaskManager'));
+
+  for (const id of ['tm-root', 'tm-used-pct', 'tm-mem-sub', 'tm-boost', 'tm-list',
+    'tm-search', 'tm-hide-system', 'tm-sort', 'tm-count', 'tm-close']) {
+    assert.ok(taskHtml.includes(`id="${id}"`), `进程管理窗缺少 #${id}`);
+  }
+  assert.ok(taskJs.includes('boostAction(name, payload)'), '进程管理窗必须统一走白名单 API');
+  for (const name of ['list', 'kill', 'clean', 'closeTaskManager']) {
+    assert.ok(taskJs.includes(`'${name}'`), `进程管理窗缺少动作 ${name}`);
+  }
+  assert.ok(!/ipcRenderer/.test(taskJs), '进程管理窗渲染层不得直连 IPC');
 });
