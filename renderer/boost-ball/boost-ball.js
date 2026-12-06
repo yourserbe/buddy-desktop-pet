@@ -17,9 +17,63 @@ const label = document.getElementById('ball-label');
 const sub = document.getElementById('ball-sub');
 const toast = document.getElementById('ball-toast');
 const closeBtn = document.getElementById('ball-close');
+const tempEl = document.getElementById('ball-temp');
+const fpsEl = document.getElementById('ball-fps');
 
 let toastTimer = null;
 let dragging = false;
+
+/**
+ * v3.8.4 实时帧率：requestAnimationFrame 每秒采样一次真实回调数。
+ * 空闲窗口可能被系统节流到 1 FPS，属正常现象，不伪造数字。
+ */
+let fpsFrames = 0;
+let fpsLast = 0;
+function tickFps(now) {
+  fpsFrames += 1;
+  if (!fpsLast) fpsLast = now;
+  if (now - fpsLast >= 1000) {
+    const fps = Math.round(fpsFrames * 1000 / (now - fpsLast));
+    if (fpsEl) {
+      fpsEl.textContent = `⚡ ${fps} FPS`;
+      fpsEl.classList.toggle('is-mid', fps < 50 && fps >= 30);
+      fpsEl.classList.toggle('is-low', fps < 30);
+      fpsEl.title = '实时帧率（当前窗口渲染回调）';
+    }
+    fpsFrames = 0;
+    fpsLast = now;
+  }
+  requestAnimationFrame(tickFps);
+}
+
+/**
+ * v3.8.4 CPU 温度：只读遥测，60 秒轮询一次（主进程另有缓存）。
+ * 无传感器 / 读取失败统一显示「--°」，绝不编造温度。
+ */
+function applyTemperature(data) {
+  if (!tempEl) return;
+  const ok = Boolean(data && data.available && Number.isFinite(data.celsius));
+  tempEl.classList.remove('is-warm', 'is-hot');
+  if (!ok) {
+    tempEl.textContent = '🌡 --°';
+    tempEl.title = '当前设备无法读取 CPU 温度（未检测到硬件传感器）';
+    return;
+  }
+  const c = data.celsius;
+  tempEl.textContent = `🌡 ${Math.round(c)}°`;
+  tempEl.title = `CPU 温度 ${c}°C（只读传感器）`;
+  if (c >= 75) tempEl.classList.add('is-hot');
+  else if (c >= 60) tempEl.classList.add('is-warm');
+}
+
+async function refreshTemperature() {
+  try {
+    const result = await window.buddyAPI.boostAction('telemetry');
+    applyTemperature(result && result.ok ? result.data : null);
+  } catch {
+    applyTemperature(null);
+  }
+}
 
 function showToast(text) {
   if (!toast) return;
@@ -96,3 +150,8 @@ closeBtn.addEventListener('click', (event) => {
 });
 
 root.addEventListener('contextmenu', (event) => event.preventDefault());
+
+// v3.8.4：启动帧率采样与温度轮询（失败降级，不影响清理/拖拽主流程）。
+requestAnimationFrame(tickFps);
+refreshTemperature();
+setInterval(refreshTemperature, 60_000);

@@ -24,7 +24,7 @@ function tmpDir(prefix) {
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 const ICON_DATA = `data:image/png;base64,${PNG_BYTES.toString('base64')}`;
 
-test('v3.8.3 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位数据模型不变', () => {
+test('v3.8.4 UI ①：分页圆点扩到 6 个可点击 / 可聚焦的 tab，槽位数据模型扩至 48', () => {
   const html = read('renderer/companion/companion.html');
   const js = read('renderer/companion/companion.js');
   const css = read('renderer/companion/companion.css');
@@ -35,7 +35,7 @@ test('v3.8.3 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位
   assert.doesNotMatch(dots[0], /aria-hidden/, '可点击分页不得再对辅助技术隐藏');
   assert.match(dots[0], /role="tablist"/);
   assert.match(dots[0], /aria-label="手机桌面分页"/);
-  for (let page = 0; page < 3; page += 1) {
+  for (let page = 0; page < 6; page += 1) {
     const dot = dots[0].match(new RegExp(`<button[^>]*data-page="${page}"[^>]*>`));
     assert.ok(dot, `缺少第 ${page + 1} 页分页点`);
     assert.match(dot[0], /type="button"/);
@@ -45,8 +45,8 @@ test('v3.8.3 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位
     assert.match(dot[0], /tabindex="(?:0|-1)"/);
   }
 
-  // 视图分页：24 槽位均分 3 页，每页 8 个；只重绘当前页，data-slot 仍是原索引。
-  assert.match(js, /const PHONE_PAGE_COUNT = 3;/);
+  // 视图分页：48 槽位均分 6 页，每页 8 个；只重绘当前页，data-slot 仍是原索引。
+  assert.match(js, /const PHONE_PAGE_COUNT = 6;/);
   assert.match(js, /const PHONE_SLOTS_PER_PAGE = 8;/);
   assert.match(js, /function phonePageCount\(\)/);
   assert.match(js, /function phoneSlotsPerPage\(\)/);
@@ -73,8 +73,8 @@ test('v3.8.3 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位
   assert.match(fn[0], /grid\.innerHTML = parts\.join\(''\)/);
   assert.doesNotMatch(fn[0], /pvp-launcher/);
 
-  // 槽位数据模型不动：24 个槽位、slot 0..23、移动交换逻辑全部保留。
-  assert.match(main, /const PHONE_SLOTS = 24;/);
+  // 槽位数据模型扩至 48：slot 0..47，移动交换逻辑全部保留。
+  assert.match(main, /const PHONE_SLOTS = 48;/);
   assert.match(main, /target < 0 \|\| target >= PHONE_SLOTS/);
   assert.match(css, /\.page-dots button \{[\s\S]*?cursor: pointer;/);
   assert.match(css, /\.phone-grid\.is-paged:only-child/);
@@ -143,7 +143,7 @@ test('v3.8.3 UI ③：图标随 shortcutPick → shortcutAdd 落档，重启保�
     assert.equal(app.iconData, ICON_DATA);
     assert.equal(added.state.phone.shortcuts[0].iconData, ICON_DATA);
 
-    // 真实落盘 + 重启读取：图标仍在，槽位索引仍是 0..23 的整数。
+    // 真实落盘 + 重启读取：图标仍在，槽位索引仍是 0..47 的整数。
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'companion.json'), 'utf8'));
     assert.equal(saved.phone.shortcuts[0].iconData, ICON_DATA);
     const reloaded = createCompanionService({ dir, now: () => 123456 });

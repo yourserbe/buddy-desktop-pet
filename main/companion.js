@@ -23,8 +23,8 @@ const path = require('node:path');
 
 /** 存档版本号。 */
 const FILE_VERSION = 1;
-/** 手机桌面槽位：4 列 × 6 行。 */
-const PHONE_SLOTS = 24;
+/** v3.8.4：手机桌面槽位扩至 48（4 列 × 12 行，分 6 页 × 8 个）。 */
+const PHONE_SLOTS = 48;
 /** 背包格子：9 列 × 5 行（我的世界背包观感）。 */
 const BAG_COLS = 9;
 const BAG_SLOTS = 45;
@@ -163,7 +163,15 @@ const APP_BY_ID = Object.freeze(new Map(PHONE_APPS.map((app) => [app.id, app])))
  */
 const SHORTCUT_ID_RE = /^shortcut-[\w-]{1,60}$/;
 const SHORTCUT_DRAMA_ID = 'shortcut-drama';
-const MAX_SHORTCUTS = 16;
+/** v3.8.4：快捷方式上限从 16 提到 60，配合扩容后的桌面。 */
+const MAX_SHORTCUTS = 60;
+/**
+ * v3.8.4 手机桌面文件夹：一个文件夹占 1 个槽位，内部最多收纳 9 个应用
+ * （3×3 宫格，与手机截图的分类容器观感一致）。
+ */
+const FOLDER_ID_RE = /^folder-[\w-]{1,40}$/;
+const MAX_FOLDERS = 12;
+const FOLDER_MAX_APPS = 9;
 const MAX_TARGET_LENGTH = 600;
 const SHORTCUT_GLYPH = '▣';
 const SHORTCUT_COLOR = '#7c9bff';
@@ -278,7 +286,7 @@ function freshState() {
     streak: 0,
     items: [],
     checkinGrants: {},
-    phone: { installed: PREINSTALLED_APP_IDS.slice(), slots, shortcuts: [] },
+    phone: { installed: PREINSTALLED_APP_IDS.slice(), slots, shortcuts: [], folders: [] },
     interactionsToday: { date: '', count: 0 },
     history: []
   };
@@ -355,7 +363,35 @@ function normalizeState(raw) {
         state.phone.shortcuts.push(saved);
       }
     }
-    // 槽位：只接受已知 app id（含快捷方式）+ 0..23 整数；冲突时自动找空位。
+    // v3.8.4：文件夹容器（id / 名称 / 目标槽位 / 收纳的应用 id），坏档逐项过滤。
+    const folderCandidates = [];
+    const foldedApps = new Set();
+    if (Array.isArray(raw.phone.folders)) {
+      const seenFolders = new Set();
+      for (const entry of raw.phone.folders.slice(0, MAX_FOLDERS)) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const id = entry.id;
+        const name = String(entry.name || '').trim().slice(0, 20);
+        if (!FOLDER_ID_RE.test(id) || !name || seenFolders.has(id)) continue;
+        seenFolders.add(id);
+        const desiredSlot = Number(entry.slot);
+        const appIds = [];
+        if (Array.isArray(entry.appIds)) {
+          for (const appId of entry.appIds.slice(0, FOLDER_MAX_APPS)) {
+            if (typeof appId !== 'string' || !isKnownAppId(state, appId) || foldedApps.has(appId)) continue;
+            foldedApps.add(appId);
+            appIds.push(appId);
+          }
+        }
+        folderCandidates.push({
+          id,
+          name,
+          slot: Number.isInteger(desiredSlot) && desiredSlot >= 0 && desiredSlot < PHONE_SLOTS ? desiredSlot : -1,
+          appIds
+        });
+      }
+    }
+    // 槽位：只接受已知 app id（含快捷方式）+ 0..47 整数；冲突时自动找空位。
     // 先清掉 freshState 预置的默认布局，避免持久化位置被默认值挡住。
     state.phone.slots = {};
     const used = new Set();
@@ -372,16 +408,32 @@ function normalizeState(raw) {
     };
     const savedSlots = raw.phone.slots && typeof raw.phone.slots === 'object' && !Array.isArray(raw.phone.slots)
       ? raw.phone.slots : {};
+    // 文件夹先占槽位，确保容器位置稳定；收纳的应用不再单独占桌面槽位。
+    for (const folder of folderCandidates) {
+      let target = folder.slot;
+      if (!Number.isInteger(target) || target < 0 || target >= PHONE_SLOTS || used.has(target)) {
+        target = 0;
+        while (used.has(target) && target < PHONE_SLOTS) target += 1;
+      }
+      if (target >= PHONE_SLOTS) continue;
+      used.add(target);
+      state.phone.folders.push({ id: folder.id, name: folder.name, slot: target, appIds: folder.appIds.slice() });
+    }
     // 系统应用先按持久化位置（缺省为出厂顺序）占位，再排已安装应用。
     PHONE_SYSTEM_APPS.forEach((app, index) => {
+      if (foldedApps.has(app.id)) return;
       const saved = savedSlots[app.id];
       assign(app.id, Number.isInteger(Number(saved)) ? Number(saved) : index);
     });
-    for (const id of state.phone.installed) assign(id, savedSlots[id]);
-    for (const entry of state.phone.shortcuts) assign(entry.id, savedSlots[entry.id]);
+    for (const id of state.phone.installed) {
+      if (!foldedApps.has(id)) assign(id, savedSlots[id]);
+    }
+    for (const entry of state.phone.shortcuts) {
+      if (!foldedApps.has(entry.id)) assign(entry.id, savedSlots[entry.id]);
+    }
     // 任何已安装但没抢到槽位的应用，补到第一个空位。
     for (const id of state.phone.installed.concat(state.phone.shortcuts.map((entry) => entry.id))) {
-      if (state.phone.slots[id] !== undefined) continue;
+      if (foldedApps.has(id) || state.phone.slots[id] !== undefined) continue;
       let target = 0;
       while (used.has(target) && target < PHONE_SLOTS) target += 1;
       if (target < PHONE_SLOTS) {
@@ -528,6 +580,7 @@ function createCompanionService(options = {}) {
         downloadable: PHONE_DOWNLOAD_APPS,
         installed: data.phone.installed.slice(),
         shortcuts: data.phone.shortcuts.map((entry) => ({ ...entry })),
+        folders: data.phone.folders.map((entry) => ({ id: entry.id, name: entry.name, slot: entry.slot, appIds: entry.appIds.slice() })),
         slots: { ...data.phone.slots },
         slotCount: PHONE_SLOTS
       },
@@ -633,6 +686,29 @@ function createCompanionService(options = {}) {
     return { gain: INTERACT_GAIN, affection: data.affection, level: after, line, state: state() };
   }
 
+  /** v3.8.4：已被应用或文件夹占用的桌面槽位集合。 */
+  function usedPhoneSlots(data) {
+    const used = new Set(Object.values(data.phone.slots));
+    for (const folder of data.phone.folders) {
+      if (Number.isInteger(folder.slot)) used.add(folder.slot);
+    }
+    return used;
+  }
+
+  /** v3.8.4：取第一个空闲桌面槽位；满员返回 -1。 */
+  function firstFreeSlot(data) {
+    const used = usedPhoneSlots(data);
+    for (let slot = 0; slot < PHONE_SLOTS; slot += 1) {
+      if (!used.has(slot)) return slot;
+    }
+    return -1;
+  }
+
+  /** v3.8.4：找到收纳指定应用的文件夹（含 slot 与条目索引）。 */
+  function findFolderByApp(data, appId) {
+    return data.phone.folders.find((folder) => folder.appIds.includes(appId)) || null;
+  }
+
   /**
    * 在应用商城获取一个软件：加入已安装，自动放到第一个空桌面槽位。
    * @param {string} appId 应用 id
@@ -644,10 +720,8 @@ function createCompanionService(options = {}) {
     const data = read();
     if (!data.phone.installed.includes(appId)) data.phone.installed.push(appId);
     if (data.phone.slots[appId] === undefined) {
-      const used = new Set(Object.values(data.phone.slots));
-      let slot = 0;
-      while (used.has(slot) && slot < PHONE_SLOTS) slot += 1;
-      if (slot >= PHONE_SLOTS) throw new Error('手机桌面已经放满啦');
+      const slot = firstFreeSlot(data);
+      if (slot < 0) throw new Error('手机桌面已经放满啦');
       data.phone.slots[appId] = slot;
     }
     pushHistory(data, 'install', `安装了「${APP_BY_ID.get(appId).name}」`);
@@ -689,10 +763,8 @@ function createCompanionService(options = {}) {
       data.phone.shortcuts.push(entry);
     }
     if (data.phone.slots[id] === undefined) {
-      const used = new Set(Object.values(data.phone.slots));
-      let slot = 0;
-      while (used.has(slot) && slot < PHONE_SLOTS) slot += 1;
-      if (slot >= PHONE_SLOTS) throw new Error('手机桌面已经放满啦');
+      const slot = firstFreeSlot(data);
+      if (slot < 0) throw new Error('手机桌面已经放满啦');
       data.phone.slots[id] = slot;
     }
     pushHistory(data, 'install', `添加了桌面快捷方式「${name}」`);
@@ -715,6 +787,7 @@ function createCompanionService(options = {}) {
     data.phone.shortcuts = data.phone.shortcuts.filter((entry) => entry.id !== id);
     if (data.phone.shortcuts.length === before) throw new Error('这个快捷方式不存在');
     delete data.phone.slots[id];
+    for (const folder of data.phone.folders) folder.appIds = folder.appIds.filter((appId) => appId !== id);
     pushHistory(data, 'install', '移除了一个桌面快捷方式');
     write(data);
     return { appId: id, state: state() };
@@ -743,9 +816,9 @@ function createCompanionService(options = {}) {
   }
 
   /**
-   * 把应用移动到指定槽位；目标槽位已有应用时两者交换位置。
+   * 把应用移动到指定槽位；目标槽位已有应用或文件夹时两者交换位置。
    * @param {string} appId 应用 id
-   * @param {number} slot 目标槽位 0..23
+   * @param {number} slot 目标槽位 0..47
    * @returns {{appId:string, slot:number, swappedWith:string|null, state:object}}
    */
   function moveApp(appId, slot) {
@@ -757,10 +830,102 @@ function createCompanionService(options = {}) {
     if (data.phone.slots[appId] === undefined) throw new Error('这个应用还没在桌面上');
     const from = data.phone.slots[appId];
     const occupant = Object.keys(data.phone.slots).find((id) => id !== appId && data.phone.slots[id] === target);
-    if (occupant && occupant !== appId) data.phone.slots[occupant] = from;
+    const folder = data.phone.folders.find((entry) => entry.slot === target);
+    if (folder) folder.slot = from;
+    else if (occupant && occupant !== appId) data.phone.slots[occupant] = from;
     data.phone.slots[appId] = target;
     write(data);
-    return { appId, slot: target, swappedWith: occupant || null, state: state() };
+    return { appId, slot: target, swappedWith: occupant || (folder ? folder.id : null), state: state() };
+  }
+
+  /**
+   * v3.8.4：在桌面空白处新建分类文件夹，占 1 个槽位。
+   * @param {{name:string}} input 文件夹名称（1..20 字）
+   */
+  function createFolder(input = {}) {
+    const name = String(input.name == null ? '' : input.name)
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim().slice(0, 20).trim();
+    if (!name) throw new Error('文件夹名称不能为空');
+    const data = read();
+    if (data.phone.folders.length >= MAX_FOLDERS) throw new Error('文件夹已达上限');
+    const slot = firstFreeSlot(data);
+    if (slot < 0) throw new Error('手机桌面已经放满啦');
+    const id = `folder-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    data.phone.folders.push({ id, name, slot, appIds: [] });
+    pushHistory(data, 'install', `新建了文件夹「${name}」`);
+    write(data);
+    return { folderId: id, slot, state: state() };
+  }
+
+  /** v3.8.4：重命名文件夹（只改显示名，不动槽位与内部应用）。 */
+  function renameFolder(id, name) {
+    if (typeof id !== 'string' || !FOLDER_ID_RE.test(id)) throw new Error('未知文件夹');
+    const cleaned = String(name == null ? '' : name)
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim().slice(0, 20).trim();
+    if (!cleaned) throw new Error('文件夹名称不能为空');
+    const data = read();
+    const folder = data.phone.folders.find((entry) => entry.id === id);
+    if (!folder) throw new Error('这个文件夹不存在');
+    folder.name = cleaned;
+    pushHistory(data, 'install', `把文件夹改名为「${cleaned}」`);
+    write(data);
+    return { folderId: id, name: cleaned, state: state() };
+  }
+
+  /** v3.8.4：删除文件夹，内部应用回到桌面空槽位（空间不足时拒绝，绝不丢应用）。 */
+  function deleteFolder(id) {
+    if (typeof id !== 'string' || !FOLDER_ID_RE.test(id)) throw new Error('未知文件夹');
+    const data = read();
+    const index = data.phone.folders.findIndex((entry) => entry.id === id);
+    if (index < 0) throw new Error('这个文件夹不存在');
+    const folder = data.phone.folders[index];
+    data.phone.folders.splice(index, 1);
+    for (const appId of folder.appIds) {
+      const slot = firstFreeSlot(data);
+      if (slot < 0) throw new Error('桌面空间不足，无法展开文件夹');
+      if (data.phone.slots[appId] === undefined) data.phone.slots[appId] = slot;
+    }
+    pushHistory(data, 'install', `删除了文件夹「${folder.name}」`);
+    write(data);
+    return { folderId: id, restored: folder.appIds.length, state: state() };
+  }
+
+  /** v3.8.4：把桌面应用收进文件夹（若已在别的文件夹里则直接移动）。 */
+  function addAppToFolder(appId, folderId) {
+    if (typeof appId !== 'string' || !isKnownAppId(read(), appId)) throw new Error('未知应用');
+    if (typeof folderId !== 'string' || !FOLDER_ID_RE.test(folderId)) throw new Error('未知文件夹');
+    const data = read();
+    const folder = data.phone.folders.find((entry) => entry.id === folderId);
+    if (!folder) throw new Error('这个文件夹不存在');
+    if (folder.appIds.includes(appId)) return { folderId, appId, state: state() };
+    if (folder.appIds.length >= FOLDER_MAX_APPS) throw new Error('这个文件夹已经装满啦');
+    const previous = findFolderByApp(data, appId);
+    if (previous) previous.appIds = previous.appIds.filter((id) => id !== appId);
+    else if (data.phone.slots[appId] === undefined) throw new Error('这个应用还没在桌面上');
+    else delete data.phone.slots[appId];
+    folder.appIds.push(appId);
+    pushHistory(data, 'install', `把应用收进文件夹「${folder.name}」`);
+    write(data);
+    return { folderId, appId, state: state() };
+  }
+
+  /** v3.8.4：把应用从文件夹移回桌面空槽位。 */
+  function removeAppFromFolder(appId) {
+    if (typeof appId !== 'string') throw new Error('未知应用');
+    const data = read();
+    const folder = findFolderByApp(data, appId);
+    if (!folder) throw new Error('这个应用不在文件夹里');
+    const slot = firstFreeSlot(data);
+    if (slot < 0) throw new Error('手机桌面已经放满啦，先移走一些应用');
+    folder.appIds = folder.appIds.filter((id) => id !== appId);
+    data.phone.slots[appId] = slot;
+    pushHistory(data, 'install', `把应用从「${folder.name}」移回桌面`);
+    write(data);
+    return { folderId: folder.id, appId, slot, state: state() };
   }
 
   /**
@@ -774,6 +939,7 @@ function createCompanionService(options = {}) {
     const data = read();
     data.phone.installed = data.phone.installed.filter((id) => id !== appId);
     delete data.phone.slots[appId];
+    for (const folder of data.phone.folders) folder.appIds = folder.appIds.filter((id) => id !== appId);
     write(data);
     return { appId, state: state() };
   }
@@ -790,6 +956,11 @@ function createCompanionService(options = {}) {
     removeShortcut,
     renameShortcut,
     moveApp,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    addAppToFolder,
+    removeAppFromFolder,
     removeApp,
     read,
     normalizeState
@@ -799,6 +970,8 @@ function createCompanionService(options = {}) {
 module.exports = {
   FILE_VERSION,
   PHONE_SLOTS,
+  MAX_FOLDERS,
+  FOLDER_MAX_APPS,
   BAG_COLS,
   BAG_SLOTS,
   DAILY_INTERACT_LIMIT,

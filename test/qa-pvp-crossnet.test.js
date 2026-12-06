@@ -307,7 +307,7 @@ test('契约②：交付边界——无 server/relay.js、主机侧 relay 逻辑
   assert.ok(lobby.includes('自建中转服务器'), '大厅应明确「自建中转」限定');
   // 三项 UI 改进的关键契约仍在（防止 pvp 改动误伤）。
   const companion = read('renderer/companion/companion.js');
-  assert.match(companion, /const PHONE_PAGE_COUNT = 3;/);
+  assert.match(companion, /const PHONE_PAGE_COUNT = 6;/);
   assert.match(companion, /function safeIconData\(value\)/);
   assert.match(read('renderer/companion/companion.css'), /\.store-local-add \{[\s\S]*?font-weight: 700/);
 });

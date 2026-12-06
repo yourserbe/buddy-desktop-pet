@@ -59,19 +59,19 @@ function makeClassList() {
 }
 
 /**
- * 构建渲染层沙箱：注入 24 槽位 state + 最小 DOM 桩，执行真实分页函数体。
+ * 构建渲染层沙箱：注入 48 槽位 state + 最小 DOM 桩，执行真实分页函数体。
  */
 function buildPhoneSandbox(overrides = {}) {
   const apps = [];
   const slots = {};
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 48; i += 1) {
     apps.push({ id: `app${i}`, name: `应用${i}`, color: '#7c9bff', glyph: '▣', kind: 'system' });
     slots[`app${i}`] = i;
   }
   const ctx = {
-    PHONE_PAGE_COUNT: 3,
+    PHONE_PAGE_COUNT: 6,
     PHONE_SLOTS_PER_PAGE: 8,
-    currentState: { phone: { slotCount: 24, slots, apps } },
+    currentState: { phone: { slotCount: 48, slots, apps, folders: [] } },
     phonePage: 0,
     moveAppId: '',
     searchText: '',
@@ -90,7 +90,7 @@ function buildPhoneSandbox(overrides = {}) {
   const handlers = {};
   const nodes = {};
   const dots = [];
-  for (let p = 0; p < 3; p += 1) {
+  for (let p = 0; p < 6; p += 1) {
     const inner = { classList: makeClassList() };
     const dot = {
       dataset: { page: String(p) },
@@ -136,10 +136,10 @@ function slotsIn(html) {
 
 /* ───────────────────── ① 分页真实行为 ───────────────────── */
 
-test('分页①：24 槽位真实渲染为 3 页 × 8 槽，data-slot 是原始 0..23 索引', () => {
+test('分页①：48 槽位真实渲染为 6 页 × 8 槽，data-slot 是原始 0..47 索引', () => {
   const { ctx, nodes } = buildPhoneSandbox();
   const seen = [];
-  for (let page = 0; page < 3; page += 1) {
+  for (let page = 0; page < 6; page += 1) {
     ctx.phonePage = page;
     vm.runInContext('renderPhone()', ctx);
     const slots = slotsIn(nodes['#phone-grid'].innerHTML);
@@ -148,13 +148,13 @@ test('分页①：24 槽位真实渲染为 3 页 × 8 槽，data-slot 是原始 
       `第 ${page + 1} 页槽位索引应为 ${page * 8}..${page * 8 + 7}`);
     seen.push(...slots);
   }
-  assert.deepEqual(seen, Array.from({ length: 24 }, (_, i) => i), '三页合起来恰好覆盖 0..23 且无重复');
+  assert.deepEqual(seen, Array.from({ length: 48 }, (_, i) => i), '六页合起来恰好覆盖 0..47 且无重复');
   assert.ok(nodes['#phone-grid'].classList.contains('is-paged'), '网格应带 is-paged 标记');
-  assert.equal(vm.runInContext('phonePageCount()', ctx), 3);
+  assert.equal(vm.runInContext('phonePageCount()', ctx), 6);
   assert.equal(vm.runInContext('phoneSlotsPerPage()', ctx), 8);
 });
 
-test('分页②：setPhonePage 越界夹取到 [0,2]，同页不重复渲染且只收起右键菜单', () => {
+test('分页②：setPhonePage 越界夹取到 [0,5]，同页不重复渲染且只收起右键菜单', () => {
   const { ctx } = buildPhoneSandbox();
   vm.runInContext('setPhonePage(1)', ctx);
   assert.equal(ctx.phonePage, 1, '正常换页到 1');
@@ -162,7 +162,7 @@ test('分页②：setPhonePage 越界夹取到 [0,2]，同页不重复渲染且�
   vm.runInContext('setPhonePage(1)', ctx);
   assert.equal(ctx.ctxHidden, 1, '同页不应触发重绘 / 收起');
   vm.runInContext('setPhonePage(99)', ctx);
-  assert.equal(ctx.phonePage, 2, '超大页应夹取到 2');
+  assert.equal(ctx.phonePage, 5, '超大页应夹取到 5');
   vm.runInContext('setPhonePage(-5)', ctx);
   assert.equal(ctx.phonePage, 0, '负页应夹取到 0');
   vm.runInContext('setPhonePage("garbage")', ctx);
@@ -186,9 +186,9 @@ test('分页③：三种入口（点击 / 滚轮 / 方向键）都真实调用 s
 
   // 滚轮向下 / 向上
   handlers['.phone-grid-wrap|wheel'](ev({ ctrlKey: false, shiftKey: false, deltaY: 120, currentTarget: { scrollHeight: 100, clientHeight: 100 } }));
-  assert.equal(ctx.phonePage, 2, '第 3 页继续向下应夹取在 2');
+  assert.equal(ctx.phonePage, 3, '第 3 页继续向下应前进到第 4 页');
   handlers['.phone-grid-wrap|wheel'](ev({ ctrlKey: false, shiftKey: false, deltaY: -120, currentTarget: { scrollHeight: 100, clientHeight: 100 } }));
-  assert.equal(ctx.phonePage, 1, '向上应回退一页');
+  assert.equal(ctx.phonePage, 2, '向上应回退一页');
 
   // 网格可滚动时保留原生滚动，不翻页
   const before = ctx.phonePage;
@@ -199,9 +199,9 @@ test('分页③：三种入口（点击 / 滚轮 / 方向键）都真实调用 s
 
   // ← → 方向键
   handlers['document|keydown'](ev({ key: 'ArrowRight', target: { tagName: 'BODY' } }));
-  assert.equal(ctx.phonePage, 2, '→ 应前进一页');
+  assert.equal(ctx.phonePage, 3, '→ 应前进一页');
   handlers['document|keydown'](ev({ key: 'ArrowLeft', target: { tagName: 'BODY' } }));
-  assert.equal(ctx.phonePage, 1, '← 应后退一页');
+  assert.equal(ctx.phonePage, 2, '← 应后退一页');
 
   // 输入框 / 移动模式 / 非手机 tab 下方向键不应翻页
   const guard = ctx.phonePage;
@@ -333,7 +333,7 @@ test('图标②：iconData 全链路 pick→add→落档→normalize→decorate 
     const picked = { name: '汽水音乐', target: 'D:\\Apps\\Soda.exe', iconData: ICON_DATA };
     const added = svc.addShortcut({ name: picked.name, target: picked.target, iconData: picked.iconData });
     const slot = added.state.phone.slots['shortcut-soda'] || added.state.phone.slots[Object.keys(added.state.phone.slots).find((k) => k.startsWith('shortcut-'))];
-    assert.ok(Number.isInteger(slot) && slot >= 0 && slot < 24, '新增快捷方式槽位应在 0..23');
+    assert.ok(Number.isInteger(slot) && slot >= 0 && slot < 48, '新增快捷方式槽位应在 0..47');
 
     // 落盘 + 重启（normalizeState）保留图标
     const disk = JSON.parse(fs.readFileSync(path.join(dir, 'companion.json'), 'utf8'));

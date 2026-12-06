@@ -76,6 +76,8 @@ const { createDungeonService } = require('./dungeon');
 const { createStoreDownloadService } = require('./store-download');
 // v3.8.2 快捷方式中文名：读取 exe 版本资源里的中文描述（Base64 防乱码，依赖可注入）。
 const { createExeInfoService } = require('./exe-info');
+// v3.8.4 加速球遥测：CPU 温度只读采集（多源探测 + 失败降级，依赖可注入）。
+const { createTelemetryService } = require('./telemetry');
 // v3.6.0 联机对战：协议 / 传输 / 会话 / 战绩 / 配置（纯 Node，ws 惰性 require，全部依赖可注入）。
 const { createPvpIpc } = require('./pvp-ipc');
 // v3.8.0 加速悬浮球：安全的后台进程清理（PowerShell 只读快照 + taskkill，依赖可注入）。
@@ -403,6 +405,13 @@ function boostService(deps) {
   if (deps.boost) return deps.boost;
   if (!deps._boost) deps._boost = createBoostService({});
   return deps._boost;
+}
+
+/** 惰性获取遥测服务（CPU 温度，依赖可注入，便于单测）。 */
+function telemetryService(deps) {
+  if (deps.telemetry) return deps.telemetry;
+  if (!deps._telemetry) deps._telemetry = createTelemetryService({});
+  return deps._telemetry;
 }
 
 /** 最近一次清理结果（只在内存中，用于悬浮球回显，不落盘）。 */
@@ -874,6 +883,8 @@ function registerAll(deps = {}) {
       return { moved: true };
     }
     if (action === 'preview') return await boostService(deps).preview({ excludePids: [process.pid] });
+    // v3.8.4：CPU 温度只读遥测。无传感器时返回 available:false，绝不编造数字。
+    if (action === 'telemetry') return await telemetryService(deps).read();
     if (action === 'clean') {
       lastBoostResult = await boostService(deps).clean({ excludePids: [process.pid] });
       return lastBoostResult;
@@ -1369,6 +1380,12 @@ function registerAll(deps = {}) {
         const errorText = await shell.openPath(target);
         return { opened: !errorText, error: errorText || '' };
       }
+      // v3.8.4：手机桌面分类文件夹（复用 companion:action 单一通道，不新增 IPC）。
+      case 'folderCreate': return svc.createFolder({ name: p.name });
+      case 'folderRename': return svc.renameFolder(p.folderId, p.name);
+      case 'folderDelete': return svc.deleteFolder(p.folderId);
+      case 'folderAddApp': return svc.addAppToFolder(p.appId, p.folderId);
+      case 'folderRemoveApp': return svc.removeAppFromFolder(p.appId);
       // v2.6.0 引入、v2.8.0 扩展：无框窗的窗口控制复用本白名单，不新增 IPC 通道。
       // target 可选（缺省 companion），工具窗传各自 id；白名单校验见 resolveControlWindow。
       case 'windowMin': {

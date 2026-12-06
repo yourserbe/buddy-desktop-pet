@@ -78,7 +78,7 @@ test('目录完整性：24 件纪念物唯一、稀有度合法、6 级好感递
   assert.equal(new Set(PHONE_APPS.map((app) => app.id)).size, 22, '应用 id 不得重复');
   assert.ok(PHONE_SYSTEM_APPS.every((app) => app.system === true), '四系统软件必须标 system');
   assert.equal(PHONE_SYSTEM_APPS.find((app) => app.id === 'store').name, '应用商城', '「应用」须已改名');
-  assert.equal(PHONE_SLOTS, 24);
+  assert.equal(PHONE_SLOTS, 48);
   assert.equal(BAG_SLOTS, 45);
   assert.equal(BAG_COLS, 9);
   assert.equal(FILE_VERSION, 1);
@@ -125,7 +125,7 @@ test('全新存档：四系统软件按 0..3 出厂排布，视图一次下发�
     assert.equal(v.phone.apps.length, 22);
     assert.equal(v.phone.system.length, 4);
     assert.equal(v.phone.downloadable.length, 18);
-    assert.equal(v.phone.slotCount, 24);
+    assert.equal(v.phone.slotCount, 48);
     assert.equal(v.bagSlots, 45);
     assert.equal(v.levels.length, 6);
     assert.equal(v.level.name, '初识');
@@ -428,7 +428,7 @@ test('移动应用：空位直接落位，目标已占用则两应用交换', ()
     assert.equal(svc.state().phone.slots.chat, 9);
     assert.equal(svc.state().phone.slots.game, 0, '被挤到 chat 原来的位置');
 
-    assert.throws(() => svc.moveApp('game', 24), /位置不合法/);
+    assert.throws(() => svc.moveApp('game', 48), /位置不合法/);
     assert.throws(() => svc.moveApp('game', -1), /位置不合法/);
     assert.throws(() => svc.moveApp('game', 1.5), /位置不合法/);
     assert.throws(() => svc.moveApp('game', 'x'), /位置不合法/);
@@ -893,7 +893,7 @@ test('v2.1.0 版本一致：package.json / APP_VERSION / 关于页逐字对齐',
   const pkg = JSON.parse(read('package.json'));
   const comp = read('renderer/companion/companion.js');
   const version = pkg.version;
-  assert.equal(version, '3.8.3', 'package.json 版本应与应用当前版本一致');
+  assert.equal(version, '3.8.4', 'package.json 版本应与应用当前版本一致');
   assert.ok(comp.includes(`const APP_VERSION = '${version}';`), '关于页版本必须与 package.json 逐字一致');
   assert.ok(comp.includes("setKv('版本', APP_VERSION)"), '关于页须显示当前版本');
 });

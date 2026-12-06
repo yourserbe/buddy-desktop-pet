@@ -63,11 +63,14 @@
           <div class="phone-grid" id="phone-grid" role="grid" aria-label="手机桌面应用"></div>
         </div>
 
-        <!-- v3.8.2 UI：可点击的真实分页（3 页，槽位索引仍沿用 0..23 的数据模型）。 -->
+        <!-- v3.8.4 UI：可点击的真实分页（6 页 × 8 个 = 48 槽位，槽位索引不变）。 -->
         <div class="page-dots" id="page-dots" role="tablist" aria-label="手机桌面分页">
           <button class="page-dot is-active" type="button" role="tab" data-page="0" aria-label="第 1 页" aria-selected="true" tabindex="0"><i class="is-active"></i></button>
           <button class="page-dot" type="button" role="tab" data-page="1" aria-label="第 2 页" aria-selected="false" tabindex="-1"><i></i></button>
           <button class="page-dot" type="button" role="tab" data-page="2" aria-label="第 3 页" aria-selected="false" tabindex="-1"><i></i></button>
+          <button class="page-dot" type="button" role="tab" data-page="3" aria-label="第 4 页" aria-selected="false" tabindex="-1"><i></i></button>
+          <button class="page-dot" type="button" role="tab" data-page="4" aria-label="第 5 页" aria-selected="false" tabindex="-1"><i></i></button>
+          <button class="page-dot" type="button" role="tab" data-page="5" aria-label="第 6 页" aria-selected="false" tabindex="-1"><i></i></button>
         </div>
 
         <form class="phone-search" id="phone-search" autocomplete="off">
@@ -679,13 +682,15 @@
           <button class="ctx-item" type="button" data-ctx="move">↔ 编辑位置</button>
           <button class="ctx-item is-hidden" type="button" id="ctx-autoname" data-ctx="autoname">⚙ 自动识别中文名</button>
           <button class="ctx-item is-hidden" type="button" id="ctx-rename" data-ctx="rename">✎ 重命名</button>
-          <button class="ctx-item" type="button" data-ctx="remove">✕ 移除应用</button>
+          <button class="ctx-item is-hidden" type="button" id="ctx-folder-delete" data-ctx="folderDelete">✕ 删除文件夹</button>
+          <button class="ctx-item" type="button" id="ctx-remove" data-ctx="remove">✕ 移除应用</button>
           <button class="ctx-item ctx-cancel" type="button" data-ctx="cancel">取消</button>
         </div>
         <!-- 桌面空白处右键：添加用户自己的软件快捷方式 -->
         <div class="ctx-menu is-hidden" id="ctx-empty" role="menu">
           <div class="ctx-title">桌面</div>
           <button class="ctx-item" type="button" id="ctx-add-shortcut">＋ 添加快捷方式</button>
+          <button class="ctx-item" type="button" id="ctx-new-folder">▣ 新建文件夹</button>
           <button class="ctx-item ctx-cancel" type="button" id="ctx-empty-cancel">取消</button>
         </div>
         <!-- v3.8.2：快捷方式重命名（页面内输入，替代 Electron 下不稳定的 window.prompt） -->
@@ -699,7 +704,22 @@
             </div>
           </div>
         </div>
-        <div class="edit-banner is-hidden" id="edit-banner">点一个格子，把应用放到那儿（点已有应用则交换）· <button id="edit-cancel" type="button">取消</button></div>
+        <!-- v3.8.4：分类文件夹展开面板（页面内弹层，不依赖系统弹窗） -->
+        <div class="folder-sheet is-hidden" id="folder-sheet" role="dialog" aria-modal="true" aria-label="文件夹内容">
+          <div class="folder-card">
+            <div class="folder-head">
+              <b id="folder-title">文件夹</b>
+              <button class="folder-close" id="folder-close" type="button" aria-label="关闭文件夹">✕</button>
+            </div>
+            <div class="folder-grid" id="folder-grid"></div>
+            <p class="folder-hint" id="folder-hint">点应用即可打开；点「移出」放回桌面。</p>
+            <div class="folder-actions">
+              <button class="folder-rename" id="folder-rename" type="button">✎ 重命名</button>
+              <button class="folder-delete" id="folder-delete" type="button">✕ 删除文件夹</button>
+            </div>
+          </div>
+        </div>
+        <div class="edit-banner is-hidden" id="edit-banner">点一个格子，把应用放到那儿（点已有应用则交换；拖到文件夹上则收进文件夹）· <button id="edit-cancel" type="button">取消</button></div>
       </div>
     </section>
 

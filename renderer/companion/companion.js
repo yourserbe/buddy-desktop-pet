@@ -39,13 +39,13 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.3';
+const APP_VERSION = '3.8.4';
 /**
- * v3.8.3 UI：手机桌面「视图分页」。数据模型仍是 24 个槽位（4×6），
- * 此处只决定一次渲染哪些槽位：24 ÷ 3 = 每页 8 个（4 列 × 2 行）。
- * 槽位 id → slot 的持久化索引完全不变，移动 / 右键 / 搜索照旧。
+ * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
+ * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
+ * 文件夹同样占一个槽位，内部可收纳多个应用；槽位索引与移动 / 右键逻辑保持兼容。
  */
-const PHONE_PAGE_COUNT = 3;
+const PHONE_PAGE_COUNT = 6;
 const PHONE_SLOTS_PER_PAGE = 8;
 /** 聊天快捷短语与表情（纯展示数据，零外部素材）。 */
 const CHAT_QUICK = Object.freeze(['在吗？', '讲个笑话', '今天天气怎么样', '帮我找文件']);
@@ -117,11 +117,15 @@ let petAppearance = null;
 let weather = null;
 let moveAppId = '';
 let ctxAppId = '';
-/** v3.8.2：正在重命名的快捷方式 id（空串表示输入层未打开）。 */
+/** v3.8.4：当前右键的文件夹 id（与应用右键互斥）。 */
+let ctxFolderId = '';
+/** v3.8.2：正在重命名的快捷方式 / 文件夹 id（空串表示输入层未打开）。 */
 let renameTargetId = '';
 let searchText = '';
-/** v3.8.3 UI：当前手机桌面视图页（0-based，仅视图状态，不入档）。 */
+/** v3.8.4 UI：当前手机桌面视图页（0-based，6 页 × 8 个 = 48 槽位）。 */
 let phonePage = 0;
+/** v3.8.4：当前展开的文件夹 id（空串表示未展开）。 */
+let openFolderId = '';
 let toastTimer = null;
 let themeReady = false;
 let currentThemeColors = { ...THEME_PRESETS['deep-space'] };
@@ -467,8 +471,38 @@ function safeIconData(value) {
   return value;
 }
 
+/** v3.8.4：文件夹图标的 2×2 预览（只读主进程下发的应用目录）。 */
+function folderMiniHtml(folder, apps) {
+  const ids = Array.isArray(folder.appIds) ? folder.appIds.slice(0, 4) : [];
+  const parts = ids.map((id) => {
+    const app = apps.get(id);
+    if (!app) return '<span class="folder-mini is-placeholder"></span>';
+    const icon = safeIconData(app.iconData);
+    const inner = icon
+      ? `<img src="${escapeHtml(icon)}" alt="" draggable="false" />`
+      : escapeHtml(app.glyph);
+    return `<span class="folder-mini" style="--app-color:${escapeHtml(app.color)}">${inner}</span>`;
+  });
+  while (parts.length < 4) parts.push('<span class="folder-mini is-placeholder"></span>');
+  return parts.join('');
+}
+
+/** v3.8.4：渲染一个占 1 个槽位的分类文件夹。 */
+function folderTileHtml(folder, apps, target) {
+  const count = Array.isArray(folder.appIds) ? folder.appIds.length : 0;
+  const badge = count ? `<span class="folder-count">${count}</span>` : '';
+  return `<div class="phone-slot${target}" data-slot="${folder.slot}">
+    <button class="phone-folder" type="button" data-folder-id="${escapeHtml(folder.id)}" draggable="false"
+            title="${escapeHtml(folder.name)}（点击打开 · 右键编辑 · 拖入应用归类）">
+      ${folderMiniHtml(folder, apps)}
+      <span class="app-label">${escapeHtml(folder.name)}</span>
+      ${badge}
+    </button>
+  </div>`;
+}
+
 /**
- * 重绘当前视图页的桌面槽位（4 列 × 2 行），含编辑高亮、搜索过滤与真实 exe 图标。
+ * 重绘当前视图页的桌面槽位（4 列 × 2 行），含编辑高亮、搜索过滤、真实 exe 图标与分类文件夹。
  * 注意：只重绘 #phone-grid，绝不动 .phone-grid-wrap 里的 launcher。
  */
 function renderPhone() {
@@ -487,10 +521,19 @@ function renderPhone() {
   for (const [id, slot] of Object.entries(slots)) {
     if (apps.has(id) && Number.isInteger(slot)) bySlot.set(slot, { id, app: apps.get(id) });
   }
+  const folderBySlot = new Map();
+  for (const folder of (Array.isArray(s.phone.folders) ? s.phone.folders : [])) {
+    if (Number.isInteger(folder.slot)) folderBySlot.set(folder.slot, folder);
+  }
   const parts = [];
   for (let i = start; i < end; i += 1) {
     const entry = bySlot.get(i);
+    const folder = folderBySlot.get(i);
     const target = moveAppId ? ' is-target' : '';
+    if (folder) {
+      parts.push(folderTileHtml(folder, apps, target));
+      continue;
+    }
     if (!entry) {
       parts.push(`<div class="phone-slot is-empty${target}" data-slot="${i}"></div>`);
       continue;
@@ -503,8 +546,8 @@ function renderPhone() {
       ? `<img class="app-icon-img" src="${escapeHtml(iconData)}" alt="" draggable="false" />`
       : '';
     parts.push(`<div class="phone-slot${target}" data-slot="${i}">
-      <button class="phone-app${dim}${moving}" type="button" data-app-id="${escapeHtml(entry.id)}"
-              title="${escapeHtml(app.name)}（左键打开 · 右键编辑）">
+      <button class="phone-app${dim}${moving}" type="button" data-app-id="${escapeHtml(entry.id)}" draggable="true"
+              title="${escapeHtml(app.name)}（左键打开 · 右键编辑 · 拖到文件夹归类）">
         <span class="app-icon${icon ? ' has-icon-img' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${icon}<span class="app-glyph">${escapeHtml(app.glyph)}</span></span>
         <span class="app-label">${escapeHtml(app.name)}</span>
       </button>
@@ -544,10 +587,14 @@ function showCtx(appId, x, y) {
   ctxAppId = appId;
   const menu = $('#ctx-menu');
   const shell = $('.phone-shell');
+  ctxFolderId = '';
   $('#ctx-title').textContent = app.name;
-  const removeBtn = menu.querySelector('[data-ctx="remove"]');
+  const removeBtn = menu.querySelector('#ctx-remove');
   removeBtn.disabled = Boolean(app.system);
   removeBtn.textContent = app.system ? '✕ 自带软件不可移除' : '✕ 移除应用';
+  removeBtn.classList.remove('is-hidden');
+  menu.querySelector('[data-ctx="move"]').classList.remove('is-hidden');
+  menu.querySelector('#ctx-folder-delete').classList.add('is-hidden');
   // v3.8.2：只有用户自建快捷方式才能改名 / 重新识别中文名（内置应用名称固定）。
   for (const id of ['#ctx-rename', '#ctx-autoname']) {
     const btn = menu.querySelector(id);
@@ -559,6 +606,73 @@ function showCtx(appId, x, y) {
   const mh = menu.offsetHeight || 120;
   menu.style.left = `${Math.max(6, Math.min(x - rect.left, rect.width - mw - 6))}px`;
   menu.style.top = `${Math.max(6, Math.min(y - rect.top, rect.height - mh - 6))}px`;
+}
+
+/** v3.8.4：文件夹右键菜单（只给重命名 / 删除，不给「编辑位置」）。 */
+function showFolderCtx(folderId, x, y) {
+  const folder = currentState && currentState.phone.folders.find((entry) => entry.id === folderId);
+  if (!folder) return;
+  hideCtx();
+  ctxFolderId = folderId;
+  const menu = $('#ctx-menu');
+  const shell = $('.phone-shell');
+  if (!menu || !shell) return;
+  $('#ctx-title').textContent = folder.name;
+  menu.querySelector('[data-ctx="move"]').classList.add('is-hidden');
+  menu.querySelector('#ctx-autoname').classList.add('is-hidden');
+  menu.querySelector('#ctx-rename').classList.remove('is-hidden');
+  menu.querySelector('#ctx-folder-delete').classList.remove('is-hidden');
+  menu.querySelector('#ctx-remove').classList.add('is-hidden');
+  menu.classList.remove('is-hidden');
+  const rect = shell.getBoundingClientRect();
+  const mw = menu.offsetWidth || 146;
+  const mh = menu.offsetHeight || 120;
+  menu.style.left = `${Math.max(6, Math.min(x - rect.left, rect.width - mw - 6))}px`;
+  menu.style.top = `${Math.max(6, Math.min(y - rect.top, rect.height - mh - 6))}px`;
+}
+
+/** v3.8.4：关闭文件夹展开面板（幂等）。 */
+function closeFolderSheet() {
+  openFolderId = '';
+  $('#folder-sheet')?.classList.add('is-hidden');
+}
+
+/** v3.8.4：重绘文件夹展开面板（只读主进程下发的状态）。 */
+function renderFolderSheet() {
+  if (!openFolderId || !currentState) return;
+  const folder = currentState.phone.folders.find((entry) => entry.id === openFolderId);
+  if (!folder) { closeFolderSheet(); return; }
+  const title = $('#folder-title');
+  if (title) title.textContent = folder.name;
+  const grid = $('#folder-grid');
+  if (!grid) return;
+  const apps = new Map(currentState.phone.apps.map((app) => [app.id, app]));
+  const items = (folder.appIds || []).map((id) => {
+    const app = apps.get(id);
+    if (!app) return '';
+    const icon = safeIconData(app.iconData);
+    const iconHtml = icon
+      ? `<img class="app-icon-img" src="${escapeHtml(icon)}" alt="" draggable="false" /><span class="app-glyph">${escapeHtml(app.glyph)}</span>`
+      : `<span class="app-glyph">${escapeHtml(app.glyph)}</span>`;
+    return `<div class="folder-item">
+      <button class="phone-app" type="button" data-open-folder-app="${escapeHtml(id)}" title="打开 ${escapeHtml(app.name)}">
+        <span class="app-icon${icon ? ' has-icon-img' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${iconHtml}</span>
+        <span class="app-label">${escapeHtml(app.name)}</span>
+      </button>
+      <button class="folder-remove" type="button" data-remove-folder-app="${escapeHtml(id)}">移出</button>
+    </div>`;
+  }).filter(Boolean);
+  grid.innerHTML = items.length ? items.join('')
+    : '<div class="folder-empty">文件夹还是空的，把桌面应用拖进来吧。</div>';
+}
+
+/** v3.8.4：展开文件夹。 */
+function openFolderSheet(folderId) {
+  const folder = currentState && currentState.phone.folders.find((entry) => entry.id === folderId);
+  if (!folder) return;
+  openFolderId = folderId;
+  renderFolderSheet();
+  $('#folder-sheet')?.classList.remove('is-hidden');
 }
 
 /**
@@ -615,8 +729,29 @@ async function submitRename() {
   const name = String((input && input.value) || '').trim().slice(0, limit);
   if (!target || !name) { closeRenameInput(); return; }
   const isRole = target.startsWith('role:');
-  const id = isRole ? target.slice('role:'.length) : target;
+  const isFolder = target.startsWith('folder:');
+  const id = isRole ? target.slice('role:'.length)
+    : isFolder ? target.slice('folder:'.length) : target;
   closeRenameInput();
+  if (isFolder) {
+    if (id === '__new__') {
+      const data = await act('folderCreate', { name });
+      if (data) {
+        renderAll();
+        focusPhoneSlot(Number(data.slot));
+        renderAll();
+        toast(`已创建文件夹「${name}」`);
+      }
+      return;
+    }
+    const data = await act('folderRename', { folderId: id, name });
+    if (data) {
+      renderAll();
+      if (openFolderId === id) renderFolderSheet();
+      toast(`已改名为「${name}」`);
+    }
+    return;
+  }
   if (isRole) {
     const result = await unwrap(window.buddyAPI.roleRename(id, name));
     const data = result.data || {};
@@ -663,6 +798,7 @@ async function downloadDrama(btn) {
 /** 隐藏右键菜单。 */
 function hideCtx() {
   ctxAppId = '';
+  ctxFolderId = '';
   $('#ctx-menu').classList.add('is-hidden');
   $('#ctx-empty')?.classList.add('is-hidden');
 }
@@ -3978,6 +4114,7 @@ function renderAchievements() {
 function renderAll() {
   renderWidgets();
   renderPhone();
+  if (openFolderId) renderFolderSheet();
   renderStore();
   renderBag();
   renderAchievements();
@@ -4064,14 +4201,46 @@ function bindEvents() {
     const slot = event.target.closest('.phone-slot');
     if (!slot) return;
     if (moveAppId) { moveToSlot(Number(slot.dataset.slot)); return; }
+    const folderBtn = event.target.closest('.phone-folder');
+    if (folderBtn) { openFolderSheet(folderBtn.dataset.folderId); return; }
     const appBtn = event.target.closest('.phone-app');
     if (appBtn) openAppById(appBtn.dataset.appId);
   });
   $('#phone-grid').addEventListener('contextmenu', (event) => {
     event.preventDefault();
+    const folderBtn = event.target.closest('.phone-folder');
+    if (folderBtn) { showFolderCtx(folderBtn.dataset.folderId, event.clientX, event.clientY); return; }
     const appBtn = event.target.closest('.phone-app');
     if (!appBtn) { showEmptyCtx(event.clientX, event.clientY); return; }
     showCtx(appBtn.dataset.appId, event.clientX, event.clientY);
+  });
+  // v3.8.4：把桌面应用拖到文件夹图标上即可归类（原生拖拽，不影响点击 / 右键）。
+  $('#phone-grid').addEventListener('dragstart', (event) => {
+    const appBtn = event.target.closest('.phone-app');
+    if (!appBtn || !event.dataTransfer) return;
+    event.dataTransfer.setData('text/plain', appBtn.dataset.appId || '');
+    event.dataTransfer.effectAllowed = 'move';
+  });
+  $('#phone-grid').addEventListener('dragover', (event) => {
+    const folderBtn = event.target.closest('.phone-folder');
+    if (!folderBtn || !event.dataTransfer) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    folderBtn.classList.add('is-drop-target');
+  });
+  $('#phone-grid').addEventListener('dragleave', (event) => {
+    const folderBtn = event.target.closest('.phone-folder');
+    if (folderBtn) folderBtn.classList.remove('is-drop-target');
+  });
+  $('#phone-grid').addEventListener('drop', async (event) => {
+    const folderBtn = event.target.closest('.phone-folder');
+    if (!folderBtn) return;
+    event.preventDefault();
+    folderBtn.classList.remove('is-drop-target');
+    const appId = event.dataTransfer && event.dataTransfer.getData('text/plain');
+    if (!appId) return;
+    const data = await act('folderAddApp', { appId, folderId: folderBtn.dataset.folderId });
+    if (data) { renderAll(); toast('已收进文件夹'); }
   });
   // v3.8.3 UI：真实翻页——分页点点击 / 滚轮 / ← → 三种入口共用 setPhonePage。
   $('#page-dots')?.addEventListener('click', (event) => {
@@ -4108,17 +4277,32 @@ function bindEvents() {
   });
   $('#ctx-empty')?.addEventListener('click', (event) => {
     if (event.target.closest('#ctx-empty-cancel')) { hideCtx(); return; }
-    if (event.target.closest('#ctx-add-shortcut')) { hideCtx(); addLocalShortcut(); }
+    if (event.target.closest('#ctx-add-shortcut')) { hideCtx(); addLocalShortcut(); return; }
+    if (event.target.closest('#ctx-new-folder')) {
+      hideCtx();
+      openRenameInput('folder:__new__', '', '输入文件夹名称（最多 20 字）', 20);
+    }
   });
   $('#store-local-add')?.addEventListener('click', () => { hideCtx(); addLocalShortcut(); });
   $('#ctx-menu').addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-ctx]');
     if (!btn) return;
     const action = btn.dataset.ctx;
-    // hideCtx 会清空 ctxAppId，先留一份再关菜单。
+    // hideCtx 会清空 ctxAppId / ctxFolderId，先留一份再关菜单。
     const appId = ctxAppId;
+    const folderId = ctxFolderId;
     hideCtx();
     if (action === 'move') { setMoveMode(true, appId); return; }
+    if (action === 'folderDelete' && folderId) {
+      const folder = currentState && currentState.phone.folders.find((entry) => entry.id === folderId);
+      const data = await act('folderDelete', { folderId });
+      if (data) {
+        if (openFolderId === folderId) closeFolderSheet();
+        renderAll();
+        toast(`已删除「${folder ? folder.name : '文件夹'}」，应用已回到桌面`);
+      }
+      return;
+    }
     if (action === 'autoname') {
       const app = currentState && currentState.phone.apps.find((item) => item.id === appId);
       if (!app || app.kind !== 'shortcut') return;
@@ -4128,6 +4312,11 @@ function bindEvents() {
       return;
     }
     if (action === 'rename') {
+      if (folderId) {
+        const folder = currentState && currentState.phone.folders.find((entry) => entry.id === folderId);
+        if (folder) openRenameInput(`folder:${folderId}`, folder.name, '输入文件夹名称（最多 20 字）', 20);
+        return;
+      }
       const app = currentState && currentState.phone.apps.find((item) => item.id === appId);
       if (!app || app.kind !== 'shortcut') return;
       openRenameInput(appId, app.name);
@@ -4146,6 +4335,33 @@ function bindEvents() {
   $('#rename-input')?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); submitRename(); }
     else if (event.key === 'Escape') { event.preventDefault(); closeRenameInput(); }
+  });
+  // v3.8.4：文件夹展开面板交互（打开 / 移出 / 重命名 / 删除）。
+  $('#folder-close')?.addEventListener('click', closeFolderSheet);
+  $('#folder-sheet')?.addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) closeFolderSheet();
+  });
+  $('#folder-grid')?.addEventListener('click', async (event) => {
+    const removeBtn = event.target.closest('[data-remove-folder-app]');
+    if (removeBtn) {
+      const appId = removeBtn.dataset.removeFolderApp;
+      const data = await act('folderRemoveApp', { appId });
+      if (data) { renderAll(); renderFolderSheet(); toast('已移回桌面'); }
+      return;
+    }
+    const appBtn = event.target.closest('[data-open-folder-app]');
+    if (appBtn) openAppById(appBtn.dataset.openFolderApp);
+  });
+  $('#folder-rename')?.addEventListener('click', () => {
+    if (!openFolderId || !currentState) return;
+    const folder = currentState.phone.folders.find((entry) => entry.id === openFolderId);
+    if (folder) openRenameInput(`folder:${folder.id}`, folder.name, '输入文件夹名称（最多 20 字）', 20);
+  });
+  $('#folder-delete')?.addEventListener('click', async () => {
+    if (!openFolderId) return;
+    const folderId = openFolderId;
+    const data = await act('folderDelete', { folderId });
+    if (data) { closeFolderSheet(); renderAll(); toast('文件夹已删除，应用已回到桌面'); }
   });
   $('#edit-cancel').addEventListener('click', () => setMoveMode(false));
 

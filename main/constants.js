@@ -138,7 +138,8 @@ const IPC = Object.freeze({
   // —— v3.7.1：更新状态推送（主进程 → 渲染层，不注册 handler）——
   UPDATER_EVENT: 'updater:event',
   // —— v3.8.0/3.8.1：加速悬浮球 + 进程管理（动作白名单：state / moveBy / preview / clean /
-  //     dragStart / dragEnd / list / kill / openTaskManager / closeTaskManager / disable）——
+  //     dragStart / dragEnd / list / kill / openTaskManager / closeTaskManager / disable /
+  //     v3.8.4 telemetry：CPU 温度只读遥测）——
   BOOST_ACTION: 'boost:action',
   // —— v3.8.2：漫剧下载进度推送（主进程 → 独立进度窗，不注册 handler）——
   STORE_DOWNLOAD_PROGRESS: 'store:downloadProgress',

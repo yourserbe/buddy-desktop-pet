@@ -132,7 +132,7 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
   transform: rotate(-4deg);
 }
 /* 只给普通内容元素抬层级；全屏应用 / 右键菜单 / 编辑横幅 / 重命名弹层保留自己的 absolute 定位 */
-.phone-shell > *:not(.phone-wallpaper):not(.app-view):not(.ctx-menu):not(.edit-banner):not(.rename-sheet) {
+.phone-shell > *:not(.phone-wallpaper):not(.app-view):not(.ctx-menu):not(.edit-banner):not(.rename-sheet):not(.folder-sheet) {
   position: relative; z-index: 1;
 }
 
@@ -221,6 +221,21 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
 .app-badge { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #f4453c; color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
 .phone-app.is-moving { outline: 2px solid var(--pet-primary); border-radius: 14px; }
 .phone-app.is-dim { opacity: .25; }
+/* v3.8.4：分类文件夹容器（占 1 个槽位，内部 2×2 预览 + 数量角标） */
+.phone-folder {
+  display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border: 1px solid rgba(255,255,255,.16); border-radius: 14px;
+  background: linear-gradient(145deg, rgba(var(--pet-primary-rgb), .26), rgba(var(--pet-primary-rgb), .10));
+  color: var(--ink); padding: 4px; position: relative;
+}
+.phone-folder:hover { border-color: var(--pet-primary); background: linear-gradient(145deg, rgba(var(--pet-primary-rgb), .38), rgba(var(--pet-primary-rgb), .16)); }
+.phone-folder:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 1px; }
+.folder-mini-grid { display: grid; grid-template-columns: repeat(2, 15px); grid-template-rows: repeat(2, 15px); gap: 2px; }
+.folder-mini { width: 15px; height: 15px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 9px; line-height: 1; background: rgba(255,255,255,.16); overflow: hidden; }
+.folder-mini img { width: 100%; height: 100%; object-fit: contain; }
+.folder-mini.is-placeholder { background: rgba(255,255,255,.06); }
+.folder-count { position: absolute; top: 3px; right: 5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: #f4453c; color: #fff; font-size: 9px; line-height: 14px; text-align: center; }
+.phone-folder.is-drop-target { border-color: #fff; box-shadow: 0 0 0 2px var(--pet-primary), 0 0 16px rgba(var(--pet-primary-rgb), .6); }
 
 .page-dots { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 6px 0 5px; min-height: 16px; }
 .page-dots i { display: block; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.4); transition: width .15s, background .15s, transform .15s; }
@@ -362,6 +377,22 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
 .rename-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .rename-actions button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 11px; }
 .rename-actions .rename-save { border-color: var(--pet-primary); background: rgba(var(--pet-primary-rgb), .24); color: var(--pet-primary); }
+/* v3.8.4：文件夹展开面板（页面内弹层） */
+.folder-sheet { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(8, 7, 16, .72); }
+.folder-card { width: min(320px, calc(100% - 28px)); max-height: calc(100% - 40px); overflow-y: auto; padding: 13px; border: 1px solid var(--line); border-radius: 14px; background: #241e35; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+.folder-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.folder-head b { font-size: 13px; color: var(--ink); }
+.folder-close { border: 0; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+.folder-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 6px; }
+.folder-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: rgba(255,255,255,.05); }
+.folder-item .app-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
+.folder-item .app-label { font-size: 9.5px; max-width: 88px; }
+.folder-remove { border: 0; border-radius: 7px; padding: 2px 7px; background: rgba(var(--pet-primary-rgb), .22); color: var(--ink); font-size: 9px; cursor: pointer; }
+.folder-empty { grid-column: 1 / -1; padding: 18px 8px; text-align: center; color: var(--muted); font-size: 11px; }
+.folder-hint { margin: 10px 0 0; color: var(--muted); font-size: 9.5px; text-align: center; }
+.folder-actions { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+.folder-actions button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 10.5px; cursor: pointer; }
+.folder-actions .folder-delete { border-color: var(--danger); color: var(--danger); }
 
 /* ───────────────── 物品栏 / 赠送 ───────────────── */
 #page-bag { display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; background: linear-gradient(180deg, #171326, #100d1c); scrollbar-width: thin; }

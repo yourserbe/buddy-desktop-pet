@@ -260,7 +260,7 @@ test('静态契约：preload API / 设置开关 / 悬浮球页面 / IPC 白名�
 
   assert.ok(preload.includes('boostAction: (action, payload)'));
   for (const action of ['state', 'moveBy', 'preview', 'clean', 'disable',
-    'dragStart', 'dragEnd', 'list', 'kill', 'openTaskManager', 'closeTaskManager']) {
+    'dragStart', 'dragEnd', 'list', 'kill', 'openTaskManager', 'closeTaskManager', 'telemetry']) {
     assert.ok(ipc.includes(`action === '${action}'`), `boost:action 缺少动作 ${action}`);
   }
   assert.ok(html.includes('data-set-toggle="boostBallEnabled"'), '设置页缺少加速球开关');

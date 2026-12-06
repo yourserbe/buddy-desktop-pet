@@ -1106,6 +1106,9 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
       clean: async () => { cleanCalls += 1; return { killed: [{ pid: 7, name: 'A.exe' }], killedMb: 10 }; },
       list: async () => ({ processCount: 2, processes: [{ pid: 31, name: 'svchost.exe', system: true }, { pid: 32, name: 'App.exe', system: false }] }),
       kill: async (pid) => ({ pid, ok: true })
+    },
+    telemetry: {
+      read: async () => ({ available: true, celsius: 52, source: 'wmi', reason: null })
     }
   });
 
@@ -1123,6 +1126,11 @@ test('v3.8.0：boost:action 白名单——预览只读、清理可回执、关�
   const preview = await invoke('preview');
   assert.equal(preview.data.count, 2);
   assert.equal(cleanCalls, 0, 'preview 不得清理进程');
+
+  // v3.8.4：CPU 温度只读遥测走独立服务，不得触发任何清理。
+  const telemetry = await invoke('telemetry');
+  assert.equal(telemetry.data.celsius, 52);
+  assert.equal(cleanCalls, 0, 'telemetry 只读，不得清理进程');
 
   const clean = await invoke('clean');
   assert.equal(clean.data.killed.length, 1);

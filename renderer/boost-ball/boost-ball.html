@@ -8,10 +8,18 @@
 </head>
 <body>
   <div class="ball-root" id="ball-root">
+    <!-- v3.8.4：玻璃拟态加速球，环形光带 + 呼吸动效；温度 / 帧率徽标内嵌。 -->
     <button class="ball" id="ball-clean" type="button" title="点击清理后台多余进程" aria-label="清理后台多余进程">
+      <span class="ball-halo" aria-hidden="true"></span>
+      <span class="ball-orbit" aria-hidden="true"></span>
       <span class="ball-ring" aria-hidden="true"></span>
-      <span class="ball-label" id="ball-label">加速</span>
-      <span class="ball-sub" id="ball-sub">点击清理</span>
+      <span class="ball-gloss" aria-hidden="true"></span>
+      <span class="ball-face">
+        <span class="ball-temp" id="ball-temp" title="CPU 温度">🌡 --°</span>
+        <span class="ball-label" id="ball-label">加速</span>
+        <span class="ball-sub" id="ball-sub">点击清理</span>
+        <span class="ball-fps" id="ball-fps" title="实时帧率">⚡ -- FPS</span>
+      </span>
     </button>
     <button class="ball-mini ball-manager" id="ball-manager" type="button" title="查看进程列表" aria-label="查看进程列表">☰</button>
     <button class="ball-mini ball-close" id="ball-close" type="button" title="关闭悬浮球" aria-label="关闭悬浮球">×</button>
