@@ -39,9 +39,9 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.2';
+const APP_VERSION = '3.8.3';
 /**
- * v3.8.2 UI：手机桌面「视图分页」。数据模型仍是 24 个槽位（4×6），
+ * v3.8.3 UI：手机桌面「视图分页」。数据模型仍是 24 个槽位（4×6），
  * 此处只决定一次渲染哪些槽位：24 ÷ 3 = 每页 8 个（4 列 × 2 行）。
  * 槽位 id → slot 的持久化索引完全不变，移动 / 右键 / 搜索照旧。
  */
@@ -120,7 +120,7 @@ let ctxAppId = '';
 /** v3.8.2：正在重命名的快捷方式 id（空串表示输入层未打开）。 */
 let renameTargetId = '';
 let searchText = '';
-/** v3.8.2 UI：当前手机桌面视图页（0-based，仅视图状态，不入档）。 */
+/** v3.8.3 UI：当前手机桌面视图页（0-based，仅视图状态，不入档）。 */
 let phonePage = 0;
 let toastTimer = null;
 let themeReady = false;
@@ -4073,7 +4073,7 @@ function bindEvents() {
     if (!appBtn) { showEmptyCtx(event.clientX, event.clientY); return; }
     showCtx(appBtn.dataset.appId, event.clientX, event.clientY);
   });
-  // v3.8.2 UI：真实翻页——分页点点击 / 滚轮 / ← → 三种入口共用 setPhonePage。
+  // v3.8.3 UI：真实翻页——分页点点击 / 滚轮 / ← → 三种入口共用 setPhonePage。
   $('#page-dots')?.addEventListener('click', (event) => {
     const dot = event.target.closest('[data-page]');
     if (dot) setPhonePage(Number(dot.dataset.page));

@@ -1344,7 +1344,7 @@ function registerAll(deps = {}) {
           const service = exeInfoService(deps);
           const detected = await service.displayName(target);
           if (detected && String(detected).trim()) name = String(detected).trim().slice(0, 40);
-          // v3.8.2 UI：真实 exe 图标随 picked 返回；提取失败仅回落通用字形。
+          // v3.8.3 UI：真实 exe 图标随 picked 返回；提取失败仅回落通用字形。
           if (typeof service.icon === 'function') iconData = await service.icon(target) || '';
         } catch { /* 读取版本信息 / 图标失败时回落文件名与通用字形，不阻断添加 */ }
         return { canceled: false, name, target, iconData };

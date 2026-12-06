@@ -17,7 +17,7 @@ const nodePath = require('node:path');
 
 const RUN_TIMEOUT_MS = 5000;
 const MAX_NAME_LENGTH = 40;
-/** v3.8.2 UI：单个 exe 图标缩放为 64×64 PNG，原始字节上限 32KB（base64 入 settings.json 约 44KB）。 */
+/** v3.8.3 UI：单个 exe 图标缩放为 64×64 PNG，原始字节上限 32KB（base64 入 settings.json 约 44KB）。 */
 const ICON_SIZE = 64;
 const MAX_ICON_BYTES = 32 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

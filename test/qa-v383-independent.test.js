@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * QA 独立验证（fresh eyes）——v3.8.2 三项 UI 改进。
+ * QA 独立验证（fresh eyes）——v3.8.3 三项 UI 改进。
  * 与工程师自测不同：本文件把渲染层真实函数体从源码抽取到 vm 沙箱中执行，
  * 用最小 DOM 桩驱动分页 / 图标 / 搜索 / 移动的真实行为，而非仅做静态正则核对。
  * 只读源码、零真实进程、零新增依赖、不触碰工程师实现。
@@ -32,7 +32,7 @@ function extractFn(src, name) {
   return m[0];
 }
 
-/** 抽取 bindEvents 内 v3.8.2 新增的事件绑定片段（不含后续「点菜单之外收起」）。 */
+/** 抽取 bindEvents 内 v3.8.3 新增的事件绑定片段（不含后续「点菜单之外收起」）。 */
 function extractPagerBindings(src) {
   const s = src.indexOf("$('#page-dots')?.addEventListener('click'");
   const e = src.indexOf('// 点菜单之外的任意位置收起', s);

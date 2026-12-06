@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * v3.8.2 UI 改进回归：手机桌面真翻页 / 本地添加按钮醒目化 / exe 真实图标。
+ * v3.8.3 UI 改进回归：手机桌面真翻页 / 本地添加按钮醒目化 / exe 真实图标。
  * 零新增依赖、零真实进程、零新增 IPC 通道；所有状态写入独立临时目录。
  */
 
@@ -24,7 +24,7 @@ function tmpDir(prefix) {
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 const ICON_DATA = `data:image/png;base64,${PNG_BYTES.toString('base64')}`;
 
-test('v3.8.2 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位数据模型不变', () => {
+test('v3.8.3 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位数据模型不变', () => {
   const html = read('renderer/companion/companion.html');
   const js = read('renderer/companion/companion.js');
   const css = read('renderer/companion/companion.css');
@@ -80,7 +80,7 @@ test('v3.8.2 UI ①：分页圆点是 3 个可点击 / 可聚焦的 tab，槽位
   assert.match(css, /\.phone-grid\.is-paged:only-child/);
 });
 
-test('v3.8.2 UI ②：添加本地软件按钮主色实底 + 六套画风覆盖，文案与 id 不变', () => {
+test('v3.8.3 UI ②：添加本地软件按钮主色实底 + 六套画风覆盖，文案与 id 不变', () => {
   const html = read('renderer/companion/companion.html');
   const css = read('renderer/companion/companion.css');
 
@@ -101,7 +101,7 @@ test('v3.8.2 UI ②：添加本地软件按钮主色实底 + 六套画风覆盖�
   }
 });
 
-test('v3.8.2 UI ③：exe 图标提取只走只读 PowerShell，输出受控 PNG data URL', async () => {
+test('v3.8.3 UI ③：exe 图标提取只走只读 PowerShell，输出受控 PNG data URL', async () => {
   assert.equal(ICON_SIZE, 64);
   const calls = [];
   const svc = createExeInfoService({
@@ -132,7 +132,7 @@ test('v3.8.2 UI ③：exe 图标提取只走只读 PowerShell，输出受控 PNG
   assert.equal(await otherOs.icon('C:\\Apps\\bad.exe'), '', '非 Windows 直接回落通用字形');
 });
 
-test('v3.8.2 UI ③：图标随 shortcutPick → shortcutAdd 落档，重启保留，坏数据回落', () => {
+test('v3.8.3 UI ③：图标随 shortcutPick → shortcutAdd 落档，重启保留，坏数据回落', () => {
   const dir = tmpDir('shortcut-icon-');
   try {
     const svc = createCompanionService({ dir, now: () => 123456 });
@@ -177,7 +177,7 @@ test('v3.8.2 UI ③：图标随 shortcutPick → shortcutAdd 落档，重启保�
   }
 });
 
-test('v3.8.2 UI ③：渲染层用真实图标 + 通用字形兜底，IPC 白名单仍复用旧通道', () => {
+test('v3.8.3 UI ③：渲染层用真实图标 + 通用字形兜底，IPC 白名单仍复用旧通道', () => {
   const js = read('renderer/companion/companion.js');
   const css = read('renderer/companion/companion.css');
   const ipc = read('main/ipc.js');

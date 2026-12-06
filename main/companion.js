@@ -167,7 +167,7 @@ const MAX_SHORTCUTS = 16;
 const MAX_TARGET_LENGTH = 600;
 const SHORTCUT_GLYPH = '▣';
 const SHORTCUT_COLOR = '#7c9bff';
-/** v3.8.2 UI：快捷方式图标仅接受受控 PNG data URL（64×64，原始 ≤32KB）。 */
+/** v3.8.3 UI：快捷方式图标仅接受受控 PNG data URL（64×64，原始 ≤32KB）。 */
 const ICON_DATA_PREFIX = 'data:image/png;base64,';
 const ICON_DATA_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_ICON_DATA_LENGTH = ICON_DATA_PREFIX.length + Math.ceil((32 * 1024) * 4 / 3) + 8;
