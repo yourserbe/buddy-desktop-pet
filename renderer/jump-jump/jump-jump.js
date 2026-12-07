@@ -500,11 +500,12 @@ window.addEventListener('keyup', (event) => {
 el.start.addEventListener('click', startGame);
 el.retry.addEventListener('click', startGame);
 
-// 标准窗口栏
+// 标准窗口栏：关闭直接关闭当前 BrowserWindow，和其余工具窗一致；
+// 最小化/最大化走主进程白名单，避免误关整个桌宠进程。
 document.querySelectorAll('.ui-winbar-ctl button').forEach((button) => {
   button.addEventListener('click', () => {
-    const action = button.classList.contains('ui-win-min') ? 'windowMin'
-      : button.classList.contains('ui-win-max') ? 'windowMax' : 'windowClose';
+    if (button.classList.contains('ui-win-close')) { window.close(); return; }
+    const action = button.classList.contains('ui-win-min') ? 'windowMin' : 'windowMax';
     try {
       window.buddyAPI?.companionAction?.(action, { target: 'jump-jump' });
     } catch { /* 窗口能力不可用时静默 */ }

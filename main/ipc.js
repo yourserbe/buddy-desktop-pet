@@ -1425,6 +1425,13 @@ function registerAll(deps = {}) {
         else if (!wasMaximized && typeof win.maximize === 'function') win.maximize();
         return { maximized: !wasMaximized, target: p.target || 'companion' };
       }
+      // v3.8.7：关闭与最小化/最大化同属无框窗口控制；目标不存在时静默成功，
+      // 避免重复点击已关闭窗口产生未处理异常。
+      case 'windowClose': {
+        const win = resolveControlWindow(deps, winMgr, p.target);
+        if (win && typeof win.close === 'function') win.close();
+        return { closed: true, target: p.target || 'companion' };
+      }
       // v3.7.5：陪伴中心置顶开关。只调 setAlwaysOnTop，不切页、不导航、不重建窗口，
       // 因此不会「顶掉」当前手机 / 背包页面；偏好落 settings，下次打开窗口仍生效。
       case 'windowPin': {

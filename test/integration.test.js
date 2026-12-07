@@ -1031,6 +1031,33 @@ test('v3.6.3：小肥鱼立绘是透明底 RGBA PNG，四角透明且主体不�
   assert.ok(ratio > 0.25 && ratio < 0.95, `不透明占比异常（${(ratio * 100).toFixed(1)}%），疑似白底或被抠穿`);
 });
 
+test('v3.8.7：windowClose 关闭目标工具窗口，不误关陪伴窗', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require('../main/constants');
+  const closed = [];
+  const gameWin = { isDestroyed: () => false, close: () => closed.push('jump-jump') };
+  const companionWin = { isDestroyed: () => false, close: () => closed.push('companion') };
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    winMgr: { send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {} },
+    store: { getSettings: () => ({ ai: { apiKey: '', model: '' }, indexDirs: [] }), maskSettings: () => ({ hasKey: false }) },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) },
+    companion: { state: () => ({ today: '2026-12-07' }) },
+    tools: {
+      TOOL_IDS: ['jump-jump'],
+      getToolWindow: (id) => id === 'jump-jump' ? gameWin : null,
+      getCompanionWindow: () => companionWin,
+      openCompanion: () => ({ opened: true, existing: true })
+    }
+  });
+  const invoke = (action, payload = {}) => ipcMain.handlers.get(IPC.COMPANION_ACTION)({}, { action, ...payload });
+  const result = await invoke('windowClose', { target: 'jump-jump' });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.closed, true);
+  assert.deepEqual(closed, ['jump-jump'], '只能关闭目标游戏窗口');
+});
+
 test('v3.7.5：windowPin 只切窗口层级并持久化，不切页、不导航', async () => {
   const ipcMain = makeIpcMain();
   const { IPC } = require('../main/constants');

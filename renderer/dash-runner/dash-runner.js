@@ -496,11 +496,11 @@ el.home.addEventListener('click', () => {
   renderCharacters();
 });
 
-// 标准窗口栏
+// 标准窗口栏：关闭当前游戏窗口，不退出桌宠主程序。
 document.querySelectorAll('.ui-winbar-ctl button').forEach((button) => {
   button.addEventListener('click', () => {
-    const action = button.classList.contains('ui-win-min') ? 'windowMin'
-      : button.classList.contains('ui-win-max') ? 'windowMax' : 'windowClose';
+    if (button.classList.contains('ui-win-close')) { window.close(); return; }
+    const action = button.classList.contains('ui-win-min') ? 'windowMin' : 'windowMax';
     try {
       window.buddyAPI?.companionAction?.(action, { target: 'dash-runner' });
     } catch { /* 窗口能力不可用时静默 */ }

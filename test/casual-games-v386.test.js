@@ -136,6 +136,7 @@ test('DASH-2 滑铲降低碰撞盒，且空中不能滑铲', () => {
   Dash.stepPlayer(player, 16, { slide: true });
   assert.equal(player.sliding, true);
   assert.equal(Dash.playerBox(player).h, Dash.SLIDE_HEIGHT);
+  assert.equal(Dash.playerBox(player).y, Dash.GROUND_Y - Dash.SLIDE_HEIGHT);
   for (let i = 0; i < 60; i += 1) Dash.stepPlayer(player, 16, {});
   assert.equal(player.sliding, false, '滑铲应自动结束');
 
@@ -143,6 +144,20 @@ test('DASH-2 滑铲降低碰撞盒，且空中不能滑铲', () => {
   Dash.stepPlayer(airborne, 16, { jump: true });
   Dash.stepPlayer(airborne, 16, { slide: true });
   assert.equal(airborne.sliding, false, '空中不得滑铲');
+});
+
+test('DASH-2b 空中碰撞盒跟随实时高度，不会隔空撞到地面障碍', () => {
+  const player = Dash.createPlayer('cat');
+  player.y = 300;
+  player.vy = 0;
+  const spike = { type: 'spike', x: Dash.PLAYER_X - 10, y: Dash.GROUND_Y - 22, w: 26, h: 22 };
+  const result = Dash.checkCollisions(player, [spike], [], [], 0, Dash.PLAYER_X);
+  assert.equal(result.hit, null, '角色已跳过地刺，不应按地面位置误判');
+  assert.equal(Dash.playerBox(player).y, 300, '碰撞盒 Y 必须等于角色实时 Y');
+
+  player.y = Dash.GROUND_Y - Dash.STAND_HEIGHT;
+  assert.equal(Dash.checkCollisions(player, [spike], [], [], 0, Dash.PLAYER_X).hit, spike,
+    '落回地面后仍应正常碰撞');
 });
 
 test('DASH-3 速度随距离递增，冲刺进一步加速且有上限', () => {
@@ -240,6 +255,20 @@ test('GAMES-2 游戏资源齐全、CSP 完整、零网络请求', () => {
     assert.ok(!script.includes('XMLHttpRequest'), '游戏不得联网');
     assert.ok(!script.includes('innerHTML'), '不得使用 innerHTML');
   }
+});
+
+test('GAMES-4 两款游戏的关闭按钮直接关闭当前窗口，最小化/最大化仍走白名单', () => {
+  for (const [dir, js, target] of [
+    ['jump-jump', 'jump-jump.js', 'jump-jump'],
+    ['dash-runner', 'dash-runner.js', 'dash-runner']
+  ]) {
+    const source = read(`renderer/${dir}/${js}`);
+    assert.match(source, /classList\.contains\('ui-win-close'\)\)\s*\{\s*window\.close\(\);\s*return;/);
+    assert.ok(source.includes(`{ target: '${target}' }`), '窗口控制必须指定当前游戏');
+    assert.doesNotMatch(source, /:\s*'windowClose'/, '关闭不得依赖缺失的 IPC 动作');
+  }
+  const ipc = read('main/ipc.js');
+  assert.match(ipc, /case 'windowClose':[\s\S]*?win\.close\(\)/, '主进程必须补齐 windowClose 白名单');
 });
 
 test('GAMES-3 逻辑模块是浏览器与测试共用的同一份 UMD 文件', () => {

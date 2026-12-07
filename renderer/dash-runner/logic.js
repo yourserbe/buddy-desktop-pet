@@ -105,7 +105,12 @@
    */
   function playerBox(player) {
     const height = player && player.sliding ? SLIDE_HEIGHT : STAND_HEIGHT;
-    return { x: PLAYER_X - 14, y: GROUND_Y - height, w: 28, h: height };
+    // 站立/跳跃必须跟随角色实时 Y，否则跳到空中仍按地面位置判定，会“隔空撞刺”。
+    // 滑铲只允许在地面发生，碰撞盒底部对齐地面，避免错误地悬在地面上方。
+    const sliding = Boolean(player && player.sliding);
+    const top = sliding ? GROUND_Y - SLIDE_HEIGHT
+      : (player && Number.isFinite(player.y) ? player.y : GROUND_Y - STAND_HEIGHT);
+    return { x: PLAYER_X - 14, y: top, w: 28, h: height };
   }
 
   /**
