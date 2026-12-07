@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.7';
+const APP_VERSION = '3.8.8';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
@@ -1728,7 +1728,7 @@ function renderSetDetail() {
         <button class="set-btn" type="button" data-set-action="update-check">立即检查更新</button>
         <button class="set-btn is-ghost${st.status === 'ready' ? '' : ' is-hidden'}" type="button" data-set-action="update-install">重启并安装</button>
       </div>
-      <p id="set-update-hint">检查到新版会自动在后台下载；下载完成后需要你点「重启并安装」才会安装，不会打断你正在做的事。</p>
+      <p id="set-update-hint">发现新版会弹窗提醒并自动下载；下载校验完成后倒计时 5 秒自动重启安装，也可点「稍后安装」取消本次。</p>
     </div>`;
   } else if (setDetailKey === 'about') {
     html = `<div class="set-panel"><h3>关于本机</h3>
@@ -1981,16 +1981,14 @@ async function handleSetAction(action) {
     if (result.ok && result.data) updaterState = result.data;
     renderSettings();
     renderSetDetail();
-    if (updaterState && updaterState.status === 'ready') toast('新版已下载完成，点「重启并安装」即可升级');
+    if (updaterState && updaterState.status === 'ready') toast('新版已下载完成，即将自动重启安装');
     else if (updaterState && updaterState.status === 'error') toast(`检查失败：${updaterState.error}`);
     else if (updaterState && updaterState.status === 'idle') toast('已是最新版本');
     return;
   }
   if (action === 'update-install') {
     if (typeof window.buddyAPI?.updaterAction !== 'function') return;
-    // 安装会重启应用，必须由用户显式点这个按钮触发；后台绝不自动安装。
-    const ok = window.confirm('现在重启并安装新版本吗？\n\n安装过程约需十几秒，期间桌宠会关闭。');
-    if (!ok) return;
+    // 手动按钮可立即安装；自动更新流程也会在倒计时结束后调用同一安装动作。
     const result = await unwrap(window.buddyAPI.updaterAction('install'));
     if (result.ok && result.data && result.data.ok) toast('正在安装新版本，桌宠即将重启…');
     else toast(`安装失败：${(result.data && result.data.error) || (result.error && result.error.message) || '未知错误'}`);
@@ -4186,13 +4184,13 @@ function bindEvents() {
     syncThemeInputs();
   });
 
-  // v3.7.1：自动更新状态推送。后台下载完成时主动提示，绝不自动重启。
+  // v3.8.8：自动更新状态推送；独立提醒窗口负责下载完成后的自动安装倒计时。
   window.buddyAPI.onUpdaterEvent?.((payload) => {
     const prev = updaterState ? updaterState.status : '';
     updaterState = payload || null;
     if (activeApp === 'settings') { renderSettings(); if (setDetailKey === 'update') renderSetDetail(); }
     if (updaterState && updaterState.status === 'ready' && prev !== 'ready') {
-      toast(`新版 v${updaterState.manifest ? updaterState.manifest.version : ''} 已下载完成 · 到「设置 → 自动更新」重启安装`);
+      toast(`新版 v${updaterState.manifest ? updaterState.manifest.version : ''} 已下载完成 · 即将自动重启安装`);
     }
   });
 

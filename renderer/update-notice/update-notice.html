@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>发现新版本</title>
+  <link rel="stylesheet" href="./update-notice.css" />
+</head>
+<body>
+  <main class="update-card">
+    <div class="badge">NEW</div>
+    <h1 id="title">发现新版本</h1>
+    <p class="subtitle" id="subtitle">新版正在后台下载，完成后会自动重启安装。</p>
+    <div class="progress" id="progress"><span></span></div>
+    <p class="status" id="status">正在准备更新…</p>
+    <div class="actions">
+      <button type="button" class="later" id="later">稍后安装</button>
+      <button type="button" class="primary" id="install">立即安装</button>
+    </div>
+  </main>
+  <script src="./update-notice.js"></script>
+</body>
+</html>

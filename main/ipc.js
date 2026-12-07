@@ -368,6 +368,66 @@ function fileInteractionService(deps) {
  * @returns {object} 更新服务
  */
 let sharedUpdater = null;
+let updateNoticeWindow = null;
+
+/** 把更新状态转发给独立提醒窗口（它不在 winMgr / 陪伴窗的广播范围内）。 */
+function sendToUpdateNotice(channel, payload) {
+  if (channel !== IPC.UPDATER_EVENT) return;
+  if (!updateNoticeWindow || updateNoticeWindow.isDestroyed()) return;
+  try {
+    updateNoticeWindow.webContents.send(channel, payload);
+  } catch { /* 推送失败不影响更新流程 */ }
+}
+
+function showUpdateNotice(payload) {
+  if (!electron.BrowserWindow) return;
+  if (updateNoticeWindow && !updateNoticeWindow.isDestroyed()) {
+    updateNoticeWindow.show();
+    // 窗口是复用的：重新检查更新时补发当前状态，避免界面停在上一轮的旧文案。
+    sendToUpdateNotice(IPC.UPDATER_EVENT, sharedUpdater ? sharedUpdater.getState() : payload);
+    return;
+  }
+  // 贴右下角（与桌宠同一侧），不遮挡屏幕中央的工作区。
+  let workArea = { x: 0, y: 0, width: 1280, height: 720 };
+  try {
+    const display = screen.getPrimaryDisplay();
+    if (display && display.workArea) workArea = display.workArea;
+  } catch { /* 取不到显示器时用默认工作区 */ }
+  const win = new electron.BrowserWindow({
+    width: 430,
+    height: 250,
+    useContentSize: true,
+    x: Math.round(workArea.x + workArea.width - 430 - 24),
+    y: Math.round(workArea.y + workArea.height - 250 - 24),
+    frame: false,
+    transparent: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: false
+    }
+  });
+  updateNoticeWindow = win;
+  win.once('closed', () => { updateNoticeWindow = null; });
+  // 窗口加载完成后再显示并补发一次状态：加载期间的 downloading / ready 事件
+  // 可能在渲染层注册监听之前就发出去了，漏接会让界面永远停在「正在准备更新」。
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    win.show();
+    sendToUpdateNotice(IPC.UPDATER_EVENT, sharedUpdater ? sharedUpdater.getState() : payload);
+  });
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'update-notice', 'update-notice.html'), {
+    query: { version: String(payload && payload.manifest ? payload.manifest.version : '') }
+  }).catch(() => {});
+}
 function updaterService(deps) {
   if (deps.updater) return deps.updater;
   if (!sharedUpdater) {
@@ -387,12 +447,25 @@ function updaterService(deps) {
         appVersion = electron.app.getVersion();
       }
     } catch { /* 读不到版本时按 0.0.0，任何新版都会被判为更新 */ }
+    const baseEmit = typeof deps.emit === 'function' ? deps.emit : () => {};
     sharedUpdater = createUpdaterService({
       userDataDir,
       currentVersion: appVersion,
       getUpdateDir: () => String(readGeneral().updateDir || ''),
       getUpdateUrl: () => String(readGeneral().updateUrl || ''),
-      emit: typeof deps.emit === 'function' ? deps.emit : () => {}
+      // 状态既要送到桌宠窗 / 陪伴窗（走宿主 emit），也要送到独立提醒窗口。
+      emit: (channel, payload) => {
+        baseEmit(channel, payload);
+        sendToUpdateNotice(channel, payload);
+      },
+      onNotice: showUpdateNotice,
+      onInstalled: () => {
+        // 安装器已脱离启动；给系统几百毫秒完成交接，再退出旧进程。
+        // NSIS oneClick 默认在安装结束后重新启动应用。
+        if (electron.app && typeof electron.app.quit === 'function') {
+          setTimeout(() => electron.app.quit(), 300).unref?.();
+        }
+      }
     });
   }
   return sharedUpdater;
@@ -1635,13 +1708,13 @@ function registerAll(deps = {}) {
     throw makeError(ERROR_CODES.E_INVALID_ARG, '未知的漫剧同步动作');
   });
 
-  // v3.7.1：本地目录 / 网址自动更新。动作白名单：check / download / install。
-  // install 会启动安装器并需要重启，因此只在此处显式暴露，绝不由后台自动触发。
+  // v3.8.8：本地目录 / 网址自动更新。check / download 均自动下载并安排安装。
   handle(IPC.UPDATER_ACTION, async (payload) => {
     const p = payload || {};
     const svc = updaterService(deps);
-    if (p.action === 'check') return svc.check();
-    if (p.action === 'download') return svc.download();
+    if (p.action === 'check') return svc.checkAndDownload({ autoInstall: true });
+    if (p.action === 'download') return svc.checkAndDownload({ autoInstall: true });
+    if (p.action === 'cancel-auto') return svc.cancelAutoInstall();
     if (p.action === 'install') return svc.installAndRestart();
     if (p.action === 'state') return svc.getState();
     throw makeError(ERROR_CODES.E_INVALID_ARG, '未知的更新动作');

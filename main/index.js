@@ -492,8 +492,8 @@ app.whenReady().then(() => {
   // v3.7.1：自动更新自检。**不进 deferStartup**（那是启动关键路径的错峰预算，
   // 契约限定总延时 ≤1500ms）；更新检查是低优先级长任务，单独延后 8 秒，
   // 等启动期重活全部跑完再开始，避免与文件索引抢磁盘。
-  // 只做「检查 + 后台下载」，**绝不自动安装或重启** —— 安装必须由用户在
-  // 「设置 → 自动更新」里点「重启并安装」触发。
+  // 发现新版先弹提醒，后台下载并校验；完成后倒计时 5 秒自动静默安装。
+  // 用户可在提醒窗口点「稍后安装」取消本次自动重启。
   const updateTimer = setTimeout(() => {
     try {
       const general = (store.getSettings() || {}).general || {};
@@ -502,7 +502,7 @@ app.whenReady().then(() => {
       // 必须传与 registerAll 相同的 deps（store + emit）：
       // 更新服务靠它读设置（更新源）与用户数据目录（暂存区），
       // 且模块级单例会缓存成同一实例，与界面操作共享状态。
-      ipc.getUpdaterService({ store, emit }).checkAndDownload().catch(() => {});
+      ipc.getUpdaterService({ store, emit }).checkAndDownload({ autoInstall: true }).catch(() => {});
     } catch { /* 自检失败不阻塞启动 */ }
   }, 8000);
   if (typeof updateTimer.unref === 'function') updateTimer.unref();

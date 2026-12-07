@@ -264,6 +264,50 @@ test('安装：spawn 抛错必须转为 error 状态而不是崩溃', async () =
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('自动更新：发现新版弹提醒，校验完成后倒计时自动静默安装', async () => {
+  const { svc, root, updateDir, spawned, events } = setup();
+  let notices = 0;
+  // 用独立实例注入倒计时与提醒回调，避免影响其它用例。
+  const auto = createUpdaterService({
+    userDataDir: path.join(root, 'user-data'),
+    currentVersion: '3.7.1',
+    getUpdateDir: () => updateDir,
+    autoInstallDelayMs: 20,
+    emit: (channel, payload) => events.push({ channel, payload }),
+    spawn: (cmd, args, opts) => { spawned.push({ cmd, args, opts }); return { unref() {} }; },
+    onNotice: () => { notices += 1; }
+  });
+  try {
+    publish(updateDir, { version: '3.8.0' });
+    const ready = await auto.checkAndDownload({ autoInstall: true });
+    assert.equal(ready.status, 'ready');
+    assert.equal(notices, 1, '发现新版必须弹提醒');
+    assert.ok(ready.autoInstallAt > Date.now(), '必须设置自动安装时间');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(spawned.length, 1, '倒计时结束必须自动启动安装器');
+    assert.equal(auto.getState().status, 'installing');
+  } finally {
+    auto.cancelAutoInstall();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('自动更新：点稍后安装必须取消倒计时但保留安装包', async () => {
+  const { svc, root, updateDir, spawned } = setup();
+  try {
+    publish(updateDir, { version: '3.8.0' });
+    await svc.checkAndDownload({ autoInstall: true });
+    const cancelled = svc.cancelAutoInstall();
+    assert.equal(cancelled.status, 'ready');
+    assert.equal(cancelled.autoInstallAt, 0);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(spawned.length, 0, '取消后不得自动安装');
+    assert.equal(svc.installAndRestart().ok, true, '仍允许用户手动安装');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('状态推送：每次状态变化都要发 updater:event', async () => {
   const { svc, root, updateDir, events } = setup();
   try {

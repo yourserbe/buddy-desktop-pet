@@ -17,7 +17,7 @@
  *     `.exe`；不接受清单里出现的任意路径（防 `..` 穿越、防指向别处）。
  *  3. **完整性校验**：复制/下载完成后按 `latest.yml` 里的 sha512 与 size 逐项校验，
  *     任何一项不符都判为失败并删除半成品，绝不把损坏的包交给系统安装。
- *  4. **不自动重启**：下载与校验全自动，安装与重启必须由用户显式确认。
+ *  4. **自动安装**：下载与校验全自动；就绪后倒计时自动静默安装，用户可取消本次。
  *  5. **受控网络边界**（网址模式）：只允许 http/https、不带账号密码、10 秒连接超时、
  *     清单 1MB / 安装包 300MB 上限、禁止跨域重定向；不请求任何第三方统计接口。
  *
@@ -171,6 +171,9 @@ function hashFile(filePath, fsImpl = nodeFs) {
  * @param {function} [deps.getUpdateDir] 读取用户配置的更新目录
  * @param {function} [deps.getUpdateUrl] 读取用户配置的更新清单网址
  * @param {function} [deps.now] 时间源
+ * @param {function} [deps.onNotice] 发现新版时弹出提醒窗口
+ * @param {function} [deps.onInstalled] 安装器成功启动后的收尾（退出旧进程）
+ * @param {number} [deps.autoInstallDelayMs] 下载完成后的自动安装倒计时
  * @returns {object} 更新服务
  */
 function createUpdaterService(deps = {}) {
@@ -182,6 +185,13 @@ function createUpdaterService(deps = {}) {
   const getUpdateUrl = typeof deps.getUpdateUrl === 'function' ? deps.getUpdateUrl : () => '';
   const currentVersion = String(deps.currentVersion || '0.0.0');
   const userDataDir = String(deps.userDataDir || '');
+  const onNotice = typeof deps.onNotice === 'function' ? deps.onNotice : () => {};
+  const onInstalled = typeof deps.onInstalled === 'function' ? deps.onInstalled : () => {};
+  const autoInstallDelayMs = Number.isFinite(deps.autoInstallDelayMs) ? Math.max(0, deps.autoInstallDelayMs) : 5000;
+  let autoInstallTimer = null;
+  let autoInstallAt = 0;
+  let autoInstallVersion = '';
+  let noticeShown = false;
 
   /** @type {{status: string, manifest: object|null, sourceFile: string, sourceUrl: string, localFile: string, error: string, checkedAt: number, mode: string}} */
   const state = {
@@ -192,6 +202,7 @@ function createUpdaterService(deps = {}) {
     localFile: '',
     error: '',
     checkedAt: 0,
+    autoInstallAt: 0,
     mode: '' // dir | url
   };
 
@@ -469,9 +480,32 @@ function createUpdaterService(deps = {}) {
     }
   }
 
+  /** 取消本次自动安装，保留下载好的安装包供用户手动安装。 */
+  function cancelAutoInstall() {
+    if (autoInstallTimer) clearTimeout(autoInstallTimer);
+    autoInstallTimer = null;
+    autoInstallAt = 0;
+    return setState({ autoInstallAt: 0 });
+  }
+
+  /** 下载校验完成后安排自动安装；重复调用不会产生多个定时器。 */
+  function scheduleAutoInstall() {
+    if (autoInstallTimer || state.status !== 'ready') return;
+    autoInstallVersion = state.manifest ? state.manifest.version : '';
+    autoInstallAt = Date.now() + autoInstallDelayMs;
+    setState({ autoInstallAt });
+    autoInstallTimer = setTimeout(() => {
+      autoInstallTimer = null;
+      autoInstallAt = 0;
+      if (state.status === 'ready' && (!state.manifest || state.manifest.version === autoInstallVersion)) {
+        installAndRestart();
+      }
+    }, autoInstallDelayMs);
+    if (typeof autoInstallTimer.unref === 'function') autoInstallTimer.unref();
+  }
+
   /**
-   * 启动安装包（NSIS 静默安装）并退出当前进程。
-   * 必须由用户显式确认后调用，绝不由后台自动触发。
+   * 启动安装包（NSIS 静默安装），成功后由宿主退出旧进程。
    * @returns {object} 结果
    */
   function installAndRestart() {
@@ -484,9 +518,13 @@ function createUpdaterService(deps = {}) {
         return { ok: false, error: '安装包不存在' };
       }
       // /S：NSIS 静默安装。detached + unref 让安装器脱离本进程生命周期。
+      if (autoInstallTimer) clearTimeout(autoInstallTimer);
+      autoInstallTimer = null;
+      autoInstallAt = 0;
       const child = spawnImpl(state.localFile, ['/S'], { detached: true, stdio: 'ignore' });
       if (typeof child.unref === 'function') child.unref();
-      setState({ status: 'installing', error: '' });
+      setState({ status: 'installing', autoInstallAt: 0, error: '' });
+      onInstalled();
       return { ok: true, file: state.localFile };
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
@@ -496,14 +534,26 @@ function createUpdaterService(deps = {}) {
   }
 
   /**
-   * 一步完成「检查 → 有新版就后台下载」。
-   * 供启动自检与手动检查共用。绝不自动安装。
+   * 一步完成「检查 → 提示 → 后台下载 → 倒计时自动安装」。
+   * @param {object} [options]
+   * @param {boolean} [options.autoInstall=false] 是否在下载完成后自动安装
    * @returns {Promise<object>} 最终状态
    */
-  async function checkAndDownload() {
+  async function checkAndDownload(options = {}) {
     const checked = await check();
     if (checked.status !== 'available') return checked;
-    return download();
+    if (!noticeShown) {
+      noticeShown = true;
+      try { onNotice({ ...checked }); } catch { /* 提醒窗口失败不能阻断下载 */ }
+    }
+    const downloaded = await download();
+    if (options.autoInstall === true && downloaded.status === 'ready') {
+      scheduleAutoInstall();
+      // scheduleAutoInstall 会再写一次 autoInstallAt；必须回读最新状态，
+      // 否则调用方拿到的是排定倒计时之前的快照（autoInstallAt 仍为 0）。
+      return { ...state };
+    }
+    return downloaded;
   }
 
   return {
@@ -511,6 +561,7 @@ function createUpdaterService(deps = {}) {
     download,
     checkAndDownload,
     installAndRestart,
+    cancelAutoInstall,
     normalizeDir,
     normalizeManifestUrl,
     getState: () => ({ ...state }),
