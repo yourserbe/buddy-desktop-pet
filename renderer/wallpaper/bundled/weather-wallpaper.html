@@ -406,15 +406,32 @@ function tipFor(type,desc,t){
 function tickClock(){
   if(!STATE.data)return;
   var p=localParts(STATE.tz);
-  $('clock').textContent=(p.year&&p.year+'年')+' '+(p.month&&(+p.month)+'月')+' '+(p.day&&(+p.day)+'日')+'  '+p.weekday+'  '+p.hour+':'+p.minute;
+  var text=(p.year&&p.year+'年')+' '+(p.month&&(+p.month)+'月')+' '+(p.day&&(+p.day)+'日')+'  '+p.weekday+'  '+p.hour+':'+p.minute;
+  // v3.8.9：只有分钟真的变了才写 DOM。原先每秒无条件重写 textContent，
+  // 等于每秒触发一次桌面层重排 → 桌面跟着重合成。
+  if($('clock').textContent!==text)$('clock').textContent=text;
 }
 
 /* ============ 粒子动画 ============ */
 var CVP=$('particles'), CTX=CVP.getContext('2d'), PTS=[], RAF=null, LAST_FRAME=0;
-var FRAME_MS=1000/30; // 30fps 足够维持粒子观感，壁纸常驻时 CPU/GPU 占用减半
+// v3.8.9：壁纸嵌在桌面层（WorkerW），它的每一次全屏重绘都会让 Explorer 跟着重新
+// 合成整个桌面 —— 表现为「桌面图标反复刷新」。30fps 全屏 clearRect 是持续重合成的主因。
+// 现在降到 12fps（粒子观感几乎无差别）并加两道闸：
+//   ① 页面不可见 / 窗口被完全遮挡时彻底停掉 rAF 循环；
+//   ② 系统开启「减少动态效果」时只画一帧静态粒子，不做持续动画。
+var FRAME_MS=1000/12;
+var PARTICLES_PAUSED=false;
+var REDUCED_MOTION=Boolean(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function resize(){CVP.width=innerWidth;CVP.height=innerHeight;}
 window.addEventListener('resize',resize);resize();
+// 页面不可见时停掉循环：桌面被全屏应用覆盖时仍在重绘纯属浪费。
+document.addEventListener('visibilitychange',function(){
+  PARTICLES_PAUSED=document.hidden;
+  if(!PARTICLES_PAUSED&&CUR_TYPE&&!RAF)loop(CUR_TYPE,CUR_DAY);
+});
+var CUR_TYPE='',CUR_DAY=true;
 function startParticles(type,day){
+  CUR_TYPE=type;CUR_DAY=day;
   if(RAF)cancelAnimationFrame(RAF);RAF=null;LAST_FRAME=0;PTS=[];
   var n=0;
   if(type==='rain')n=140;
@@ -423,7 +440,9 @@ function startParticles(type,day){
   else if(type==='thunder')n=120;
   else n=26; // 晴天/多云的漂浮光点
   for(var i=0;i<n;i++)PTS.push(newP(type,day,true));
-  loop(type,day);
+  // 减少动态效果：只画一帧静态粒子就收工，不进入持续循环。
+  if(REDUCED_MOTION){drawFrame(type,day);return;}
+  if(!PARTICLES_PAUSED)loop(type,day);
 }
 function newP(type,day,init){
   var w=CVP.width,h=CVP.height;
@@ -434,14 +453,7 @@ function newP(type,day,init){
   else {p.r=Math.random()*2.4+1;p.s=Math.random()*.25+.08;p.a=Math.random()*.35+.15;}
   return p;
 }
-function loop(type,day,ts){
-  // 用 rAF 时间戳节流到 30fps：未到节拍只重新排帧，不做全屏清屏与粒子绘制。
-  var now=typeof ts==='number'?ts:(window.performance&&performance.now?performance.now():Date.now());
-  if(LAST_FRAME&&now-LAST_FRAME<FRAME_MS){
-    RAF=requestAnimationFrame(function(t){loop(type,day,t);});
-    return;
-  }
-  LAST_FRAME=now;
+function drawFrame(type,day){
   CTX.clearRect(0,0,CVP.width,CVP.height);
   var w=CVP.width,h=CVP.height;
   var isRain=(type==='rain'||type==='thunder'),isSnow=type==='snow',isStar=(!day&&type==='clear');
@@ -455,6 +467,18 @@ function loop(type,day,ts){
     if(p.y>h+20||p.y<-20||p.x<-20||p.x>w+20){PTS[i]=newP(type,day,false);}
   }
   CTX.globalAlpha=1;
+}
+function loop(type,day,ts){
+  // 页面不可见时不再排帧：恢复可见时由 visibilitychange 重新拉起。
+  if(PARTICLES_PAUSED){RAF=null;return;}
+  // 用 rAF 时间戳节流：未到节拍只重新排帧，不做全屏清屏与粒子绘制。
+  var now=typeof ts==='number'?ts:(window.performance&&performance.now?performance.now():Date.now());
+  if(LAST_FRAME&&now-LAST_FRAME<FRAME_MS){
+    RAF=requestAnimationFrame(function(t){loop(type,day,t);});
+    return;
+  }
+  LAST_FRAME=now;
+  drawFrame(type,day);
   RAF=requestAnimationFrame(function(t){loop(type,day,t);});
 }
 

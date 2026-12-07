@@ -152,6 +152,27 @@ closeBtn.addEventListener('click', (event) => {
 root.addEventListener('contextmenu', (event) => event.preventDefault());
 
 // v3.8.4：启动帧率采样与温度轮询（失败降级，不影响清理/拖拽主流程）。
+// v3.8.9：温度探测每次要拉起 PowerShell（实测阻塞约 1450ms），本机无传感器时
+// 每分钟白跑一次会让整机周期性顿挫。改为：主进程确认无传感器后渲染层直接停掉轮询。
 requestAnimationFrame(tickFps);
-refreshTemperature();
-setInterval(refreshTemperature, 60_000);
+
+let temperatureTimer = null;
+
+function stopTemperaturePolling() {
+  if (temperatureTimer !== null) {
+    clearInterval(temperatureTimer);
+    temperatureTimer = null;
+  }
+}
+
+async function pollTemperature() {
+  await refreshTemperature();
+  // 读不到温度（无传感器 / 探针不可用）时不再轮询：继续轮询只会反复拉起
+  // PowerShell，换不来任何有效读数。
+  if (tempEl && tempEl.textContent.includes('--')) {
+    stopTemperaturePolling();
+  }
+}
+
+pollTemperature();
+temperatureTimer = setInterval(pollTemperature, 60_000);

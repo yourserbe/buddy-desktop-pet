@@ -21,7 +21,8 @@ const {
   toCelsius,
   READ_SCRIPT,
   HIT_CACHE_MS,
-  MISS_CACHE_MS
+  MISS_CACHE_MS,
+  MAX_CONSECUTIVE_FAILURES
 } = require('../main/telemetry');
 
 test('温度换算：WMI 0.1 开尔文 → 摄氏度（3231 → 50）', () => {
@@ -86,13 +87,13 @@ test('read：成功读数按命中缓存复用，不重复拉起命令', async (
   assert.equal(first.celsius, 50);
   t += 1000;
   await svc.read();
-  assert.equal(calls, 1, '5 秒内应命中缓存');
-  t += 5000;
+  assert.equal(calls, 1, '缓存期内应命中缓存');
+  t += HIT_CACHE_MS;
   await svc.read();
   assert.equal(calls, 2, '缓存过期后应重新读取');
 });
 
-test('read：失败降级为 available:false，并按失败缓存抑制重试', async () => {
+test('read：失败降级为 available:false，探测一次后永久停止（v3.8.9）', async () => {
   let calls = 0;
   let t = 0;
   const svc = createTelemetryService({
@@ -107,9 +108,54 @@ test('read：失败降级为 available:false，并按失败缓存抑制重试', 
   t += 1000;
   await svc.read();
   assert.equal(calls, 1, `无传感器应按 ${MISS_CACHE_MS}ms 缓存`);
+  // v3.8.9：本机确认无传感器后不再拉起 PowerShell。
+  // 原实现每分钟白跑一次约 1450ms 的同步 WMI 查询，是「隔一段时间整机顿一下」的根因。
+  t += MISS_CACHE_MS + 1;
+  const again = await svc.read();
+  assert.equal(calls, 1, '确认无传感器后不得再拉起命令');
+  assert.equal(again.available, false);
+  assert.equal(again.reason, 'no-sensor', '必须继续返回无传感器结论');
+  assert.equal(svc.isProbedUnsupported(), true);
+  t += MISS_CACHE_MS * 100;
+  await svc.read();
+  assert.equal(calls, 1, '永久停止：即使时间流逝很久也不重试');
+});
+
+test('read：偶发失败不立即定论，连续失败达上限才停止重试（v3.8.9）', async () => {
+  let calls = 0;
+  let t = 0;
+  const svc = createTelemetryService({
+    platform: 'win32',
+    now: () => t,
+    run: () => { calls += 1; return Promise.reject(new Error('spawn failed')); }
+  });
+  await svc.read();
+  assert.equal(svc.isProbedUnsupported(), false, '第一次失败不应立即定论');
   t += MISS_CACHE_MS + 1;
   await svc.read();
-  assert.equal(calls, 2);
+  assert.equal(calls, MAX_CONSECUTIVE_FAILURES, '达到连续失败上限');
+  assert.equal(svc.isProbedUnsupported(), true);
+  t += MISS_CACHE_MS * 100;
+  await svc.read();
+  assert.equal(calls, MAX_CONSECUTIVE_FAILURES, '定论后不再拉起命令');
+});
+
+test('read：有传感器时成功缓存拉长到 30 秒，降低轮询开销（v3.8.9）', async () => {
+  let calls = 0;
+  let t = 1000;
+  const svc = createTelemetryService({
+    platform: 'win32',
+    now: () => t,
+    run: () => { calls += 1; return Promise.resolve({ code: 0, stdout: 'RAW=3231;SRC=wmi' }); }
+  });
+  await svc.read();
+  t += HIT_CACHE_MS - 1;
+  await svc.read();
+  assert.equal(calls, 1, '30 秒内应命中缓存');
+  t += 2;
+  await svc.read();
+  assert.equal(calls, 2, '缓存过期后重新读取');
+  assert.equal(svc.isProbedUnsupported(), false, '有传感器时绝不能判定为不支持');
 });
 
 test('read：非 Windows 平台直接降级，绝不执行命令', async () => {
@@ -149,7 +195,9 @@ test('渲染层静态契约：温度 / 帧率徽标与 rAF 采样齐备，且不
   assert.ok(js.includes("boostAction('telemetry')"), '温度应走白名单 API');
   assert.ok(js.includes('requestAnimationFrame(tickFps)'), '缺少帧率采样');
   assert.ok(js.includes("'🌡 --°'"), '无传感器应降级显示 --');
-  assert.ok(js.includes('setInterval(refreshTemperature, 60_000)'), '缺少温度轮询');
+  // v3.8.9：无传感器时必须停掉轮询，不能每分钟白跑一次 PowerShell。
+  assert.ok(js.includes('stopTemperaturePolling'), '无传感器时应停止温度轮询');
+  assert.ok(!/setInterval\(refreshTemperature,\s*60_000\)/.test(js), '不得无条件每分钟轮询温度');
   assert.ok(!/ipcRenderer/.test(js), '悬浮球渲染层不得直连 IPC');
 
   assert.ok(ipc.includes("action === 'telemetry'"), 'IPC 缺少 telemetry 只读动作');

@@ -893,7 +893,7 @@ test('v2.1.0 版本一致：package.json / APP_VERSION / 关于页逐字对齐',
   const pkg = JSON.parse(read('package.json'));
   const comp = read('renderer/companion/companion.js');
   const version = pkg.version;
-  assert.equal(version, '3.8.8', 'package.json 版本应与应用当前版本一致');
+  assert.equal(version, '3.8.9', 'package.json 版本应与应用当前版本一致');
   assert.ok(comp.includes(`const APP_VERSION = '${version}';`), '关于页版本必须与 package.json 逐字一致');
   assert.ok(comp.includes("setKv('版本', APP_VERSION)"), '关于页须显示当前版本');
 });
