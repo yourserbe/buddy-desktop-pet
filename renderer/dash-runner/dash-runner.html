@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>天天酷跑 · 横版无尽跑酷</title>
+  <link rel="stylesheet" href="dash-runner.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="ui-winbar" data-win="dash-runner">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>天天酷跑</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <main class="game-shell">
+      <canvas id="game" width="960" height="540" aria-label="天天酷跑游戏画面"></canvas>
+
+      <div class="hud" aria-live="polite">
+        <div class="hud-item"><span>分数</span><b id="hud-score">0</b></div>
+        <div class="hud-item"><span>金币</span><b id="hud-coins">0</b></div>
+        <div class="hud-item"><span>距离</span><b id="hud-distance">0</b><small>m</small></div>
+        <div class="hud-item"><span>最高</span><b id="hud-best">0</b></div>
+      </div>
+
+      <div id="powerbar" class="powerbar" aria-live="polite">
+        <span id="pw-shield" class="pw is-hidden" title="护盾：免疫一次碰撞">🛡</span>
+        <span id="pw-magnet" class="pw is-hidden" title="磁铁：自动吸金币">🧲</span>
+        <span id="pw-dash" class="pw is-hidden" title="冲刺：短时无敌加速">⚡</span>
+      </div>
+
+      <section id="start-panel" class="panel">
+        <div class="panel-icon">🏃</div>
+        <h1>天天酷跑</h1>
+        <p class="panel-sub">自动奔跑，跳过地刺与深坑，滑铲穿过横杆，能跑多远跑多远。</p>
+        <div id="character-list" class="character-list" role="radiogroup" aria-label="选择角色"></div>
+        <button id="btn-start" class="big-btn primary" type="button">开始跑酷</button>
+        <p class="panel-tip">金币 +10 分 · 每 10 米 +1 分 · 磁铁吸币 / 护盾免伤 / 冲刺无敌</p>
+      </section>
+
+      <section id="over-panel" class="panel is-hidden">
+        <div class="panel-icon">💥</div>
+        <h1 id="over-title">撞到障碍啦</h1>
+        <div class="result-grid">
+          <div><span>本次得分</span><b id="over-score">0</b></div>
+          <div><span>金币</span><b id="over-coins">0</b></div>
+          <div><span>距离</span><b id="over-distance">0</b></div>
+          <div><span>历史最高</span><b id="over-best">0</b></div>
+        </div>
+        <div id="over-new" class="new-record is-hidden">🎉 新纪录！</div>
+        <button id="btn-retry" class="big-btn primary" type="button">再跑一次</button>
+        <button id="btn-home" class="big-btn" type="button">选择角色</button>
+      </section>
+    </main>
+
+    <footer class="tips">
+      <kbd>空格</kbd> / <kbd>↑</kbd> 跳跃（空中再按一次二段跳）· <kbd>↓</kbd> 滑铲 · <kbd>R</kbd> 重开 · <kbd>M</kbd> 静音
+    </footer>
+  </div>
+  <script src="logic.js"></script>
+  <script src="dash-runner.js"></script>
+</body>
+</html>

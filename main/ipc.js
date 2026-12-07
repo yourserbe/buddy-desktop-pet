@@ -78,6 +78,7 @@ const { createStoreDownloadService } = require('./store-download');
 const { createExeInfoService } = require('./exe-info');
 // v3.8.4 加速球遥测：CPU 温度只读采集（多源探测 + 失败降级，依赖可注入）。
 const { createTelemetryService } = require('./telemetry');
+const { createMoveThrottler } = require('./move-throttle');
 // v3.6.0 联机对战：协议 / 传输 / 会话 / 战绩 / 配置（纯 Node，ws 惰性 require，全部依赖可注入）。
 const { createPvpIpc } = require('./pvp-ipc');
 // v3.8.0 加速悬浮球：安全的后台进程清理（PowerShell 只读快照 + taskkill，依赖可注入）。
@@ -412,6 +413,27 @@ function telemetryService(deps) {
   if (deps.telemetry) return deps.telemetry;
   if (!deps._telemetry) deps._telemetry = createTelemetryService({});
   return deps._telemetry;
+}
+
+/**
+ * 惰性获取增量移动节流器（v3.8.5）。
+ *
+ * 自由活动每帧都会打到 WINDOW_MOVE_BY，直接转发会让透明置顶窗以 60Hz 频率
+ * setPosition，Windows 反复重合成桌面图层 → 桌面图标刷新 + 系统卡顿。
+ * 这里把位移累加后按固定节拍下发，**总位移不变**，只是位置更新变粗。
+ * winMgr.moveBy 本身保持同步语义不变（其它调用方与既有测试不受影响）。
+ * @param {object} deps registerAll 依赖
+ * @param {object} mgr 窗口管理器
+ * @returns {object} MoveThrottler
+ */
+function moveThrottler(deps, mgr) {
+  if (deps.moveThrottler) return deps.moveThrottler;
+  if (!deps._moveThrottler) {
+    deps._moveThrottler = createMoveThrottler({
+      sink: (dx, dy) => mgr.moveBy(dx, dy)
+    });
+  }
+  return deps._moveThrottler;
 }
 
 /** 最近一次清理结果（只在内存中，用于悬浮球回显，不落盘）。 */
@@ -944,8 +966,10 @@ function registerAll(deps = {}) {
     };
   });
 
+  // v3.8.5：自由活动的高频小位移先经过节流器累加，再按节拍落到 winMgr.moveBy。
+  // 总位移不丢失；透明置顶窗的 setPosition 频率从 60Hz 降到约 20Hz，桌面不再反复刷新。
   handle(IPC.WINDOW_MOVE_BY, (payload) => {
-    winMgr.moveBy(Number(payload.dx) || 0, Number(payload.dy) || 0);
+    moveThrottler(deps, winMgr).push(Number(payload.dx) || 0, Number(payload.dy) || 0);
   });
 
   // 拖拽：主进程直接跟随系统光标（渲染层坐标不可靠），松手时就地做贴边判定。

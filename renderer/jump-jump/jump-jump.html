@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>跳一跳 · 方块跳跃</title>
+  <link rel="stylesheet" href="jump-jump.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="ui-winbar" data-win="jump-jump">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>跳一跳</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <main class="game-shell">
+      <canvas id="game" width="460" height="700" aria-label="跳一跳游戏画面"></canvas>
+
+      <div class="hud" aria-live="polite">
+        <div class="hud-item"><span>分数</span><b id="hud-score">0</b></div>
+        <div class="hud-item"><span>连击</span><b id="hud-combo">0</b></div>
+        <div class="hud-item"><span>最高</span><b id="hud-best">0</b></div>
+      </div>
+
+      <div id="float-layer" class="float-layer" aria-hidden="true"></div>
+
+      <section id="start-panel" class="panel">
+        <div class="panel-icon">⬛</div>
+        <h1>跳一跳</h1>
+        <p class="panel-sub">按住蓄力，松手起跳。落在方块中心可连击加倍。</p>
+        <button id="btn-start" class="big-btn primary" type="button">开始游戏</button>
+        <p class="panel-tip">空格键或按住鼠标蓄力 · 音乐盒 +30 / 便利店 +15 / 魔方 +10 / 井盖 +5</p>
+      </section>
+
+      <section id="over-panel" class="panel is-hidden">
+        <div class="panel-icon">🎯</div>
+        <h1 id="over-title">这一跳掉了</h1>
+        <div class="result-grid">
+          <div><span>本次得分</span><b id="over-score">0</b></div>
+          <div><span>最高连击</span><b id="over-combo">0</b></div>
+          <div><span>历史最高</span><b id="over-best">0</b></div>
+        </div>
+        <div id="over-new" class="new-record is-hidden">🎉 新纪录！</div>
+        <button id="btn-retry" class="big-btn primary" type="button">再来一局</button>
+      </section>
+
+      <div id="charge-wrap" class="charge-wrap is-hidden" aria-hidden="true">
+        <div class="charge-label">蓄力</div>
+        <div class="charge-track"><i id="charge-fill"></i></div>
+      </div>
+    </main>
+
+    <footer class="tips">按住 <kbd>空格</kbd> / <kbd>鼠标左键</kbd> 蓄力，松开起跳 · <kbd>R</kbd> 重开 · <kbd>M</kbd> 静音</footer>
+  </div>
+  <script src="logic.js"></script>
+  <script src="jump-jump.js"></script>
+</body>
+</html>

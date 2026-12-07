@@ -435,8 +435,9 @@ app.whenReady().then(() => {
 
   // —— 关键路径到此为止：桌宠窗优先出现并可交互 ——
   winMgr.createPetWindow();
-  applyBoostBall();
-  fileInteraction.restoreCarryOnStartup().catch(() => {});
+  // v3.8.5：加速球是第二个透明置顶窗，与桌宠窗同帧创建会让 Windows 连续合成两次
+  // 桌面图层（用户看到的「刚打开就卡一下」）。文件恢复同样会改窗口位置，
+  // 一起挪到首帧之后错峰执行。
   handleShellCommandLine(process.argv);
   if (pendingShellArgv.length) {
     handleShellCommandLine(pendingShellArgv);
@@ -469,19 +470,25 @@ app.whenReady().then(() => {
   });
 
   // —— 以下全部错峰：桌宠窗已显示并可交互，重活不得抢占启动瞬间 ——
+  // v3.8.5：任务之间至少错开 120ms，避免多个 reg.exe / 磁盘 I/O 同时抢占
+  // 启动后的前几百毫秒（用户感知的「打开软件就卡一下」）。
+  // 加速球：第二个透明置顶窗，首帧之后再建。
+  deferStartup('boost-ball', 80, () => applyBoostBall());
   // Shell 桥接会读写注册表（reg.exe），放到首帧之后。
-  deferStartup('shell-bridge', 120, () => refreshShellBridge());
+  deferStartup('shell-bridge', 180, () => refreshShellBridge());
+  // 搬运文件恢复会移动窗口，晚于桌宠窗稳定下来。
+  deferStartup('restore-carry', 300, () => fileInteraction.restoreCarryOnStartup());
   // 启动补提醒：过期未提醒项会立即触发，稍晚一点不影响语义。
-  deferStartup('todo-reminders', 240, () => todos.scheduleReminders());
-  // 开机自启增量：按本地设置同步系统登录项（上次开关状态在启动时生效）。
-  deferStartup('auto-launch', 360, () => applyAutoLaunch());
+  deferStartup('todo-reminders', 420, () => todos.scheduleReminders());
   // 音乐在线音源增量：首次启动安装内置默认音源（用户卸载后不复活）。
-  deferStartup('music-plugins', 480, () => musicPlugins.ensureBundled(BUNDLED_MUSIC_PLUGIN));
+  deferStartup('music-plugins', 560, () => musicPlugins.ensureBundled(BUNDLED_MUSIC_PLUGIN));
   // 网络能力增量：启动连通性轮询，状态变化推送 NET_CHANGED（面板徽标实时刷新）。
-  deferStartup('net-online', 600, () => netSvc.checkOnline());
-  deferStartup('net-polling', 720, () => { stopNetPolling = netSvc.startPolling({ emit, intervalMs: 60000 }); });
+  deferStartup('net-online', 700, () => netSvc.checkOnline());
+  deferStartup('net-polling', 820, () => { stopNetPolling = netSvc.startPolling({ emit, intervalMs: 60000 }); });
   // 壁纸增量：恢复上次的桌面壁纸（文件已删除时自动回落关闭）。
-  deferStartup('wallpaper', 840, () => wallpaperSvc.restore());
+  deferStartup('wallpaper', 940, () => wallpaperSvc.restore());
+  // 开机自启增量：同样写注册表，与 shell-bridge 拉开到 1.1s，避免两个 reg.exe 并发。
+  deferStartup('auto-launch', 1100, () => applyAutoLaunch());
   // v3.7.1：自动更新自检。**不进 deferStartup**（那是启动关键路径的错峰预算，
   // 契约限定总延时 ≤1500ms）；更新检查是低优先级长任务，单独延后 8 秒，
   // 等启动期重活全部跑完再开始，避免与文件索引抢磁盘。
@@ -501,7 +508,7 @@ app.whenReady().then(() => {
   if (typeof updateTimer.unref === 'function') updateTimer.unref();
   // 首次索引：目录未变则跳过，避免重复全量扫描。放最后 —— 它是启动期最重的 I/O。
   // ensureIndex 内部仍按「目录未变则跳过」判定，延后执行不改变该语义。
-  deferStartup('file-index', 1200, () => files.ensureIndex(store.getSettings().indexDirs));
+  deferStartup('file-index', 1400, () => files.ensureIndex(store.getSettings().indexDirs));
 }).catch(() => {
   // 避免日志打印用户路径或密钥，仅保留失败事实。
   console.error('[Buddy] 应用启动失败');

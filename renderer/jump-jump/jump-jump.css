@@ -1,0 +1,215 @@
+:root {
+  color-scheme: dark;
+  --bg: #11142a;
+  --bg-deep: #0a0c1c;
+  --panel: rgba(24, 28, 58, 0.94);
+  --line: rgba(150, 166, 255, 0.18);
+  --text: #eef1ff;
+  --muted: #9aa3c7;
+  --primary: #7c8cff;
+  --primary-2: #b36cff;
+  --gold: #ffd166;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+#app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 标准窗口栏 ── */
+.ui-winbar {
+  height: 36px;
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  background: rgba(18, 21, 46, 0.96);
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+.ui-winbar-brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.ui-winbar-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  box-shadow: 0 0 10px rgba(124, 140, 255, 0.75);
+}
+.ui-winbar-spacer { flex: 1; }
+.ui-winbar-ctl { display: flex; gap: 4px; -webkit-app-region: no-drag; }
+.ui-winbar-ctl button {
+  width: 28px; height: 24px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  font-size: 12px; line-height: 1;
+}
+.ui-winbar-ctl button:hover { background: rgba(255,255,255,0.09); color: var(--text); }
+.ui-winbar-min span { display: block; width: 10px; height: 1px; background: currentColor; margin: auto; }
+.ui-win-max::before { content: "□"; font-size: 13px; }
+.ui-win-close:hover { background: #e2566c !important; color: #fff !important; }
+
+/* ── 游戏区 ── */
+.game-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 18%, #1b2050 0%, #11142a 48%, #080a18 100%);
+}
+
+#game {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  touch-action: none;
+  cursor: pointer;
+  background: linear-gradient(#1a1f47, #0d1026);
+}
+
+.hud {
+  position: absolute;
+  top: 14px; left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 18px;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(12, 15, 38, 0.72);
+  pointer-events: none;
+}
+.hud-item { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
+.hud-item span { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+.hud-item b { font-size: 20px; color: var(--text); line-height: 1.2; }
+.hud-item:first-child b { color: var(--gold); }
+
+.float-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.float-score {
+  position: absolute;
+  font-size: 22px; font-weight: 800;
+  color: var(--gold);
+  text-shadow: 0 2px 12px rgba(0,0,0,0.7);
+  animation: float-up 900ms ease-out forwards;
+}
+.float-score.bonus { color: #ff8ac4; font-size: 18px; }
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.7); }
+  20% { opacity: 1; transform: translate(-50%, -6px) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -58px) scale(1); }
+}
+
+.panel {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, 88%);
+  padding: 26px 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: 0 24px 70px rgba(0,0,0,0.55);
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+.panel.is-hidden { display: none; }
+.panel-icon { font-size: 44px; line-height: 1; margin-bottom: 8px; }
+.panel h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: 2px; }
+.panel-sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.panel-tip { margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
+
+.big-btn {
+  display: inline-block;
+  min-width: 180px;
+  padding: 11px 26px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  font-size: 15px; font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+.big-btn:hover { transform: translateY(-1px); filter: brightness(1.12); }
+.big-btn:active { transform: translateY(1px); }
+.big-btn.primary {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--primary), var(--primary-2));
+  box-shadow: 0 8px 26px rgba(124, 140, 255, 0.32);
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 18px 0;
+}
+.result-grid div {
+  padding: 10px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255,255,255,0.04);
+}
+.result-grid span { display: block; font-size: 10px; color: var(--muted); }
+.result-grid b { display: block; margin-top: 4px; font-size: 22px; }
+.new-record { margin: -4px 0 14px; color: var(--gold); font-weight: 700; font-size: 14px; }
+.new-record.is-hidden { display: none; }
+
+.charge-wrap {
+  position: absolute;
+  left: 50%; bottom: 18px;
+  transform: translateX(-50%);
+  width: min(280px, 70%);
+  text-align: center;
+  pointer-events: none;
+}
+.charge-wrap.is-hidden { display: none; }
+.charge-label { font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-bottom: 5px; }
+.charge-track {
+  height: 8px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.1);
+  overflow: hidden;
+}
+.charge-track i {
+  display: block; height: 100%; width: 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #5ad0c8, var(--primary), #ff8ac4);
+  transition: width 30ms linear;
+}
+
+.tips {
+  flex: 0 0 auto;
+  padding: 8px 12px 10px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-score { animation-duration: 1ms; }
+  .big-btn { transition: none; }
+}

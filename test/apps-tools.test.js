@@ -582,8 +582,9 @@ test('tools.saveFile：数据白名单 + 保存对话框 + 字节级落盘', asy
 test('tools.openTool：同类型单例复用（注入 BrowserWindow 桩）', () => {
   const { createToolService, TOOL_IDS } = loadWithElectron('main/tools.js', {});
   assert.deepEqual([...TOOL_IDS], [
-    'paint', 'video', 'game', 'dungeon', 'disk-cleaner', 'drama', 'xiangqi', 'gomoku', 'dll-doctor', 'snake-battle', 'pc-benchmark'
-  ], '工具白名单应包含 v3.5.0 新增的 DLL 医生、贪吃蛇大作战与硬件概览独立窗口');
+    'paint', 'video', 'game', 'dungeon', 'disk-cleaner', 'drama', 'xiangqi', 'gomoku', 'dll-doctor', 'snake-battle', 'pc-benchmark',
+    'jump-jump', 'dash-runner'
+  ], '工具白名单应包含 DLL 医生、贪吃蛇大作战、硬件概览与 v3.8.6 两款休闲游戏独立窗口');
   const created = [];
   class FakeWindow {
     constructor(options) {

@@ -121,11 +121,14 @@ test('v3.6.3：自由活动必须流畅 —— rAF 驱动、IPC 门闩、穿透�
   assert.match(js, /ROAM_SPEED_PX_PER_SEC \* dt/, '位移必须按帧间隔换算');
   // 3) 上一帧 moveBy 未返回时不得再发 —— IPC 堆积正是卡顿与「突然跳一段」的来源。
   assert.match(js, /if \(roamPending\) return;/, '必须有 in-flight 门闩');
-  // 4) 行走期间穿透判定最多 500ms 一次：每帧 elementFromPoint + setIgnoreMouseEvents
-  //    会让 Windows 反复做系统级命中测试，表现为桌面 / 任务栏一直在刷新。
-  assert.match(js, /ts - roamPassCheckAt > 500/, '穿透复查必须低频');
-  assert.doesNotMatch(js, /function roamStep[\s\S]{0,2400}?\n\s{2}scheduleMousePassThrough\(\);\n\s{2}\}/,
-    'roamStep 末尾不得每帧无条件复查穿透');
+  // 4) v3.8.5：行走途中完全不复查穿透。旧的「500ms 一次」仍会用已失效的窗口内坐标
+  //    做 elementFromPoint，偶发翻转就会调用 setIgnoreMouseEvents（系统级属性变更），
+  //    这正是「莫名其妙卡一下、桌面全部刷新」的来源。现在只在停步歇脚时复查一次。
+  assert.doesNotMatch(js, /roamPassCheckAt/, '不得再保留行走期间的穿透复查计时器');
+  const roamBody = js.match(/function roamStep\(now\) \{([\s\S]*?)\n\}/);
+  assert.ok(roamBody, '必须能定位 roamStep 函数体');
+  assert.equal((roamBody[1].match(/scheduleMousePassThrough\(\)/g) || []).length, 1,
+    '每次 roamStep 只允许一条穿透复查路径，且必须位于停步分支');
   // 5) 行走期间关掉立绘投影（filter 每帧重新栅格化）。
   assert.match(read('renderer/pet/pet.css'), /body\.is-roaming \.buddy-img[\s\S]{0,80}filter: none/);
   // 6) 主进程 moveBy：取整后位置没变就不下发 setPosition。

@@ -130,8 +130,6 @@ let roamFallback = null;
 let roamPending = false;
 /** 上一帧时间戳：用于按真实帧间隔换算位移，速度与帧率无关。 */
 let roamLastTs = 0;
-/** 上一次穿透复查时间戳：行走期间最多 500ms 一次。 */
-let roamPassCheckAt = 0;
 /** 当前行走目标（窗口左上角的屏幕坐标）；null 表示原地歇脚。 */
 let roamTarget = null;
 /** 自己累加的窗口位置（避免每帧同步读 window.screenX）。 */
@@ -142,8 +140,23 @@ let roamPosSyncAt = 0;
 let roamCarry = 0;
 /** 歇脚结束时间戳：到点才挑下一个目标。 */
 let roamPauseUntil = 0;
-/** 行走速度（像素/秒）：慢速散步，约 66px/s。 */
-const ROAM_SPEED_PX_PER_SEC = 66;
+/**
+ * 行走速度（像素/秒）：慢速散步，约 48px/s（v3.8.5 从 66 下调）。
+ * 配合 ROAM_MIN_STEP_PX，60Hz 下 IPC 频率从 60 次/秒降到约 12 次/秒。
+ */
+const ROAM_SPEED_PX_PER_SEC = 48;
+/**
+ * 单次 moveBy 的最小累计位移（像素）。
+ * 原来攒够 1px 就发：60Hz × 66px/s ≈ 1.1px/帧，等于每帧都发一次 IPC，
+ * 透明置顶窗每帧 setPosition 会让 Windows 反复重合成桌面图层（桌面图标刷新 + 卡顿）。
+ * 攒到 4px 再发，视觉上仍是连续散步，系统开销降到约 1/5。
+ */
+const ROAM_MIN_STEP_PX = 4;
+/**
+ * 位置校准容差（像素）：小于该偏差视为节流带来的正常滞后，不用 screenX 拉回，
+ * 否则每 500ms 都会把窗口往回拽几像素，出现轻微抖动。
+ */
+const ROAM_SYNC_TOLERANCE_PX = 8;
 /** 兜底节拍：rAF 正常时它不产生位移，只在 rAF 停摆时接管。 */
 const ROAM_FALLBACK_MS = 120;
 // 歇脚时长：走一段歇一段。歇得久一点，桌面才不会被连续重新合成。
@@ -1174,7 +1187,16 @@ function roamStep(now) {
   }
   const resync = !roamPos || ts - roamPosSyncAt > 500;
   if (resync) {
-    roamPos = { x: window.screenX, y: window.screenY };
+    const realX = Number(window.screenX);
+    const realY = Number(window.screenY);
+    if (Number.isFinite(realX) && Number.isFinite(realY)) {
+      // v3.8.5：主进程节流会让真实位置比 roamPos 滞后几像素。偏差在容差内时
+      // 不校准，否则每 500ms 把窗口往回拽一次，反而产生可见抖动。
+      if (!roamPos || Math.abs(realX - roamPos.x) > ROAM_SYNC_TOLERANCE_PX
+        || Math.abs(realY - roamPos.y) > ROAM_SYNC_TOLERANCE_PX) {
+        roamPos = { x: realX, y: realY };
+      }
+    }
     roamPosSyncAt = ts;
   }
   if (!roamTarget) {
@@ -1190,6 +1212,10 @@ function roamStep(now) {
     roamCarry = 0;
     roamPauseUntil = ts + ROAM_PAUSE_MIN_MS + Math.random() * (ROAM_PAUSE_MAX_MS - ROAM_PAUSE_MIN_MS);
     setWalking(false);
+    // v3.8.5：只在停下歇脚时复查一次穿透。行走期间用过期窗口内坐标做
+    // elementFromPoint，命中结果会随窗口移动翻转，进而反复调用
+    // setIgnoreMouseEvents（系统级属性变更）→ 桌面刷新。停下后坐标才可靠。
+    scheduleMousePassThrough();
     return;
   }
   // 门闩：上一帧的移动还没被主进程消化，这一帧直接跳过 —— 堆积 IPC 正是卡顿的来源。
@@ -1197,7 +1223,7 @@ function roamStep(now) {
   // 位移累加器：高刷新率屏（120/144/240Hz）每帧不足 1px，主进程取整后等于没动。
   // 累加到 ≥1px 再下发，速度与刷新率无关，也不会发出「取整后原地不动」的无效移动。
   roamCarry += (ROAM_SPEED_PX_PER_SEC * dt) / 1000;
-  if (roamCarry < 1) return;
+  if (roamCarry < ROAM_MIN_STEP_PX) return;
   const step = Math.min(distance, roamCarry);
   roamCarry = 0;
   const moveX = (dx / distance) * step;
@@ -1208,12 +1234,9 @@ function roamStep(now) {
   roamPos.y += moveY;
   Promise.resolve(window.buddyAPI?.moveBy?.(moveX, moveY))
     .then(() => { roamPending = false; }, () => { roamPending = false; });
-  // 窗口移动后光标相对位置变了，但穿透状态最多 500ms 复查一次：
-  // 每帧 elementFromPoint + setIgnoreMouseEvents 会让 Windows 反复做系统级命中测试。
-  if (ts - roamPassCheckAt > 500) {
-    roamPassCheckAt = ts;
-    scheduleMousePassThrough();
-  }
+  // v3.8.5：不再在行走途中复查穿透。窗口移动时窗口内坐标已经失效，
+  // 命中测试会随位置翻转并触发 setIgnoreMouseEvents（系统级窗口属性变更），
+  // 与 setPosition 叠加就是「桌面全部刷新 + 卡顿」。复查只在停步时进行。
 }
 
 /** rAF 主循环。 @param {number} ts rAF 时间戳 */
@@ -1232,7 +1255,6 @@ function startRoam() {
   roamCarry = 0;
   roamLastTs = 0;
   roamPending = false;
-  roamPassCheckAt = 0;
   roamPauseUntil = performance.now() + 600;
   document.body.classList.add('is-roaming');
   if (typeof requestAnimationFrame === 'function') roamFrame = requestAnimationFrame(roamLoop);

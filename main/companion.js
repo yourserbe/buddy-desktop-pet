@@ -141,6 +141,9 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
   Object.freeze({ id: 'dll-doctor', name: 'DLL 医生', glyph: '✚', color: '#56d8ff', kind: 'tool', tool: 'dll-doctor', desc: '专业 DLL / 运行库诊断：本机只读体检、报错 DLL 本地识别、DISM / SFC 官方修复、微软运行库入口与诊断报告导出；不下载或替换第三方 DLL。' }),
   // v3.5.0：专业贪吃蛇大作战，独立窗口运行；零充值，时装只靠对局排名金币兑换。
   Object.freeze({ id: 'snake-battle', name: '贪吃蛇大作战', glyph: '🐍', color: '#ff5f6d', kind: 'tool', tool: 'snake-battle', desc: '专业大地图贪吃蛇：4200×3000 战场、10 蛇同场、鼠标指针锁定转向、全屏对局、击杀掉落与实时排行；无充值、无广告、无付费活动，时装只靠每局排名奖励的金币兑换。' }),
+  // v3.8.6：两款经典休闲游戏，独立窗口、纯本地、无联网与付费。
+  Object.freeze({ id: 'jump-jump', name: '跳一跳', glyph: '⬛', color: '#b36cff', kind: 'tool', tool: 'jump-jump', desc: '按住蓄力、松手起跳，落到方块中心连击加倍；音乐盒 / 便利店 / 魔方 / 井盖藏着额外加分，间距随分数逐步拉大。' }),
+  Object.freeze({ id: 'dash-runner', name: '天天酷跑', glyph: '🏃', color: '#4fd1ff', kind: 'tool', tool: 'dash-runner', desc: '横版无尽跑酷：跳跃与二段跳、滑铲穿杆，收集金币，磁铁 / 护盾 / 冲刺三种道具，三名角色各有手感，速度随距离递增。' }),
   // v3.5.0：内置硬件概览，完全离线、只读检测。
   Object.freeze({ id: 'pc-benchmark', name: '硬件概览', glyph: '◈', color: '#4fd1ff', kind: 'tool', tool: 'pc-benchmark', desc: '内置电脑配置检测与跑分：CPU、显卡、内存、磁盘、主板与系统详细信息一条不落；综合得分与击败全球占比为内置基准库的离线估算，不联网、不上传任何硬件数据。' })
 ]);
@@ -150,7 +153,7 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
  * 保证升级后无需去商城重新下载就能看见新入口。仍在 DOWNLOAD_IDS 内，
  * 因此可以在商城里移动 / 移除（移除后下次读档会再次补齐，属预装语义）。
  */
-const PREINSTALLED_APP_IDS = Object.freeze(['buddy', 'guide', 'dungeon']);
+const PREINSTALLED_APP_IDS = Object.freeze(['buddy', 'guide', 'dungeon', 'jump-jump', 'dash-runner']);
 
 const PHONE_APPS = Object.freeze(PHONE_SYSTEM_APPS.concat(PHONE_DOWNLOAD_APPS));
 const APP_IDS = Object.freeze(new Set(PHONE_APPS.map((app) => app.id)));

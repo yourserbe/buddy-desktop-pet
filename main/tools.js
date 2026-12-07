@@ -31,7 +31,10 @@ const TOOLS = Object.freeze({
   // v3.5.0：贪吃蛇大作战，大地图 + 指针锁定 + 可全屏的对局窗口。
   'snake-battle': { url: 'buddy://app/snake-battle/snake-battle.html', title: '贪吃蛇大作战', width: 1280, height: 820, min: [1000, 680] },
   // v3.5.0：硬件概览，本机只读检测 + 离线跑分工作台。
-  'pc-benchmark': { url: 'buddy://app/pc-benchmark/pc-benchmark.html', title: 'Buddy 硬件概览 · 配置与跑分', width: 1180, height: 820, min: [960, 680] }
+  'pc-benchmark': { url: 'buddy://app/pc-benchmark/pc-benchmark.html', title: 'Buddy 硬件概览 · 配置与跑分', width: 1180, height: 820, min: [960, 680] },
+  // v3.8.6：两款经典休闲游戏，独立窗口运行。
+  'jump-jump': { url: 'buddy://app/jump-jump/jump-jump.html', title: '跳一跳 · 方块跳跃', width: 560, height: 880, min: [480, 720] },
+  'dash-runner': { url: 'buddy://app/dash-runner/dash-runner.html', title: '天天酷跑 · 横版无尽跑酷', width: 1120, height: 700, min: [960, 620] }
 });
 
 /** 工具白名单 id。 */
