@@ -266,13 +266,16 @@ test('转生：满级 + 材料齐备才可转，属性倍率提升', () => {
   save.level = DATA.MAX_LEVEL;
   save.mats.pill = 1;
   save.gold = 80000;
-  const fresh = L.computeStats(L.newSave('对照', 'warrior')).atk;
   const res = L.doReborn(save);
   assert.equal(res.ok, true);
   assert.equal(save.reborn, 1);
   assert.equal(save.level, 1);
   assert.equal(save.mats.pill, 0);
-  assert.ok(L.computeStats(save).atk > fresh, '一转后同级属性应更高');
+  // 对照组必须穿同一套装备：newSave 的初始武器 / 护甲带随机词条与数值浮动，
+  // 拿两套不同装备比攻击力会偶发失败（随机roll高的一方反而更低）。
+  const twin = L.newSave('对照', 'warrior');
+  twin.equip = JSON.parse(JSON.stringify(save.equip));
+  assert.ok(L.computeStats(save).atk > L.computeStats(twin).atk, '一转后同级属性应更高');
   assert.equal(L.canReborn(save).ok, false);
   assert.equal(L.mapUnlocked(save, 'abyss'), true, '一转解锁深渊魔域');
 });
