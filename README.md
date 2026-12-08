@@ -61,6 +61,15 @@ npm test
 - **Wallpaper Engine 工坊壁纸（v4.0.0）**：手机「壁纸」分区点「扫描 WE 壁纸」，自动从 Steam 注册表 / 多盘符 / 库目录定位创意工坊 `content/431960`，只读解析 `project.json` 的标题、预览、类型与自定义属性；视频 / 网页类可直接应用到桌面，场景 / 应用类明确标注「需 WE 渲染器，不可用」。预览里可调 WE 属性（颜色 / 开关 / 滑杆 / 下拉）后再应用，属性随壁纸配置本地持久化，重启动恢复。桌宠不启动 WE、不下载、不解析 `scene.pkg`，也不改动任何 WE 文件。
 - **视频壁纸声音（v4.1.0）**：视频壁纸不再强制静音——壁纸页「声音」条可一键静音 / 取消静音并拖动音量（0–100%），实时作用到当前壁纸窗，不重建窗口、不打断桌面。预览浮层里也能先调声音再应用，偏好随配置持久化，重启自动恢复。Wallpaper Engine 视频壁纸的 `volume` 自定义属性（0–1 或 0–100）会被映射到播放器音量；网页壁纸里的 `video` / `audio` 节点同样受控，后续动态插入的节点也会自动接管。默认仍为静音，不会突然出声。
 - **网络检测数据准确性修复（v4.1.1）**：修正网络检测工作台/悬浮条的五处读数错误——Wi-Fi 输出按 UTF-8 优先解码（旧系统回退 GBK），不再把已连接误报成「未连接」；中文系统真实字段「波段 / 通道 / AP BSSID / 接收速率(Mbps)」全部识别，dBm 优先取网卡上报的 Rssi；整体丢包按「全部 DNS 目标 × 全部采样」计算，不可达目标计入并明确提示，不再只统计成功目标而误显示 0%；延迟探测端口从 443 改为公共 DNS 的 **TCP 53**；公网 IP 首选端点 `ip-api.com` 改用其免费版支持的 HTTP 地址，不再必然 403。本机网卡数按接口名聚合，同一张卡的 IPv4/IPv6 地址不再被算成两张网卡。
+- **烬火纪元 · 本地单机传奇类 RPG**：手机「应用商城 → 烬火纪元」打开独立游戏窗口。原创内容、全部画面由 Canvas 程序绘制，无任何外部素材。
+  - **三职业**：武者（近战先锋）/ 术士（远程群伤）/ 符师（召唤 + 毒 + 治疗），各 4 个技能，可升级 10 级。
+  - **挂机刷怪**：自动寻怪、追击、普攻与施放技能，自动拾取、自动回收、自动喝药；出生点营地可快速回复，残血无药水时自动撤回补给，离线最长结算 8 小时收益。
+  - **装备**：10 个部位、6 档品质、随机词条、强化 +15（失败不掉级）、祝福、锁定、批量回收与一键装备最强。
+  - **成长**：等级 / 转生（10 转）、技能升级、称号、成就、每日任务；7 张地图 + 首领刷新。
+  - **王城攻城**：每日 1 次，连破三道城门 → 斩守城将军 → 夺旗 → 击退三波反扑，奖励元宝、金币、传说 / 神话装备与「王城霸主」称号。
+  - 纯本地：存档只写本机 localStorage，可在设置里导出 / 导入文本备份；无充值、无联网。
+  - **界面（v4.4.0 升级）**：顶栏职业色头像 + 等级角标 + 图标化战力 / 金币 / 元宝、流光经验条（满级变金色）；技能栏扇形冷却与就绪辉光、血条残血闪烁告警、目标框显示血量数值；面板渐变头部与入场动画、按钮悬停 / 按压反馈；战斗画面加了脚下光环（锁定目标红色虚线圈）、高品质掉落光柱、伤害飘字弹出与镜头暗角；小地图进入游戏即刻绘制；矮屏下左侧小地图不再被菜单条遮挡。
+  - **安卓手机版**：`android/` 是 WebView 外壳工程，与桌面端共用同一份 `renderer/legend`（构建时自动同步到 `assets`）。触屏操作 + 竖屏 / 横屏自适应，不申请 `INTERNET` 权限；用 Android Studio 打开 `android/` 或 `gradle assembleDebug` 即可出 APK，详见 `android/README.md`。
 - **接口调试工作台 API Studio 完整版（v4.3.0）**：手机「应用商城 → 接口调试」打开独立工作台，功能对齐 Postman 常用能力。
   - **请求**：多标签（可拖拽排序）、GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS、Params / Path 变量 / Headers 批量编辑、Body 支持 JSON / XML / 原文 / GraphQL / form-data（含文件上传）/ x-www-form-urlencoded / 二进制，Auth 支持 none / 继承集合 / Bearer / Basic / API Key / OAuth2（可直接取 token）。
   - **响应**：Body（美化 JSON 树 / 原文 / 图片预览 + 搜索高亮）、Headers、Cookies、Tests、Console、Timeline（TTFB / 下载耗时条 + 完整跳转链）、示例留存与回放，支持复制与下载。
@@ -133,8 +142,10 @@ npm test
 ```
 main/       主进程：入口、常量、存储、IPC、窗口、托盘、AI、规则、NLP、文件索引、待办、通知、companion 陪伴系统数据层
 preload/    contextBridge 白名单桥接层
-renderer/   pet 宠物窗 / panel 面板窗（含应用商店 apps.js、角色应用 role-app.js）/ companion 陪伴窗（手机桌面 + 应用商城 + 手机内聊天·待办·设置 + 物品栏 + 赠送）/ cutout-editor 抠图工作台 / game 雷霆战机（Canvas 射击 + 机库 + 商店）/ api-studio 接口调试工作台 / shared 公共工具（原生 HTML+CSS+ESM，无构建工具）
+renderer/   pet 宠物窗 / panel 面板窗（含应用商店 apps.js、角色应用 role-app.js）/ companion 陪伴窗（手机桌面 + 应用商城 + 手机内聊天·待办·设置 + 物品栏 + 赠送）/ cutout-editor 抠图工作台 / game 雷霆战机（Canvas 射击 + 机库 + 商店）/ api-studio 接口调试工作台 / legend 烬火纪元（单机传奇类 RPG） / shared 公共工具（原生 HTML+CSS+ESM，无构建工具）
 test/       nlp / rules / files / store / companion / api-studio（含传输层、脚本沙箱、代码生成、导入导出、WebSocket 与渲染层冒烟）等单元测试
+android/    烬火纪元安卓外壳工程（WebView + assets，无需联网权限）
+scripts/    打包与辅助脚本（package-zip.py、sync-android-assets.js 等）
 docs/       PRD 与架构设计（GAME.md 雷霆战机、COMPANION.md 陪伴系统、ROLE-APP.md 角色应用等）
 ```
 

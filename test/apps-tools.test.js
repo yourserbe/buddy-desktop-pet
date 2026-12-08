@@ -583,8 +583,8 @@ test('tools.openTool：同类型单例复用（注入 BrowserWindow 桩）', () 
   const { createToolService, TOOL_IDS } = loadWithElectron('main/tools.js', {});
   assert.deepEqual([...TOOL_IDS], [
     'paint', 'video', 'game', 'dungeon', 'disk-cleaner', 'drama', 'xiangqi', 'gomoku', 'dll-doctor', 'snake-battle', 'pc-benchmark',
-    'jump-jump', 'dash-runner', 'network-tool', 'api-studio'
-  ], '工具白名单应包含 DLL 医生、贪吃蛇大作战、硬件概览、v3.8.6 两款休闲游戏、v4.0.0 网络检测与 v4.2.0 接口调试');
+    'jump-jump', 'dash-runner', 'network-tool', 'api-studio', 'legend'
+  ], '工具白名单应包含 DLL 医生、贪吃蛇大作战、硬件概览、v3.8.6 两款休闲游戏、v4.0.0 网络检测、v4.2.0 接口调试与烬火纪元');
   const created = [];
   class FakeWindow {
     constructor(options) {

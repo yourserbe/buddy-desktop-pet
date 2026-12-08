@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>烬火纪元 · 本地单机传奇</title>
+  <link rel="stylesheet" href="legend.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="ui-winbar" data-win="legend">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>烬火纪元</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="world" aria-label="游戏画面"></canvas>
+
+      <!-- 顶部角色信息 -->
+      <section id="topbar" class="hud-box is-hidden" aria-live="polite">
+        <div class="tb-avatar" id="tb-avatar"><span id="tb-glyph">⚔</span><i class="tb-lv" id="tb-lv">1</i></div>
+        <div class="tb-main">
+          <div class="tb-line">
+            <b id="tb-name">—</b>
+            <span class="tb-tag" id="tb-title">—</span>
+            <span class="tb-cls" id="tb-cls">—</span>
+          </div>
+          <div class="tb-exp" id="tb-exp"><i id="tb-exp-fill"></i><span id="tb-exp-text">0 / 0</span></div>
+        </div>
+        <div class="tb-stat power"><span>战力</span><b id="tb-power">0</b></div>
+        <div class="tb-stat"><span>等级</span><b id="tb-level">1</b></div>
+        <div class="tb-stat gold"><span>金币</span><b id="tb-gold">0</b></div>
+        <div class="tb-stat gem"><span>元宝</span><b id="tb-gems">0</b></div>
+        <div class="tb-stat map"><span>地图</span><b id="tb-map">—</b></div>
+      </section>
+
+      <!-- 左侧：目标 + 小地图 -->
+      <aside id="left" class="is-hidden">
+        <div id="target-box" class="hud-box is-hidden">
+          <div class="tg-name" id="tg-name">—</div>
+          <div class="bar hp"><i id="tg-hp"></i><span id="tg-hp-text"></span></div>
+        </div>
+        <div id="minimap-wrap" class="hud-box">
+          <canvas id="minimap" width="200" height="140" aria-label="小地图"></canvas>
+          <div class="mm-legend"><span class="mm-you">你</span><span class="mm-mob">怪</span><span class="mm-boss">首领</span><span class="mm-drop">掉落</span></div>
+        </div>
+      </aside>
+
+      <!-- 右侧功能菜单 -->
+      <nav id="menu" class="is-hidden" aria-label="功能菜单">
+        <button type="button" data-open="role"><span>🧙</span>角色</button>
+        <button type="button" data-open="bag"><span>🎒</span>背包</button>
+        <button type="button" data-open="skill"><span>📘</span>技能</button>
+        <button type="button" data-open="enhance"><span>🔨</span>强化</button>
+        <button type="button" data-open="reborn"><span>☯</span>转生</button>
+        <button type="button" data-open="map"><span>🗺</span>地图</button>
+        <button type="button" data-open="shop"><span>🏪</span>商城</button>
+        <button type="button" data-open="siege"><span>🏰</span>攻城</button>
+        <button type="button" data-open="daily"><span>📅</span>任务</button>
+        <button type="button" data-open="ach"><span>🏆</span>成就</button>
+        <button type="button" data-open="settings"><span>⚙</span>设置</button>
+      </nav>
+
+      <!-- 攻城进度 -->
+      <section id="siege-bar" class="hud-box is-hidden">
+        <b id="sb-title">攻城战</b>
+        <span id="sb-text">—</span>
+        <div class="bar"><i id="sb-fill"></i></div>
+      </section>
+
+      <!-- 公告横幅 -->
+      <div id="banner" class="is-hidden" aria-live="assertive"></div>
+
+      <!-- 战斗日志 -->
+      <section id="log" class="is-hidden" aria-live="polite"></section>
+
+      <!-- 底部：状态条 + 技能栏 + 药水 -->
+      <section id="bottom" class="is-hidden">
+        <div class="vitals">
+          <div class="bar hp"><i id="hp-fill"></i><span id="hp-text">0 / 0</span></div>
+          <div class="bar mp"><i id="mp-fill"></i><span id="mp-text">0 / 0</span></div>
+          <div class="bar sum is-hidden" id="sum-bar"><i id="sum-fill"></i><span>战魂</span></div>
+        </div>
+        <div class="skills" id="skills"></div>
+        <div class="potions">
+          <button type="button" class="pot hp" data-pot="hp" title="金创药（H）"><span>🧪</span><b id="pot-hp">0</b></button>
+          <button type="button" class="pot mp" data-pot="mp" title="魔法药（M）"><span>🧪</span><b id="pot-mp">0</b></button>
+          <button type="button" class="pot hpb" data-pot="hpBig" title="强效金创药"><span>🧪</span><b id="pot-hpBig">0</b></button>
+          <button type="button" class="pot mpb" data-pot="mpBig" title="强效魔法药"><span>🧪</span><b id="pot-mpBig">0</b></button>
+          <button type="button" class="auto" id="btn-auto" title="挂机开关（空格）">挂机</button>
+        </div>
+      </section>
+
+      <!-- 功能弹层 -->
+      <div id="panel-mask" class="is-hidden">
+        <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+          <header class="panel-head">
+            <h2 id="panel-title">面板</h2>
+            <button type="button" class="panel-close" data-act="close" aria-label="关闭">✕</button>
+          </header>
+          <div id="panel-body"></div>
+        </section>
+      </div>
+
+      <!-- 创角 -->
+      <section id="create" class="is-hidden">
+        <div class="create-card">
+          <h1>烬火纪元</h1>
+          <p class="create-sub">本地单机 · 三职业 · 挂机刷怪 · 装备强化 · 转生 · 王城攻城</p>
+          <div class="class-list" id="class-list"></div>
+          <label class="name-row" for="hero-name">角色名</label>
+          <input id="hero-name" type="text" maxlength="12" placeholder="输入角色名" autocomplete="off" />
+          <button type="button" class="big-btn primary" id="btn-create">进入烬火大陆</button>
+          <p class="create-tip">存档只写本机 localStorage，不联网、不上传；可在「设置」里导出备份。</p>
+        </div>
+      </section>
+
+      <!-- 离线收益 -->
+      <div id="offline-mask" class="is-hidden">
+        <section id="offline" role="dialog" aria-modal="true">
+          <h2>离线收益</h2>
+          <div id="offline-body"></div>
+          <button type="button" class="big-btn primary" data-act="offline-ok">收下</button>
+        </section>
+      </div>
+
+      <div id="toast" class="is-hidden" aria-live="assertive"></div>
+    </main>
+
+    <footer class="tips">
+      <span class="tips-desktop"><kbd>WASD</kbd> / <kbd>方向键</kbd> 移动 · <kbd>鼠标左键</kbd> 移动 / 点怪锁定 / 点 NPC · <kbd>1</kbd>~<kbd>4</kbd> 技能 · <kbd>H</kbd> 金创药 · <kbd>M</kbd> 魔法药 · <kbd>空格</kbd> 挂机开关 · <kbd>Esc</kbd> 关闭面板</span>
+      <span class="tips-touch">点地面移动 · 点怪物锁定 · 点 NPC 交互 · 点技能图标施放 · 点药水使用 · 点「挂机」开关自动战斗</span>
+    </footer>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/logic.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

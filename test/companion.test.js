@@ -73,9 +73,9 @@ test('目录完整性：24 件纪念物唯一、稀有度合法、6 级好感递
   }
 
   assert.equal(PHONE_SYSTEM_APPS.length, 4);
-  assert.equal(PHONE_DOWNLOAD_APPS.length, 22, '13 个历史下载应用 + 象棋 + 五子棋 + DLL 医生 + 贪吃蛇大作战 + 硬件概览 + 跳一跳 + 天天酷跑 + 网络检测 + 接口调试');
-  assert.equal(PHONE_APPS.length, 26, '4 系统 + 22 下载');
-  assert.equal(new Set(PHONE_APPS.map((app) => app.id)).size, 26, '应用 id 不得重复');
+  assert.equal(PHONE_DOWNLOAD_APPS.length, 23, '13 个历史下载应用 + 象棋 + 五子棋 + DLL 医生 + 贪吃蛇大作战 + 硬件概览 + 跳一跳 + 天天酷跑 + 网络检测 + 接口调试 + 烬火纪元');
+  assert.equal(PHONE_APPS.length, 27, '4 系统 + 23 下载');
+  assert.equal(new Set(PHONE_APPS.map((app) => app.id)).size, 27, '应用 id 不得重复');
   assert.ok(PHONE_SYSTEM_APPS.every((app) => app.system === true), '四系统软件必须标 system');
   assert.equal(PHONE_SYSTEM_APPS.find((app) => app.id === 'store').name, '应用商城', '「应用」须已改名');
   assert.equal(PHONE_SLOTS, 48);
@@ -122,9 +122,9 @@ test('全新存档：四系统软件按 0..3 出厂排布，视图一次下发�
   const { svc, now, cleanup } = setup();
   try {
     const v = svc.state();
-    assert.equal(v.phone.apps.length, 26);
+    assert.equal(v.phone.apps.length, 27);
     assert.equal(v.phone.system.length, 4);
-    assert.equal(v.phone.downloadable.length, 22);
+    assert.equal(v.phone.downloadable.length, 23);
     assert.equal(v.phone.slotCount, 48);
     assert.equal(v.bagSlots, 45);
     assert.equal(v.levels.length, 6);
@@ -502,7 +502,7 @@ test('落盘原子写：重启服务数据仍在，坏 JSON 回落默认不崩�
     const broken = createCompanionService({ dir, now });
     assert.equal(broken.state().items.length, 0);
     assert.equal(broken.state().affection, 0);
-    assert.equal(broken.state().phone.apps.length, 26, '坏档仍下发完整静态目录');
+    assert.equal(broken.state().phone.apps.length, 27, '坏档仍下发完整静态目录');
     assert.equal(broken.state().phone.slots.chat, 0);
   } finally {
     cleanup();

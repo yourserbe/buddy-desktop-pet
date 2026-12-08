@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      不依赖 AppCompat / Material 组件库（app/build.gradle 里没有任何依赖），
+      直接用系统主题，APK 体积只有几百 KB。
+      状态栏与导航栏由 MainActivity.applyImmersive() 隐藏。
+    -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

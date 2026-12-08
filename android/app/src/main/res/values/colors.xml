@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与游戏内的暗色余烬主题保持一致，避免启动时闪白。 -->
+    <color name="app_background">#FF120D10</color>
+    <color name="ic_launcher_background">#FF1B1216</color>
+</resources>

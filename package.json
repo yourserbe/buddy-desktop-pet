@@ -1,6 +1,6 @@
 {
   "name": "buddy-desktop-pet",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": true,
   "description": "WorkBuddy 桌面宠物：透明置顶桌面伙伴，支持互动、AI 对话、待办提醒、本地自然语言找文件、可切换原创形象与联网搜索。",
   "main": "main/index.js",
@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "dist": "electron-builder --win nsis --x64",
-    "dist:zip": "python scripts/package-zip.py"
+    "dist:zip": "python scripts/package-zip.py",
+    "sync:android": "node scripts/sync-android-assets.js"
   },
   "dependencies": {
     "axios": "^1.12.2",
@@ -40,7 +41,9 @@
       {
         "from": "shell-extension",
         "to": "shell-extension",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "electronDist": "node_modules/electron/dist",

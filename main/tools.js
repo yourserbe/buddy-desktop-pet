@@ -38,7 +38,9 @@ const TOOLS = Object.freeze({
   // v4.0.0：网络检测工作台，真实测量（公网 IP / 测速 / WiFi / DNS / 路由 / 端口）。
   'network-tool': { url: 'buddy://app/network-tool/network-tool.html', title: 'Buddy 网络检测 · 全维度实时诊断', width: 1180, height: 840, min: [960, 680] },
   // v4.3.0：接口调试工作台（集合树 / 变量 / 历史 / Cookie / 脚本 / 代码生成 / 导入导出 / 运行器 / WebSocket）。
-  'api-studio': { url: 'buddy://app/api-studio/api-studio.html', title: 'Buddy API Studio · 接口调试工作台', width: 1280, height: 860, min: [1024, 700] }
+  'api-studio': { url: 'buddy://app/api-studio/api-studio.html', title: 'Buddy API Studio · 接口调试工作台', width: 1280, height: 860, min: [1024, 700] },
+  // 本地单机传奇类 RPG：三职业 / 挂机刷怪 / 装备强化 / 转生 / 王城攻城。
+  legend: { url: 'buddy://app/legend/legend.html', title: '烬火纪元 · 本地单机传奇', width: 1360, height: 880, min: [1100, 720] }
 });
 
 /** 工具白名单 id。 */

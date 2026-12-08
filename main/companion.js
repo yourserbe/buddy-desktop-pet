@@ -149,7 +149,9 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
   // v4.0.0：内置网络检测工作台，四大维度真实测量，数据只在本地展示。
   Object.freeze({ id: 'network-tool', name: '网络检测', glyph: '⌁', color: '#4de0c0', kind: 'tool', tool: 'network-tool', desc: '专业网络诊断：出口公网 IP / 归属地 / 运营商、下载上传测速与延迟抖动丢包、Wi-Fi 信号与频段、DNS 解析、路由追踪与端口连通性；可按需单项检测，也可一键全面体检，支持报告导出。' }),
   // v4.3.0：Postman 风格的接口调试工作台，请求由主进程发出，数据只存本地。
-  Object.freeze({ id: 'api-studio', name: '接口调试', glyph: '⇄', color: '#ff9f68', kind: 'tool', tool: 'api-studio', desc: 'API Studio：多标签请求、Params/Path/Headers、JSON/XML/GraphQL/form-data/二进制请求体、Bearer/Basic/API Key/OAuth2 认证；Pre-request 与 Tests 脚本断言、代码生成、Postman/OpenAPI 导入导出、集合运行器、WebSocket 调试、响应时间线与示例留存，全部本地保存。' })
+  Object.freeze({ id: 'api-studio', name: '接口调试', glyph: '⇄', color: '#ff9f68', kind: 'tool', tool: 'api-studio', desc: 'API Studio：多标签请求、Params/Path/Headers、JSON/XML/GraphQL/form-data/二进制请求体、Bearer/Basic/API Key/OAuth2 认证；Pre-request 与 Tests 脚本断言、代码生成、Postman/OpenAPI 导入导出、集合运行器、WebSocket 调试、响应时间线与示例留存，全部本地保存。' }),
+  // 本地单机传奇类 RPG，原创内容、程序绘制画面，存档只写本机。
+  Object.freeze({ id: 'legend', name: '烬火纪元', glyph: '🔥', color: '#ff7a3c', kind: 'tool', tool: 'legend', desc: '本地单机传奇类 RPG：武者 / 术士 / 符师三职业、挂机刷怪、装备掉落与强化祝福、转生、王城攻城；画面全部程序绘制，存档只写本机。' })
 ]);
 
 /**

@@ -502,7 +502,8 @@ const APP_ART = Object.freeze({
   'dash-runner': '<circle cx="15" cy="4" r="2"/><path d="M13 9l-4 3 3 3-2 5M13 9l4 2 3-1M9 12l-4 1"/>',
   'pc-benchmark': '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
   'network-tool': '<path d="M4 18l4-4 4 4 8-8"/><circle cx="20" cy="10" r="1.5"/><path d="M4 21h16"/>',
-  'api-studio': '<path d="M4 8h14l-3-3M20 16H6l3 3"/>'
+  'api-studio': '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+  legend: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/><path d="M12 18v3"/>'
 });
 
 /** 返回内置应用的 SVG 图标；无对应美术时返回空串由字形兜底。 */

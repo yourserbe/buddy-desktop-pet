@@ -218,8 +218,8 @@ test('贪吃蛇：应用商城可下载并落到手机桌面槽位', () => {
   assert.match(app.desc, /无充值/);
   assert.match(app.desc, /排名奖励/);
   assert.equal(new Set(PHONE_APPS.map((item) => item.id)).size, PHONE_APPS.length, '应用 id 不得重复');
-  assert.equal(PHONE_DOWNLOAD_APPS.length, 22);
-  assert.equal(PHONE_APPS.length, 26);
+  assert.equal(PHONE_DOWNLOAD_APPS.length, 23);
+  assert.equal(PHONE_APPS.length, 27);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-battle-test-'));
   try {

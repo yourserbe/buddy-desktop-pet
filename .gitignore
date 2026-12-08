@@ -17,6 +17,15 @@ desktop.ini
 .env.*
 !.env.example
 
+# 安卓外壳工程的本机产物与签名口令（assets/legend 是要入库的资源副本，不要忽略）
+android/.gradle/
+android/local.properties
+android/keystore.properties
+android/.idea/
+android/captures/
+# 打好的安装包（体积小但属于产物，需要时用 ./gradlew assembleRelease 重新生成）
+dist-android/
+
 # QA 探针的运行产物（体积大且含本机路径），只保留探针脚本与报告
 qa-smoke/*
 !qa-smoke/*.js

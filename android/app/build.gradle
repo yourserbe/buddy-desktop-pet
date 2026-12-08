@@ -1,0 +1,91 @@
+plugins {
+    id 'com.android.application'
+}
+
+/**
+ * 构建前把桌面端的游戏资源同步到 assets：
+ * 只要仓库里存在 renderer/legend，就以它为准覆盖 assets/legend，避免两端内容漂移。
+ * 单独拷贝 android/ 目录时没有 renderer，任务自动跳过，直接使用已提交的 assets 副本。
+ */
+def legendSource = rootProject.file('../renderer/legend')
+
+/**
+ * 正式签名：存在 android/keystore.properties 时启用（该文件含口令，已被 .gitignore 忽略）。
+ * 文件格式：
+ *   storeFile=C:/path/to/legend-release.jks
+ *   storePassword=...
+ *   keyAlias=legend
+ *   keyPassword=...
+ * 没有这个文件时 release 回退到 debug 签名，assembleRelease 依然能出可安装的包。
+ */
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def hasReleaseKeystore = keystorePropsFile.exists() && keystoreProps['storeFile']
+
+tasks.register('syncLegendAssets', Copy) {
+    onlyIf { legendSource.exists() }
+    from legendSource
+    into layout.projectDirectory.dir('src/main/assets/legend')
+}
+
+tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+    dependsOn 'syncLegendAssets'
+}
+
+// lint（尤其是 release 的 generateReleaseLintVitalReportModel）也会扫描 assets 目录，
+// 必须显式声明依赖，否则 Gradle 的隐式依赖校验会让 release 构建直接失败。
+tasks.matching { it.name.toLowerCase().contains('lint') }.configureEach {
+    dependsOn 'syncLegendAssets'
+}
+
+android {
+    namespace 'com.buddy.legend'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.buddy.legend'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            // 有 keystore.properties 就用正式签名（可覆盖安装、可上架）；
+            // 没有则退回 debug 签名，保证 assembleRelease 不会因为缺签名而失败。
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 资源只有几十 KB，不需要压缩与混淆。
+    androidResources {
+        noCompress 'js', 'css', 'html'
+    }
+}
+
+dependencies {
+}
