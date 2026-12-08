@@ -586,7 +586,7 @@ test('QA-IPC-1 constants ↔ preload ↔ ipc handler 三处逐条一致，安全
         `ipc.js 缺少 handler ${channel}`);
     }
   }
-  assert.equal(channels.length, 107,
+  assert.equal(channels.length, 108,
     'IPC 总量 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球）+ 1 v3.8.2（漫剧下载进度推送）+ 2 v4.0.0 + 1 v4.1.0（壁纸声音）');
   const windows = read('main/windows.js');
   const protocol = read('main/index.js');

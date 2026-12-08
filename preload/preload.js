@@ -130,6 +130,7 @@ const IPC = Object.freeze({
   PC_BENCHMARK_ACTION: 'pc-benchmark:action',
   // v4.0.0：网络检测工作台 + 实时延迟悬浮条
   NETWORK_TOOL_ACTION: 'network-tool:action',
+  API_STUDIO_ACTION: 'api-studio:action',
   // v3.7.1：自动更新（1 请求 + 1 推送，与 main/constants.js 镜像）
   UPDATER_ACTION: 'updater:action',
   UPDATER_EVENT: 'updater:event',
@@ -326,6 +327,9 @@ const buddyAPI = Object.freeze({
 
   // v4.0.0：网络检测工作台（动作白名单由主进程校验）
   networkToolAction: (action, payload) => invoke(IPC.NETWORK_TOOL_ACTION, { ...(payload || {}), action }),
+
+  // v4.2.0：接口调试工作台（动作白名单由主进程校验）
+  apiStudioAction: (action, payload) => invoke(IPC.API_STUDIO_ACTION, { ...(payload || {}), action }),
 
   // v3.7.1：自动更新（动作白名单 check / download / install / state）
   updaterAction: (action, payload) => invoke(IPC.UPDATER_ACTION, { ...(payload || {}), action }),

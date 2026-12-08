@@ -218,8 +218,8 @@ test('贪吃蛇：应用商城可下载并落到手机桌面槽位', () => {
   assert.match(app.desc, /无充值/);
   assert.match(app.desc, /排名奖励/);
   assert.equal(new Set(PHONE_APPS.map((item) => item.id)).size, PHONE_APPS.length, '应用 id 不得重复');
-  assert.equal(PHONE_DOWNLOAD_APPS.length, 21);
-  assert.equal(PHONE_APPS.length, 25);
+  assert.equal(PHONE_DOWNLOAD_APPS.length, 22);
+  assert.equal(PHONE_APPS.length, 26);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-battle-test-'));
   try {
@@ -318,7 +318,7 @@ test('贪吃蛇：零充值、零联网、零付费入口与本地存档', () =>
   assert.match(js, /window\.localStorage/, '存档只落本地');
   assert.match(js, /window\.__buddySnakeBattle/, 'QA 钩子');
   assert.match(js, /VERSION\s*=\s*'3\.6\.0'/);
-  assert.equal(pkg.version, '4.1.1');
+  assert.equal(pkg.version, '4.2.0');
   assert.ok(!/addCoins|grantCoins|rechargeCoins|setCoins/.test(engine), '金币唯一来源是排名奖励');
   assert.match(engine, /export function rankReward/);
   assert.match(engine, /export function applyMatch/);

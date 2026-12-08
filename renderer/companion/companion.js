@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '4.1.1';
+const APP_VERSION = '4.2.0';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
@@ -471,6 +471,47 @@ function safeIconData(value) {
   return value;
 }
 
+/**
+ * v4.2.0 应用商店美术升级：每个内置应用一枚专属线性图标（24×24）。
+ * 只消费静态白名单 id，SVG 全为字面量，绝不拼接外部内容；
+ * 用户添加的 exe 仍走 iconData 真实图标，字符字形作为最终兜底。
+ */
+const APP_ART = Object.freeze({
+  chat: '<path d="M4 5h16v11H9l-5 4V5z"/><path d="M8 10h8M8 13h5"/>',
+  todo: '<path d="M5 7l2 2 4-4"/><path d="M6 15h13M6 19h9"/>',
+  store: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  music: '<path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  wallpaper: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+  role: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  cutout: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/>',
+  paint: '<path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 6l3 3"/>',
+  video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M8 15v4M16 5v4M16 15v4"/>',
+  game: '<path d="M12 2l3 8 7 3-7 2-3 7-3-7-7-2 7-3 3-8z"/>',
+  buddy: '<rect x="5" y="7" width="14" height="12" rx="3"/><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M12 4v3"/>',
+  guide: '<path d="M4 5c4-2 8-2 8 0 0-2 4-2 8 0v14c-4-2-8-2-8 0 0-2-4-2-8 0V5z"/><path d="M12 5v14"/>',
+  dungeon: '<path d="M4 21V8h3V5h3v3h4V5h3v3h3v13z"/><path d="M10 21v-6h4v6"/>',
+  'disk-cleaner': '<path d="M4 4h16v16H4z"/><rect x="8" y="4" width="8" height="6"/><circle cx="12" cy="15" r="2"/>',
+  drama: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M7 6l3 4M13 6l3 4"/>',
+  xiangqi: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M7 7h10M7 12h10M7 17h10M12 3v18"/>',
+  gomoku: '<circle cx="7" cy="7" r="2"/><circle cx="14" cy="7" r="2"/><circle cx="7" cy="14" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="10.5" cy="10.5" r="2"/>',
+  achievement: '<path d="M7 4h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4v2a4 4 0 004 4M17 6h3v2a4 4 0 01-4 4M12 15v4M8 21h8"/>',
+  'dll-doctor': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/>',
+  'snake-battle': '<path d="M4 18c4 0 4-5 8-5s4-5 8-5"/><circle cx="20" cy="8" r="1"/><path d="M4 18v3"/>',
+  'jump-jump': '<rect x="5" y="12" width="14" height="8" rx="1"/><circle cx="12" cy="6" r="3"/><path d="M12 9v3"/>',
+  'dash-runner': '<circle cx="15" cy="4" r="2"/><path d="M13 9l-4 3 3 3-2 5M13 9l4 2 3-1M9 12l-4 1"/>',
+  'pc-benchmark': '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  'network-tool': '<path d="M4 18l4-4 4 4 8-8"/><circle cx="20" cy="10" r="1.5"/><path d="M4 21h16"/>',
+  'api-studio': '<path d="M4 8h14l-3-3M20 16H6l3 3"/>'
+});
+
+/** 返回内置应用的 SVG 图标；无对应美术时返回空串由字形兜底。 */
+function appArtHtml(app) {
+  const id = app && typeof app.id === 'string' ? app.id : '';
+  if (!Object.prototype.hasOwnProperty.call(APP_ART, id)) return '';
+  return `<svg class="app-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${APP_ART[id]}</svg>`;
+}
+
 /** v3.8.4：文件夹图标的 2×2 预览（只读主进程下发的应用目录）。 */
 function folderMiniHtml(folder, apps) {
   const ids = Array.isArray(folder.appIds) ? folder.appIds.slice(0, 4) : [];
@@ -545,10 +586,11 @@ function renderPhone() {
     const icon = iconData
       ? `<img class="app-icon-img" src="${escapeHtml(iconData)}" alt="" draggable="false" />`
       : '';
+    const art = icon ? '' : (typeof appArtHtml === 'function' ? appArtHtml(app) : '');
     parts.push(`<div class="phone-slot${target}" data-slot="${i}">
       <button class="phone-app${dim}${moving}" type="button" data-app-id="${escapeHtml(entry.id)}" draggable="true"
               title="${escapeHtml(app.name)}（左键打开 · 右键编辑 · 拖到文件夹归类）">
-        <span class="app-icon${icon ? ' has-icon-img' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${icon}<span class="app-glyph">${escapeHtml(app.glyph)}</span></span>
+        <span class="app-icon${icon ? ' has-icon-img' : ''}${art ? ' has-art' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${icon}${art}<span class="app-glyph">${escapeHtml(app.glyph)}</span></span>
         <span class="app-label">${escapeHtml(app.name)}</span>
       </button>
     </div>`);
@@ -651,12 +693,13 @@ function renderFolderSheet() {
     const app = apps.get(id);
     if (!app) return '';
     const icon = safeIconData(app.iconData);
+    const art = icon ? '' : (typeof appArtHtml === 'function' ? appArtHtml(app) : '');
     const iconHtml = icon
       ? `<img class="app-icon-img" src="${escapeHtml(icon)}" alt="" draggable="false" /><span class="app-glyph">${escapeHtml(app.glyph)}</span>`
-      : `<span class="app-glyph">${escapeHtml(app.glyph)}</span>`;
+      : `${art}<span class="app-glyph">${escapeHtml(app.glyph)}</span>`;
     return `<div class="folder-item">
       <button class="phone-app" type="button" data-open-folder-app="${escapeHtml(id)}" title="打开 ${escapeHtml(app.name)}">
-        <span class="app-icon${icon ? ' has-icon-img' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${iconHtml}</span>
+        <span class="app-icon${icon ? ' has-icon-img' : ''}${art ? ' has-art' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${iconHtml}</span>
         <span class="app-label">${escapeHtml(app.name)}</span>
       </button>
       <button class="folder-remove" type="button" data-remove-folder-app="${escapeHtml(id)}">移出</button>
@@ -985,8 +1028,9 @@ function renderStore() {
     const button = downloadable
       ? `<button class="store-get is-download" type="button" data-download="${escapeHtml(app.id)}">${got ? '重新下载' : '一键下载'}</button>`
       : `<button class="store-get" type="button" data-install="${escapeHtml(app.id)}" ${has ? 'disabled' : ''}>${has ? '已安装' : '获取'}</button>`;
-    return `<article class="store-card">
-      <span class="app-icon" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${escapeHtml(app.glyph)}</span>
+    const art = typeof appArtHtml === 'function' ? appArtHtml(app) : '';
+    return `<article class="store-card${art ? ' has-art' : ''}">
+      <span class="app-icon${art ? ' has-art' : ''}" style="--app-color:${escapeHtml(app.color)};--app-color-soft:${escapeHtml(app.color)}99">${art}<span class="app-glyph">${escapeHtml(app.glyph)}</span></span>
       <div class="store-card-info"><b>${escapeHtml(app.name)}</b><small>${escapeHtml(app.desc)}</small></div>
       ${button}
     </article>`;

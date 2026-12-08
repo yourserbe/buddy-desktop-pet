@@ -205,10 +205,19 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
   position: relative; overflow: hidden;
   width: 42px; height: 42px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
   font-size: 22px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.3);
-  background: linear-gradient(145deg, var(--app-color), var(--app-color-soft));
-  box-shadow: 0 4px 10px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.35);
+  background:
+    radial-gradient(circle at 28% 18%, rgba(255,255,255,.42), rgba(255,255,255,0) 46%),
+    linear-gradient(145deg, var(--app-color) 0%, var(--app-color-soft) 100%);
+  box-shadow: 0 4px 10px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -6px 12px rgba(0,0,0,.14);
   transition: transform .15s, box-shadow .15s;
 }
+/* v4.2.0：玻璃高光层 + 专属线性图标（字形图标仍作为无匹配时的兜底） */
+.app-icon::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 42%);
+}
+.app-art { position: relative; z-index: 1; width: 58%; height: 58%; opacity: .96; }
+.app-icon.has-art .app-glyph { display: none; }
 /* v3.8.2 UI：用户添加的 exe 显示真实图标；加载失败自动回落到 .app-glyph。 */
 .app-icon-img {
   position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px);
@@ -320,7 +329,14 @@ button:focus-visible { outline: 2px solid var(--pet-primary); outline-offset: 2p
 .role-history div { padding: 5px 8px; border-left: 2px solid rgba(var(--pet-primary-rgb), .5); background: rgba(255,255,255,.03); font-size: 10px; color: var(--muted); }
 
 .store-list { display: flex; flex-direction: column; gap: 7px; }
-.store-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.035); }
+.store-card {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 13px;
+  background: linear-gradient(135deg, rgba(255,255,255,.06), rgba(255,255,255,.018));
+  transition: transform .15s, box-shadow .15s, border-color .15s;
+}
+.store-card:hover { transform: translateY(-1px); border-color: rgba(var(--pet-primary-rgb), .45); box-shadow: 0 6px 16px rgba(0,0,0,.22); }
+.store-card.has-art .app-icon { box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 4px 12px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.5); }
 .store-card .app-icon { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px; font-size: 19px; }
 .store-card-info { flex: 1; min-width: 0; }
 .store-card-info b { display: block; font-size: 12px; }

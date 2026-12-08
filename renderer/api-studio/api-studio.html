@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>Buddy API Studio · 接口调试工作台</title>
+  <link rel="stylesheet" href="api-studio.css" />
+</head>
+<body>
+<div id="as-app">
+  <header class="ui-winbar" data-win="api-studio">
+    <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy API Studio</span></div>
+    <div class="ui-winbar-spacer"></div>
+    <span class="as-privacy">请求由主进程发出 · 数据仅本地保存</span>
+    <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+      <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+      <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+      <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+    </div>
+  </header>
+
+  <div class="as-topbar">
+    <nav id="as-tabs" class="as-tabs" aria-label="请求标签页"></nav>
+    <button id="as-tab-add" class="as-icon-btn" type="button" title="新建请求标签" aria-label="新建请求标签">＋</button>
+    <div class="as-topbar-spacer"></div>
+    <label class="as-env-label">环境
+      <select id="as-env-select" aria-label="选择环境变量组"></select>
+    </label>
+    <button id="as-env-manage" class="as-text-btn" type="button">环境变量</button>
+    <button id="as-curl-import" class="as-text-btn" type="button">cURL 导入</button>
+  </div>
+
+  <div class="as-layout">
+    <aside class="as-side">
+      <div class="as-side-tabs" role="tablist">
+        <button class="as-side-tab is-active" type="button" data-side="collections">集合</button>
+        <button class="as-side-tab" type="button" data-side="history">历史</button>
+        <button class="as-side-tab" type="button" data-side="cookies">Cookie</button>
+      </div>
+      <div id="as-side-body" class="as-side-body"></div>
+      <div class="as-side-foot">
+        <button id="as-collection-add" class="as-text-btn" type="button">＋ 新建集合</button>
+      </div>
+    </aside>
+
+    <main class="as-main">
+      <div class="as-request-line">
+        <select id="as-method" class="as-method" aria-label="请求方法">
+          <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+          <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+        </select>
+        <input id="as-url" class="as-url" type="text" spellcheck="false" autocomplete="off"
+          placeholder="api.example.com/v1/users（需带协议时输入 http 或 https）" aria-label="请求地址" />
+        <button id="as-send" class="as-send" type="button">发送</button>
+        <button id="as-save" class="as-text-btn" type="button">保存</button>
+      </div>
+
+      <div class="as-req-tabs" role="tablist">
+        <button class="as-req-tab is-active" type="button" data-req="params">Params <span id="as-params-count">0</span></button>
+        <button class="as-req-tab" type="button" data-req="headers">Headers <span id="as-headers-count">0</span></button>
+        <button class="as-req-tab" type="button" data-req="body">Body</button>
+        <button class="as-req-tab" type="button" data-req="auth">Auth</button>
+      </div>
+
+      <div class="as-req-panels">
+        <section class="as-req-panel is-active" data-req-panel="params">
+          <div class="as-kv-head"><span></span><span>键</span><span>值</span><span></span></div>
+          <div id="as-params-rows" class="as-kv-rows"></div>
+          <button class="as-kv-add" type="button" data-add="params">＋ 添加参数</button>
+          <p class="as-hint">参数会自动拼到 URL 查询串，支持 <code>{{变量名}}</code>。</p>
+        </section>
+
+        <section class="as-req-panel" data-req-panel="headers">
+          <div class="as-kv-head"><span></span><span>键</span><span>值</span><span></span></div>
+          <div id="as-headers-rows" class="as-kv-rows"></div>
+          <button class="as-kv-add" type="button" data-add="headers">＋ 添加请求头</button>
+          <p class="as-hint">Host / Connection / Content-Length 等逐跳头会被自动忽略。</p>
+        </section>
+
+        <section class="as-req-panel" data-req-panel="body">
+          <div class="as-body-bar">
+            <label>类型
+              <select id="as-body-mode">
+                <option value="none">none</option>
+                <option value="json">JSON</option>
+                <option value="text">raw text</option>
+                <option value="form">form-data</option>
+                <option value="urlencoded">x-www-form-urlencoded</option>
+              </select>
+            </label>
+            <span id="as-body-hint" class="as-hint-inline">GET / HEAD 请求不发送请求体</span>
+            <button id="as-body-format" class="as-text-btn" type="button">格式化 JSON</button>
+          </div>
+          <textarea id="as-body-text" class="as-body-text" spellcheck="false" placeholder="在此输入请求体…"></textarea>
+          <div id="as-form-wrap" class="as-form-wrap is-hidden">
+            <div class="as-kv-head"><span></span><span>键</span><span>值</span><span></span></div>
+            <div id="as-form-rows" class="as-kv-rows"></div>
+            <button class="as-kv-add" type="button" data-add="form">＋ 添加字段</button>
+          </div>
+        </section>
+
+        <section class="as-req-panel" data-req-panel="auth">
+          <div class="as-body-bar">
+            <label>认证方式
+              <select id="as-auth-type">
+                <option value="none">无认证</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="basic">Basic Auth</option>
+                <option value="apikey">API Key</option>
+              </select>
+            </label>
+          </div>
+          <div id="as-auth-fields" class="as-auth-fields"></div>
+          <p class="as-hint">认证信息在发送时转换为请求头，不会写入 URL，也不会上传。</p>
+        </section>
+      </div>
+
+      <div class="as-response">
+        <div class="as-response-bar">
+          <span class="as-response-title">响应</span>
+          <span id="as-status" class="as-status" data-state="idle">—</span>
+          <span id="as-duration" class="as-metric">— ms</span>
+          <span id="as-size" class="as-metric">— B</span>
+          <div class="as-response-spacer"></div>
+          <button class="as-res-tab is-active" type="button" data-res="body">Body</button>
+          <button class="as-res-tab" type="button" data-res="headers">Headers</button>
+          <button class="as-res-tab" type="button" data-res="cookies">Cookies</button>
+          <button id="as-copy-body" class="as-text-btn" type="button">复制</button>
+        </div>
+        <div id="as-error" class="as-error is-hidden"></div>
+        <pre id="as-res-body" class="as-res-body is-active">尚未发送请求。</pre>
+        <div id="as-res-headers" class="as-res-table"></div>
+        <div id="as-res-cookies" class="as-res-table"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="as-toast" class="as-toast" role="status" aria-live="polite"></div>
+
+  <!-- 模态框：环境变量 -->
+  <div id="as-modal-env" class="as-modal is-hidden" role="dialog" aria-modal="true" aria-label="环境变量">
+    <div class="as-modal-card">
+      <div class="as-modal-head"><b>环境变量</b><button class="as-modal-close" type="button" data-close="env">✕</button></div>
+      <div class="as-body-bar">
+        <label>当前环境 <select id="as-env-name-select"></select></label>
+        <button id="as-env-add" class="as-text-btn" type="button">＋ 新建环境</button>
+        <button id="as-env-delete" class="as-text-btn" type="button">删除环境</button>
+      </div>
+      <div class="as-kv-head"><span></span><span>变量名</span><span>值</span><span></span></div>
+      <div id="as-env-rows" class="as-kv-rows"></div>
+      <button class="as-kv-add" type="button" data-add="env">＋ 添加变量</button>
+      <p class="as-hint">在 URL / Header / Body 中用 <code>{{变量名}}</code> 引用。</p>
+      <div class="as-modal-foot"><button class="as-primary" type="button" data-close="env">完成</button></div>
+    </div>
+  </div>
+
+  <!-- 模态框：cURL 导入 -->
+  <div id="as-modal-curl" class="as-modal is-hidden" role="dialog" aria-modal="true" aria-label="cURL 导入">
+    <div class="as-modal-card">
+      <div class="as-modal-head"><b>cURL 导入</b><button class="as-modal-close" type="button" data-close="curl">✕</button></div>
+      <p class="as-hint">粘贴 curl 命令，只解析地址 / 方法 / Header / Body，绝不会执行命令。</p>
+      <textarea id="as-curl-text" class="as-curl-text" spellcheck="false" placeholder="curl -X POST {{地址}} -H 'Content-Type: application/json' -d '{&quot;a&quot;:1}'"></textarea>
+      <div class="as-modal-foot">
+        <button class="as-text-btn" type="button" data-close="curl">取消</button>
+        <button id="as-curl-apply" class="as-primary" type="button">解析并填入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模态框：保存到集合 -->
+  <div id="as-modal-save" class="as-modal is-hidden" role="dialog" aria-modal="true" aria-label="保存请求">
+    <div class="as-modal-card">
+      <div class="as-modal-head"><b>保存到集合</b><button class="as-modal-close" type="button" data-close="save">✕</button></div>
+      <label class="as-field">请求名称<input id="as-save-name" type="text" /></label>
+      <label class="as-field">目标集合<select id="as-save-collection"></select></label>
+      <div class="as-modal-foot">
+        <button class="as-text-btn" type="button" data-close="save">取消</button>
+        <button id="as-save-confirm" class="as-primary" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="api-studio.js"></script>
+</body>
+</html>

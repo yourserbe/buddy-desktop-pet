@@ -289,7 +289,7 @@ test('文案②：旧「仅局域网可用」残留分类扫描（区分运行�
 /* ───────────────────── ④ 契约与交付边界 ───────────────────── */
 
 test('契约①：IPC 仍 104、零新增依赖、渲染层零 ipcRenderer', () => {
-  assert.equal(Object.values(IPC).length, 107, 'IPC 通道总数应为 107（v4.0.0 新增 2 通道 + v4.1.0 壁纸声音）');
+  assert.equal(Object.values(IPC).length, 108, 'IPC 通道总数应为 108（v4.0.0 新增 2 通道 + v4.1.0 壁纸声音 + v4.2.0 接口调试）');
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['axios', 'crypto-js', 'three', 'ws']);
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['electron', 'electron-builder']);

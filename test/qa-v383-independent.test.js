@@ -405,7 +405,7 @@ test('图标③：坏档 <img> 解码失败时真实 error 处理器移除图片
 
 test('契约①：IPC 通道仍 104、渲染层零 ipcRenderer、零新增 npm 依赖', () => {
   const { IPC } = require('../main/constants');
-  assert.equal(Object.values(IPC).length, 107, 'IPC 通道总数应为 107（v4.0.0 新增 2 通道 + v4.1.0 壁纸声音）');
+  assert.equal(Object.values(IPC).length, 108, 'IPC 通道总数应为 108（v4.0.0 新增 2 通道 + v4.1.0 壁纸声音 + v4.2.0 接口调试）');
   assert.doesNotMatch(JS, /ipcRenderer/, '渲染层不得出现 ipcRenderer');
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['axios', 'crypto-js', 'three', 'ws'], '不得新增运行时依赖');

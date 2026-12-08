@@ -68,6 +68,7 @@ const { createDllDoctorService } = require('./dll-doctor');
 const { createPcBenchmarkService } = require('./pc-benchmark');
 // v4.0.0 网络检测工作台：公网 IP / 测速 / WiFi / DNS / 路由 / 端口（fetch/dns/execFile 可注入）。
 const { createNetworkToolService } = require('./network-tool');
+const { createApiStudioService } = require('./api-studio');
 // v4.0.0 Wallpaper Engine 创意工坊壁纸发现（只读扫描，不启动 WE，依赖可注入）。
 const weWallpaper = require('./we-wallpaper');
 // v3.4.0 桌宠文件互动：举起 / 放下 / 摧毁（fs/attrib/winMgr 可注入）。
@@ -352,6 +353,17 @@ function networkToolService(deps) {
   if (deps.networkTool) return deps.networkTool;
   if (!deps._networkTool) deps._networkTool = createNetworkToolService({});
   return deps._networkTool;
+}
+
+/** 接口调试工作台服务（依赖可注入，便于单测）。 */
+function apiStudioService(deps) {
+  if (deps.apiStudio) return deps.apiStudio;
+  if (!deps._apiStudio) {
+    let userDataDir = '';
+    try { userDataDir = require('node:electron').app.getPath('userData'); } catch { /* 测试环境无 electron */ }
+    deps._apiStudio = createApiStudioService({ userDataDir });
+  }
+  return deps._apiStudio;
 }
 
 /** 星漫剧场同步服务（依赖可注入，便于单测）。 */
@@ -1724,6 +1736,17 @@ function registerAll(deps = {}) {
       }
     }
     const svc = networkToolService(deps);
+    try {
+      return await svc.run(p.action, p);
+    } catch (err) {
+      return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INTERNAL, message: String(err && err.message || err) } };
+    }
+  });
+
+  // v4.2.0：接口调试工作台统一动作入口（URL / 方法 / 请求体 / 存储均由服务层护栏）。
+  handle(IPC.API_STUDIO_ACTION, async (payload) => {
+    const p = payload || {};
+    const svc = apiStudioService(deps);
     try {
       return await svc.run(p.action, p);
     } catch (err) {

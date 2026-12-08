@@ -140,6 +140,8 @@ const IPC = Object.freeze({
   // —— v4.0.0：网络检测工作台 + 实时延迟悬浮条（单一动作白名单通道）——
   //  overview / publicIp / interfaces / wifi / speed / dns / traceroute / ports / latency
   NETWORK_TOOL_ACTION: 'network-tool:action',
+  // —— v4.2.0：接口调试工作台（单一动作白名单通道：send / load / save / parseCurl）——
+  API_STUDIO_ACTION: 'api-studio:action',
   // —— v3.7.1：本地/局域网目录自动更新（动作白名单 check / download / install）——
   UPDATER_ACTION: 'updater:action',
   // —— v3.7.1：更新状态推送（主进程 → 渲染层，不注册 handler）——
