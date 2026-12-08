@@ -61,7 +61,14 @@ npm test
 - **Wallpaper Engine 工坊壁纸（v4.0.0）**：手机「壁纸」分区点「扫描 WE 壁纸」，自动从 Steam 注册表 / 多盘符 / 库目录定位创意工坊 `content/431960`，只读解析 `project.json` 的标题、预览、类型与自定义属性；视频 / 网页类可直接应用到桌面，场景 / 应用类明确标注「需 WE 渲染器，不可用」。预览里可调 WE 属性（颜色 / 开关 / 滑杆 / 下拉）后再应用，属性随壁纸配置本地持久化，重启动恢复。桌宠不启动 WE、不下载、不解析 `scene.pkg`，也不改动任何 WE 文件。
 - **视频壁纸声音（v4.1.0）**：视频壁纸不再强制静音——壁纸页「声音」条可一键静音 / 取消静音并拖动音量（0–100%），实时作用到当前壁纸窗，不重建窗口、不打断桌面。预览浮层里也能先调声音再应用，偏好随配置持久化，重启自动恢复。Wallpaper Engine 视频壁纸的 `volume` 自定义属性（0–1 或 0–100）会被映射到播放器音量；网页壁纸里的 `video` / `audio` 节点同样受控，后续动态插入的节点也会自动接管。默认仍为静音，不会突然出声。
 - **网络检测数据准确性修复（v4.1.1）**：修正网络检测工作台/悬浮条的五处读数错误——Wi-Fi 输出按 UTF-8 优先解码（旧系统回退 GBK），不再把已连接误报成「未连接」；中文系统真实字段「波段 / 通道 / AP BSSID / 接收速率(Mbps)」全部识别，dBm 优先取网卡上报的 Rssi；整体丢包按「全部 DNS 目标 × 全部采样」计算，不可达目标计入并明确提示，不再只统计成功目标而误显示 0%；延迟探测端口从 443 改为公共 DNS 的 **TCP 53**；公网 IP 首选端点 `ip-api.com` 改用其免费版支持的 HTTP 地址，不再必然 403。本机网卡数按接口名聚合，同一张卡的 IPv4/IPv6 地址不再被算成两张网卡。
-- **接口调试工作台 API Studio（v4.2.0）**：手机「应用商城 → 接口调试」打开独立工作台。多标签并行调试，支持 GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS，查询参数、请求头、JSON / 原文 / form-data / x-www-form-urlencoded 请求体，Bearer / Basic / API Key 认证；响应按状态码着色，展示耗时、体积、响应头与 Cookie，可切换 Body / Headers / Cookies 视图并复制结果。内置集合分组保存、环境变量 `{{变量}}` 替换、最近 100 条历史、Cookie 自动收集与 cURL 一键导入（只解析不执行）。所有请求由主进程发出并做 URL 协议、方法、请求头、体积与超时护栏，渲染层 `connect-src 'none'` 不直接联网；集合与偏好只写 `userData/api-studio.json`。
+- **接口调试工作台 API Studio 完整版（v4.3.0）**：手机「应用商城 → 接口调试」打开独立工作台，功能对齐 Postman 常用能力。
+  - **请求**：多标签（可拖拽排序）、GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS、Params / Path 变量 / Headers 批量编辑、Body 支持 JSON / XML / 原文 / GraphQL / form-data（含文件上传）/ x-www-form-urlencoded / 二进制，Auth 支持 none / 继承集合 / Bearer / Basic / API Key / OAuth2（可直接取 token）。
+  - **响应**：Body（美化 JSON 树 / 原文 / 图片预览 + 搜索高亮）、Headers、Cookies、Tests、Console、Timeline（TTFB / 下载耗时条 + 完整跳转链）、示例留存与回放，支持复制与下载。
+  - **脚本**：Pre-request 与 Tests 在主进程 `node:vm` 沙箱里执行，提供 `pm.environment / collectionVariables / globals / variables / request / response / test / expect` 与 `{{$guid}}`、`{{$timestamp}}` 等动态变量；导入的第三方脚本默认停用，需手动启用。
+  - **集合与环境**：集合树（文件夹 / 复制 / 重命名 / 拖拽保存）、多套环境 + 全局变量 + 集合变量（优先级 环境 > 集合 > 全局 > 局部 > 数据）、CSV/JSON 数据驱动、集合运行器（多轮 / 延时 / 遇错即停 / 导出 CSV）、一键生成 Markdown 接口文档。
+  - **导入导出与代码**：Postman v2.1 / OpenAPI 3 / Swagger 2 导入，Postman 集合与整库备份导出，cURL 一键导入（只解析不执行），10 种语言代码生成（cURL / fetch / axios / requests / HttpClient / Go / C# / PHP / Ruby / 原始 HTTP）。
+  - **WebSocket**：连接、收发消息、连接状态与日志。
+  - **护栏**：自研传输层支持手动重定向链、TTFB / 下载分段计时、gzip / deflate / br 解压、二进制原样取回、5 MiB 响应封顶（超限截断并标记）、20 MiB 请求体上限、逐跳头剔除、CR/LF 注入防护、跨域跳转剥离 Authorization / Cookie、超时与取消；所有请求由主进程发出，渲染层 `connect-src 'none'` 不直接联网，集合与偏好只写 `userData/api-studio.json`，导出文件只写 `userData/api-studio-exports`。
 - **应用商店美术升级（v4.2.0）**：全部内置应用换上专属线性图标，统一玻璃高光与立体阴影；商城卡片增加渐变底色与悬停反馈。用户自行添加的 exe 仍显示真实图标，字符字形作为最终兜底，六套主题画风继续生效。
 - **对话**：未配置密钥即可用本地规则引擎对话；设置中填写 OpenAI 兼容 Base URL / API Key / 模型后走真实接口；网络错误、超时、鉴权失败自动降级并给出轻提示。
 - **AI 接口快速填入**：设置页「快速填入服务商」下拉一键补全地址与默认模型，按免费程度分三组：**永久免费**（智谱 GLM-4-Flash 不限量 / 讯飞星火 Lite / 腾讯混元 Lite）、**注册送额度**（硅基流动 2000 万 token / 魔搭每日 2000 次 / DeepSeek / Kimi / 商汤）、**付费**（通义千问 / OpenAI）；「测试连接」按钮直接实测接口，成功显示模型与耗时，失败区分具体原因：`API Key 无效（401）`、`账户余额不足（402）`、`限流（429）`、超时与断网，不必先保存即可测试。
@@ -126,8 +133,8 @@ npm test
 ```
 main/       主进程：入口、常量、存储、IPC、窗口、托盘、AI、规则、NLP、文件索引、待办、通知、companion 陪伴系统数据层
 preload/    contextBridge 白名单桥接层
-renderer/   pet 宠物窗 / panel 面板窗（含应用商店 apps.js、角色应用 role-app.js）/ companion 陪伴窗（手机桌面 + 应用商城 + 手机内聊天·待办·设置 + 物品栏 + 赠送）/ cutout-editor 抠图工作台 / game 雷霆战机（Canvas 射击 + 机库 + 商店）/ shared 公共工具（原生 HTML+CSS+ESM，无构建工具）
-test/       nlp / rules / files / store / companion 等单元测试
+renderer/   pet 宠物窗 / panel 面板窗（含应用商店 apps.js、角色应用 role-app.js）/ companion 陪伴窗（手机桌面 + 应用商城 + 手机内聊天·待办·设置 + 物品栏 + 赠送）/ cutout-editor 抠图工作台 / game 雷霆战机（Canvas 射击 + 机库 + 商店）/ api-studio 接口调试工作台 / shared 公共工具（原生 HTML+CSS+ESM，无构建工具）
+test/       nlp / rules / files / store / companion / api-studio（含传输层、脚本沙箱、代码生成、导入导出、WebSocket 与渲染层冒烟）等单元测试
 docs/       PRD 与架构设计（GAME.md 雷霆战机、COMPANION.md 陪伴系统、ROLE-APP.md 角色应用等）
 ```
 

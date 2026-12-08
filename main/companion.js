@@ -148,8 +148,8 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
   Object.freeze({ id: 'pc-benchmark', name: '硬件概览', glyph: '◈', color: '#4fd1ff', kind: 'tool', tool: 'pc-benchmark', desc: '内置电脑配置检测与跑分：CPU、显卡、内存、磁盘、主板与系统详细信息一条不落；综合得分与击败全球占比为内置基准库的离线估算，不联网、不上传任何硬件数据。' }),
   // v4.0.0：内置网络检测工作台，四大维度真实测量，数据只在本地展示。
   Object.freeze({ id: 'network-tool', name: '网络检测', glyph: '⌁', color: '#4de0c0', kind: 'tool', tool: 'network-tool', desc: '专业网络诊断：出口公网 IP / 归属地 / 运营商、下载上传测速与延迟抖动丢包、Wi-Fi 信号与频段、DNS 解析、路由追踪与端口连通性；可按需单项检测，也可一键全面体检，支持报告导出。' }),
-  // v4.2.0：Postman 风格的接口调试工作台，请求由主进程发出，数据只存本地。
-  Object.freeze({ id: 'api-studio', name: '接口调试', glyph: '⇄', color: '#ff9f68', kind: 'tool', tool: 'api-studio', desc: 'API Studio：多标签请求、GET/POST/PUT/PATCH/DELETE、参数与 Header、JSON/表单/Body、响应状态与耗时；集合分组、环境变量、历史记录、Cookie 管理、Bearer/Basic/API Key 认证与 cURL 一键导入，全部本地保存。' })
+  // v4.3.0：Postman 风格的接口调试工作台，请求由主进程发出，数据只存本地。
+  Object.freeze({ id: 'api-studio', name: '接口调试', glyph: '⇄', color: '#ff9f68', kind: 'tool', tool: 'api-studio', desc: 'API Studio：多标签请求、Params/Path/Headers、JSON/XML/GraphQL/form-data/二进制请求体、Bearer/Basic/API Key/OAuth2 认证；Pre-request 与 Tests 脚本断言、代码生成、Postman/OpenAPI 导入导出、集合运行器、WebSocket 调试、响应时间线与示例留存，全部本地保存。' })
 ]);
 
 /**

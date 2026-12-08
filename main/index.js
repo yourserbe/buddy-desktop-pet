@@ -556,6 +556,7 @@ app.on('before-quit', () => {
   if (fileInteraction) fileInteraction.restoreCarrySync();
   todos.dispose();
   wallpaperSvc.dispose();
+  try { ipc.disposeApiStudio({ store }); } catch { /* ignore */ }
   if (stopNetPolling) stopNetPolling();
   try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
 });

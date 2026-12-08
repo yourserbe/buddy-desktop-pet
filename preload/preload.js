@@ -328,7 +328,7 @@ const buddyAPI = Object.freeze({
   // v4.0.0：网络检测工作台（动作白名单由主进程校验）
   networkToolAction: (action, payload) => invoke(IPC.NETWORK_TOOL_ACTION, { ...(payload || {}), action }),
 
-  // v4.2.0：接口调试工作台（动作白名单由主进程校验）
+  // v4.3.0：接口调试工作台（动作白名单由主进程校验）
   apiStudioAction: (action, payload) => invoke(IPC.API_STUDIO_ACTION, { ...(payload || {}), action }),
 
   // v3.7.1：自动更新（动作白名单 check / download / install / state）

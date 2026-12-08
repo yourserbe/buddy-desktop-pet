@@ -1743,7 +1743,7 @@ function registerAll(deps = {}) {
     }
   });
 
-  // v4.2.0：接口调试工作台统一动作入口（URL / 方法 / 请求体 / 存储均由服务层护栏）。
+  // v4.3.0：接口调试工作台统一动作入口（URL / 方法 / 请求体 / 脚本 / 存储均由服务层护栏）。
   handle(IPC.API_STUDIO_ACTION, async (payload) => {
     const p = payload || {};
     const svc = apiStudioService(deps);
@@ -2421,5 +2421,9 @@ module.exports = {
   unregisterAll,
   // v3.7.1：供 index.js 启动自检复用同一个更新服务实例（与 IPC handler 共享状态）。
   getUpdaterService: (deps) => updaterService(deps),
+  // v4.3.0：退出前关闭 API Studio 的 WebSocket 连接与进行中的请求。
+  disposeApiStudio: (deps) => {
+    try { apiStudioService(deps).dispose(); } catch { /* ignore */ }
+  },
   resetUpdaterService
 };
