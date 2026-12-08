@@ -16,11 +16,13 @@ android-latest 一律标记为 prerelease：GitHub 的 /releases/latest 只返�
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -58,13 +60,21 @@ def api(token, url, method="GET", payload=None, data=None, headers=None, timeout
     if headers:
         hdr.update(headers)
     req = urllib.request.Request(url, data=body, method=method, headers=hdr)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
-            return resp.status, (json.loads(raw.decode("utf-8")) if raw else None)
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")
-        raise RuntimeError(f"HTTP {e.code} {method} {url}: {detail[:600]}") from e
+    last = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                return resp.status, (json.loads(raw.decode("utf-8")) if raw else None)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")
+            raise RuntimeError(f"HTTP {e.code} {method} {url}: {detail[:600]}") from e
+        except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionError, TimeoutError) as e:
+            # 国内直连 GitHub 偶发断连，重试两次再放弃
+            last = e
+            print(f"[retry] {method} {url} 第 {attempt + 1} 次失败：{e}")
+            time.sleep(3)
+    raise RuntimeError(f"网络不稳定，{method} {url} 连续失败：{last}")
 
 
 def gradle_version():
@@ -110,10 +120,15 @@ def write_manifest(apk, notes):
 
 
 def ensure_release(token, notes):
-    status, release = api(token, f"{API}/repos/{REPO}/releases/tags/{TAG}")
-    if status == 200 and release:
-        print(f"[release] 复用已有发布 id={release['id']}")
-        return release
+    try:
+        status, release = api(token, f"{API}/repos/{REPO}/releases/tags/{TAG}")
+        if status == 200 and release:
+            print(f"[release] 复用已有发布 id={release['id']}")
+            return release
+    except RuntimeError as e:
+        if "HTTP 404" not in str(e):
+            raise
+        print(f"[release] {TAG} 还不存在，准备创建")
     body = "\n".join(f"- {n}" for n in notes)
     status, release = api(
         token,
@@ -151,12 +166,36 @@ def upload(token, release_id, path, name):
     print(f"[upload] {name} {len(blob)} bytes status={status}")
 
 
+def delete_asset(token, asset_id, name):
+    # 注意：删除附件的端点是 /releases/assets/{asset_id}，不是 /releases/{release_id}/assets/{asset_id}
+    try:
+        api(token, f"{API}/repos/{REPO}/releases/assets/{asset_id}", method="DELETE")
+        print(f"[clean] 删除旧附件 {name}")
+    except RuntimeError as e:
+        if "HTTP 404" not in str(e):
+            raise
+
+
 def drop_existing(token, release_id, names):
     status, assets = api(token, f"{API}/repos/{REPO}/releases/{release_id}/assets")
     for asset in assets or []:
         if asset["name"] in names:
-            api(token, f"{API}/repos/{REPO}/releases/{release_id}/assets/{asset['id']}", method="DELETE")
-            print(f"[clean] 删除旧附件 {asset['name']}")
+            delete_asset(token, asset["id"], asset["name"])
+
+
+def sync_assets(token, release_id, items):
+    """幂等上传：同名同尺寸的附件直接跳过，只替换真正变了的那些。"""
+    status, assets = api(token, f"{API}/repos/{REPO}/releases/{release_id}/assets")
+    existing = {a["name"]: a for a in assets or []}
+    for path, name in items:
+        size = os.path.getsize(path)
+        old = existing.get(name)
+        if old and old["size"] == size:
+            print(f"[skip] {name} 已是最新（{size} bytes）")
+            continue
+        if old:
+            delete_asset(token, old["id"], name)
+        upload(token, release_id, path, name)
 
 
 def verify(token, manifest):
@@ -195,9 +234,10 @@ def main():
     token = get_token()
     release = ensure_release(token, notes)
     apk_name = manifest["apkName"]
-    drop_existing(token, release["id"], {apk_name, "android-latest.json"})
-    upload(token, release["id"], apk, apk_name)
-    upload(token, release["id"], os.path.join(ROOT, "android", "latest.json"), "android-latest.json")
+    sync_assets(token, release["id"], [
+        (apk, apk_name),
+        (os.path.join(ROOT, "android", "latest.json"), "android-latest.json"),
+    ])
     verify(token, manifest)
 
 
