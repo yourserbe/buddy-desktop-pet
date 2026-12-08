@@ -112,6 +112,7 @@
   function boot() {
     // 没有 buddyAPI 说明运行在安卓 WebView 等嵌入环境：隐藏桌面窗口栏与键位提示。
     if (!root.buddyAPI) document.body.classList.add('is-embedded');
+    if (LG.icons) LG.icons.mount(document);
     world = LG.createWorld({
       canvas: $('#world'),
       getSave: () => save,
@@ -208,7 +209,7 @@
     // 立刻画一次小地图：否则要等主循环的 0.35s 节流（后台/离屏窗口帧率低时会明显空着）
     ui.drawMinimap();
     if (isReplace) {
-      ui.close();
+      ui.closeAll();
       ui.log('存档已替换。', 'system');
     } else {
       ui.log(`欢迎回来，${save.name}。当前 ${save.level} 级。`, 'system');
@@ -228,17 +229,18 @@
 
   function showGame() {
     $('#create').classList.add('is-hidden');
-    for (const id of ['#topbar', '#left', '#menu', '#log', '#bottom']) $(id).classList.remove('is-hidden');
+    for (const id of ['#topbar', '#left', '#menu', '#log', '#bottom', '#mobile-tabs']) $(id).classList.remove('is-hidden');
   }
 
   function showCreate() {
+    if (ui) ui.closeAll();
     $('#create').classList.remove('is-hidden');
-    for (const id of ['#topbar', '#left', '#menu', '#log', '#bottom', '#siege-bar', '#panel-mask', '#offline-mask']) $(id).classList.add('is-hidden');
+    for (const id of ['#topbar', '#left', '#menu', '#log', '#bottom', '#mobile-tabs', '#siege-bar', '#panel-mask', '#offline-mask']) $(id).classList.add('is-hidden');
     const box = $('#class-list');
     box.innerHTML = DATA.CLASS_IDS.map((id) => {
       const c = DATA.CLASSES[id];
-      return `<div class="class-card${id === selectedClass ? ' selected' : ''}" data-cls="${id}">
-        <div class="cc-glyph">${c.glyph}</div>
+      return `<div class="class-card${id === selectedClass ? ' selected' : ''}" data-cls="${id}" role="button" tabindex="0" aria-pressed="${id === selectedClass}">
+        <div class="cc-glyph">${LG.icons ? LG.icons.svg(id === 'warrior' ? 'sword' : (id === 'mage' ? 'meteor' : (id === 'talisman' ? 'fire' : 'skill'))) : c.name}</div>
         <div class="cc-name">${c.name}</div>
         <div class="cc-desc">${c.desc}</div>
       </div>`;
@@ -273,10 +275,11 @@
     const keyMap = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' };
     root.addEventListener('keydown', (e) => {
       if (!save) return;
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       const k = e.key.toLowerCase();
+      if (k === 'escape') { ui.close(); e.preventDefault(); return; }
+      if (ui.isOpen()) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       if (keyMap[k]) { world.setKey(keyMap[k], true); e.preventDefault(); return; }
-      if (k === 'escape') { ui.close(); return; }
       if (k >= '1' && k <= '4') {
         const id = DATA.CLASSES[save.cls].skills[Number(k) - 1];
         if (id && !world.manualCast(id)) ui.toast('技能未就绪或没有目标', 'warn');
@@ -301,7 +304,18 @@
       const card = e.target.closest('[data-cls]');
       if (!card) return;
       selectedClass = card.dataset.cls;
-      for (const el of document.querySelectorAll('.class-card')) el.classList.toggle('selected', el.dataset.cls === selectedClass);
+      for (const el of document.querySelectorAll('.class-card')) {
+        const selected = el.dataset.cls === selectedClass;
+        el.classList.toggle('selected', selected);
+        el.setAttribute('aria-pressed', String(selected));
+      }
+    });
+    $('#class-list').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-cls]');
+      if (!card) return;
+      e.preventDefault();
+      card.click();
     });
     $('#btn-create').addEventListener('click', createHero);
     $('#hero-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') createHero(); });

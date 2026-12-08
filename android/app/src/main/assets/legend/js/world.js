@@ -60,7 +60,7 @@
       if (!W.player || W.player.cls !== save.cls) {
         W.player = {
           x: W.w / 2, y: W.h / 2, cls: save.cls,
-          weapon: save.cls === 'mage' ? 'staff' : (save.cls === 'taoist' ? 'talisman' : 'sword'),
+          weapon: save.cls === 'mage' ? 'staff' : (save.cls === 'taoist' || save.cls === 'talisman' ? 'talisman' : 'sword'),
           face: 1, walk: 0, swing: 0, hp: 1, mp: 1, maxHp: 1, maxMp: 1, stats: null,
           atkTimer: 0, target: null, lock: null, moveTo: null, manualT: 0,
           buffs: {}, potionCd: 0, dead: false, deadT: 0, fresh: true, invuln: 0, inCamp: false, range: DATA.CLASSES[save.cls].range
@@ -88,6 +88,8 @@
       p.hp = Math.min(p.hp, p.maxHp);
       p.mp = Math.min(p.mp, p.maxMp);
       p.range = DATA.CLASSES[save.cls].range;
+      p.reborn = save.reborn || 0;
+      p.rank = L.classRank(save.cls, save.reborn).tier;
       if (W.summon) {
         W.summon.atk = Math.round(p.stats.atk * 0.65);
       }
@@ -369,7 +371,7 @@
           damageMonster(m, L.calcDamage(p.stats, m, power), 'player');
         } else {
           W.projectiles.push({
-            x: p.x, y: p.y - 10, tx: m.x, ty: m.y, target: m, speed: 520, color: sk.color, size: 6,
+            x: p.x, y: p.y - 10, tx: m.x, ty: m.y, target: m, speed: 520, color: sk.color, size: 6 + (p.rank || 1) * 0.45, rank: p.rank || 1,
             onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, power), 'player')
           });
         }
@@ -422,10 +424,11 @@
         if (W.summon) return;
         W.summon = {
           x: p.x + 30 * p.face, y: p.y + 10, hp: Math.round(p.maxHp * 3), maxHp: Math.round(p.maxHp * 3),
-          atk: Math.round(p.stats.atk * power), atkTimer: 0, face: 1, hit: 0, target: null
+          atk: Math.round(p.stats.atk * power), atkTimer: 0, face: 1, hit: 0, target: null,
+          kind: sk.summon || 'spirit', rank: p.rank || 1
         };
         addEffect('ring', W.summon.x, W.summon.y, 50, sk.color, 0.5);
-        emit('log', '战魂应召而来。', 'skill');
+        emit('log', `${sk.summon === 'skeleton' ? '骨架' : '战魂'}应召而来。`, 'skill');
         return;
       }
       if (sk.type === 'heal') {
@@ -650,7 +653,7 @@
               } else {
                 W.projectiles.push({
                   x: p.x, y: p.y - 10, tx: t.x, ty: t.y, target: t, speed: 480,
-                  color: save.cls === 'mage' ? '#ff8a3c' : '#7ff0c0', size: 4,
+                  color: DATA.CLASSES[save.cls].accent, size: save.cls === 'talisman' ? 5 : 4,
                   onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, 1), 'player')
                 });
                 emit('sfx', 'shoot');
@@ -1198,6 +1201,52 @@
       return 'ground';
     }
 
+    /** 真实追踪：锁定当前目标并交给现有移动 / 自动战斗逻辑接近。 */
+    function routeTarget() {
+      const p = W.player;
+      if (!p || p.dead) return false;
+      if (!p.target || p.target.dead) pickTarget();
+      const t = p.target;
+      if (!t || t.dead) return false;
+      p.lock = t;
+      p.moveTo = { x: t.x, y: t.y };
+      p.manualT = 0;
+      return true;
+    }
+
+    function routeNearest() {
+      const p = W.player;
+      if (!p || p.dead) return false;
+      p.lock = null;
+      p.target = null;
+      pickTarget();
+      return routeTarget();
+    }
+
+    function routeSiege() {
+      const p = W.player;
+      const s = W.siege;
+      if (!p || !s || s.done) return false;
+      const target = L.siegeTarget(s);
+      if (target.monster) {
+        let best = null;
+        let distance = Infinity;
+        for (const m of W.monsters) {
+          if (m.dead || m.tpl !== target.monster) continue;
+          const d = Math.hypot(m.x - p.x, m.y - p.y);
+          if (d < distance) { best = m; distance = d; }
+        }
+        if (best) { p.target = best; return routeTarget(); }
+      }
+      const flag = W.marks.find((mk) => mk.kind === 'flag');
+      const gate = gateMark();
+      const mark = s.phase === 'flag' ? flag : gate;
+      if (!mark) return false;
+      p.moveTo = { x: mark.x, y: mark.y + (s.phase === 'flag' ? 40 : 0) };
+      p.manualT = 0;
+      return true;
+    }
+
     /** 手动施放技能（快捷键 / 点击技能栏）。 */
     function manualCast(id) {
       const p = W.player;
@@ -1273,7 +1322,8 @@
 
     return {
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
-      usePotion, startSiege, leaveSiege, collect, spawnMonster, cast, manualCast
+      usePotion, startSiege, leaveSiege, collect, spawnMonster, cast, manualCast,
+      routeTarget, routeNearest, routeSiege
     };
   }
 

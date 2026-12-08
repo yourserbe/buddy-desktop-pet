@@ -15,7 +15,7 @@
       <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
         <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
         <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
-        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口"><span data-icon="close" aria-hidden="true"></span></button>
       </div>
     </header>
 
@@ -24,7 +24,7 @@
 
       <!-- 顶部角色信息 -->
       <section id="topbar" class="hud-box is-hidden" aria-live="polite">
-        <div class="tb-avatar" id="tb-avatar"><span id="tb-glyph">⚔</span><i class="tb-lv" id="tb-lv">1</i></div>
+        <div class="tb-avatar" id="tb-avatar"><span id="tb-glyph" data-icon="sword"></span><i class="tb-lv" id="tb-lv">1</i></div>
         <div class="tb-main">
           <div class="tb-line">
             <b id="tb-name">—</b>
@@ -33,11 +33,11 @@
           </div>
           <div class="tb-exp" id="tb-exp"><i id="tb-exp-fill"></i><span id="tb-exp-text">0 / 0</span></div>
         </div>
-        <div class="tb-stat power"><span>战力</span><b id="tb-power">0</b></div>
+        <div class="tb-stat power"><span><i data-icon="power"></i>战力</span><b id="tb-power">0</b></div>
         <div class="tb-stat"><span>等级</span><b id="tb-level">1</b></div>
-        <div class="tb-stat gold"><span>金币</span><b id="tb-gold">0</b></div>
-        <div class="tb-stat gem"><span>元宝</span><b id="tb-gems">0</b></div>
-        <div class="tb-stat map"><span>地图</span><b id="tb-map">—</b></div>
+        <div class="tb-stat gold"><span><i data-icon="gold"></i>金币</span><b id="tb-gold">0</b></div>
+        <div class="tb-stat gem"><span><i data-icon="gem"></i>元宝</span><b id="tb-gems">0</b></div>
+        <div class="tb-stat map"><span><i data-icon="map"></i>地图</span><b id="tb-map">—</b></div>
       </section>
 
       <!-- 左侧：目标 + 小地图 -->
@@ -46,6 +46,10 @@
           <div class="tg-name" id="tg-name">—</div>
           <div class="bar hp"><i id="tg-hp"></i><span id="tg-hp-text"></span></div>
         </div>
+        <button id="tracker" class="hud-box" type="button" data-act="track-farm" aria-label="当前追踪">
+          <span class="tr-icon" data-icon="route" aria-hidden="true"></span>
+          <span class="tr-copy"><span class="tr-kind">成长目标</span><b class="tr-title">前往野外历练</b><span class="tr-detail">读取当前游戏目标</span><small class="tr-step">点击执行下一步</small></span>
+        </button>
         <div id="minimap-wrap" class="hud-box">
           <canvas id="minimap" width="200" height="140" aria-label="小地图"></canvas>
           <div class="mm-legend"><span class="mm-you">你</span><span class="mm-mob">怪</span><span class="mm-boss">首领</span><span class="mm-drop">掉落</span></div>
@@ -54,17 +58,17 @@
 
       <!-- 右侧功能菜单 -->
       <nav id="menu" class="is-hidden" aria-label="功能菜单">
-        <button type="button" data-open="role"><span>🧙</span>角色</button>
-        <button type="button" data-open="bag"><span>🎒</span>背包</button>
-        <button type="button" data-open="skill"><span>📘</span>技能</button>
-        <button type="button" data-open="enhance"><span>🔨</span>强化</button>
-        <button type="button" data-open="reborn"><span>☯</span>转生</button>
-        <button type="button" data-open="map"><span>🗺</span>地图</button>
-        <button type="button" data-open="shop"><span>🏪</span>商城</button>
-        <button type="button" data-open="siege"><span>🏰</span>攻城</button>
-        <button type="button" data-open="daily"><span>📅</span>任务</button>
-        <button type="button" data-open="ach"><span>🏆</span>成就</button>
-        <button type="button" data-open="settings"><span>⚙</span>设置</button>
+        <button type="button" data-open="role"><span data-icon="role"></span>角色</button>
+        <button type="button" data-open="bag"><span data-icon="bag"></span>背包</button>
+        <button type="button" data-open="skill"><span data-icon="skill"></span>技能</button>
+        <button type="button" data-open="enhance"><span data-icon="enhance"></span>强化</button>
+        <button type="button" data-open="reborn"><span data-icon="reborn"></span>转生</button>
+        <button type="button" data-open="map"><span data-icon="map"></span>地图</button>
+        <button type="button" data-open="shop"><span data-icon="shop"></span>商城</button>
+        <button type="button" data-open="siege"><span data-icon="siege"></span>攻城</button>
+        <button type="button" data-open="daily"><span data-icon="daily"></span>任务</button>
+        <button type="button" data-open="ach"><span data-icon="ach"></span>成就</button>
+        <button type="button" data-open="settings"><span data-icon="settings"></span>设置</button>
       </nav>
 
       <!-- 攻城进度 -->
@@ -89,20 +93,29 @@
         </div>
         <div class="skills" id="skills"></div>
         <div class="potions">
-          <button type="button" class="pot hp" data-pot="hp" title="金创药（H）"><span>🧪</span><b id="pot-hp">0</b></button>
-          <button type="button" class="pot mp" data-pot="mp" title="魔法药（M）"><span>🧪</span><b id="pot-mp">0</b></button>
-          <button type="button" class="pot hpb" data-pot="hpBig" title="强效金创药"><span>🧪</span><b id="pot-hpBig">0</b></button>
-          <button type="button" class="pot mpb" data-pot="mpBig" title="强效魔法药"><span>🧪</span><b id="pot-mpBig">0</b></button>
+          <button type="button" class="pot hp" data-pot="hp" title="金创药（H）" aria-label="金创药"><span data-icon="potion"></span><b id="pot-hp">0</b></button>
+          <button type="button" class="pot mp" data-pot="mp" title="魔法药（M）" aria-label="魔法药"><span data-icon="potion"></span><b id="pot-mp">0</b></button>
+          <button type="button" class="pot hpb" data-pot="hpBig" title="强效金创药" aria-label="强效金创药"><span data-icon="potion"></span><b id="pot-hpBig">0</b></button>
+          <button type="button" class="pot mpb" data-pot="mpBig" title="强效魔法药" aria-label="强效魔法药"><span data-icon="potion"></span><b id="pot-mpBig">0</b></button>
           <button type="button" class="auto" id="btn-auto" title="挂机开关（空格）">挂机</button>
         </div>
       </section>
 
-      <!-- 功能弹层 -->
-      <div id="panel-mask" class="is-hidden">
-        <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+      <!-- 手机主导航：与 PC 菜单共用真实 open()，不是另一套面板。 -->
+      <nav id="mobile-tabs" class="is-hidden" aria-label="手机主导航">
+        <button type="button" data-open="role"><span data-icon="role"></span>角色</button>
+        <button type="button" data-open="bag"><span data-icon="bag"></span>背包</button>
+        <button type="button" data-open="skill"><span data-icon="skill"></span>技能</button>
+        <button type="button" data-open="reborn"><span data-icon="reborn"></span>转生</button>
+        <button type="button" data-open="more"><span data-icon="more"></span>更多</button>
+      </nav>
+
+      <!-- 功能弹层：state.stack 提供单一 LIFO 语义 -->
+      <div id="panel-mask" class="is-hidden" aria-hidden="true">
+        <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1">
           <header class="panel-head">
             <h2 id="panel-title">面板</h2>
-            <button type="button" class="panel-close" data-act="close" aria-label="关闭">✕</button>
+            <button type="button" class="panel-close" data-act="close" aria-label="关闭最上层面板"><span data-icon="close" aria-hidden="true"></span></button>
           </header>
           <div id="panel-body"></div>
         </section>
@@ -112,7 +125,7 @@
       <section id="create" class="is-hidden">
         <div class="create-card">
           <h1>烬火纪元</h1>
-          <p class="create-sub">本地单机 · 三职业 · 挂机刷怪 · 装备强化 · 转生 · 王城攻城</p>
+          <p class="create-sub">本地单机 · 四职业 · 挂机刷怪 · 装备强化 · 转生 · 王城攻城</p>
           <div class="class-list" id="class-list"></div>
           <label class="name-row" for="hero-name">角色名</label>
           <input id="hero-name" type="text" maxlength="12" placeholder="输入角色名" autocomplete="off" />
@@ -140,6 +153,7 @@
   </div>
 
   <script src="js/data.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/logic.js"></script>
   <script src="js/art.js"></script>
   <script src="js/world.js"></script>

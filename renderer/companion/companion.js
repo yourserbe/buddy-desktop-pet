@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '4.4.0';
+const APP_VERSION = '4.5.0';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。

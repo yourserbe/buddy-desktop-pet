@@ -1,0 +1,54 @@
+{
+  "time": "2026-12-08T16:57:31.381Z",
+  "results": [
+    {
+      "name": "四职业创角包含符师并进入真实 Canvas 世界",
+      "status": "PASS"
+    },
+    {
+      "name": "符师四技能真实施放、药水与挂机",
+      "status": "PASS"
+    },
+    {
+      "name": "11 个真实功能面板全部可开且不是空面板",
+      "status": "PASS"
+    },
+    {
+      "name": "天穹三条件由真实 canReborn 驱动且实际转生一次",
+      "status": "PASS"
+    },
+    {
+      "name": "真实追踪可领奖、锁怪并推进攻城",
+      "status": "PASS"
+    },
+    {
+      "name": "单一 LIFO、Esc、焦点 trap/归还、滚动与减少动效",
+      "status": "PASS"
+    },
+    {
+      "name": "390×844 手机独立布局、五 Tab 与 44px 命中区",
+      "status": "PASS"
+    },
+    {
+      "name": "375 竖屏无横溢且热区不互相遮挡",
+      "status": "PASS"
+    },
+    {
+      "name": "844×390 横屏保留五 Tab、四技能和独立药水区",
+      "status": "PASS"
+    },
+    {
+      "name": "旧三职业 localStorage 存档逐个真实加载",
+      "status": "PASS"
+    },
+    {
+      "name": "检查更新只调用原生桥且不产生网页请求",
+      "status": "PASS"
+    },
+    {
+      "name": "1920 桌面与全部断点无横向溢出、无未捕获异常",
+      "status": "PASS"
+    }
+  ],
+  "errors": []
+}

@@ -89,7 +89,7 @@
     luck: { name: '幸运', unit: '' }
   });
 
-  /** 三职业（原型为战 / 法 / 道，名称与技能均为本项目原创）。 */
+  /** 四职业：旧三职业 id 永久保留，talisman 为新增符师。 */
   const CLASSES = Object.freeze({
     warrior: Object.freeze({
       id: 'warrior', name: '武者', glyph: '⚔', color: '#ff7a59', accent: '#ffd166',
@@ -97,6 +97,7 @@
       hp: 170, hpPer: 30, mp: 60, mpPer: 5, atk: 12, atkPer: 2.8, def: 6, defPer: 1.3,
       crit: 5, range: 58, speed: 150,
       skills: ['w-slash', 'w-whirl', 'w-guard', 'w-rage'],
+      rankNames: ['初锋', '百战', '破岳', '镇岳', '天穹武圣'],
       weaponNames: ['铁剑', '重剑', '斩马刀', '破军刃', '龙纹剑', '赤霄剑']
     }),
     mage: Object.freeze({
@@ -105,15 +106,26 @@
       hp: 115, hpPer: 20, mp: 130, mpPer: 11, atk: 15, atkPer: 3.3, def: 4, defPer: 0.8,
       crit: 8, range: 215, speed: 145,
       skills: ['m-fire', 'm-meteor', 'm-ice', 'm-thunder'],
+      rankNames: ['燃星', '御焰', '霜语', '雷霆', '天穹术皇'],
       weaponNames: ['木杖', '铜杖', '晶核杖', '星辉杖', '龙纹杖', '赤霄杖']
     }),
     taoist: Object.freeze({
-      id: 'taoist', name: '符师', glyph: '☯', color: '#58d68d', accent: '#d9ffe9',
+      id: 'taoist', name: '道士', glyph: '道', color: '#58d68d', accent: '#d9ffe9',
       desc: '召唤与毒术并重，能奶能耗，持久战最强。',
       hp: 135, hpPer: 24, mp: 110, mpPer: 9, atk: 13, atkPer: 2.9, def: 5, defPer: 1.0,
       crit: 6, range: 175, speed: 148,
       skills: ['t-talisman', 't-poison', 't-summon', 't-heal'],
+      rankNames: ['清心', '通灵', '玄妙', '无极', '天穹道尊'],
       weaponNames: ['桃木剑', '铜钱剑', '灵符剑', '玄冥剑', '龙纹符剑', '赤霄符剑']
+    }),
+    talisman: Object.freeze({
+      id: 'talisman', name: '符师', glyph: '符', color: '#65d9d0', accent: '#f4d58a',
+      desc: '以焰符远程制敌，布毒召骨，擅长持续压制与协同作战。',
+      hp: 142, hpPer: 25, mp: 118, mpPer: 10, atk: 14, atkPer: 3.0, def: 5, defPer: 0.95,
+      crit: 7, range: 195, speed: 148,
+      skills: ['f-fire', 'f-poison', 'f-skeleton', 'f-renew'],
+      rankNames: ['绘符', '驭火', '役骨', '万篆', '天穹符宗'],
+      weaponNames: ['黄纸符', '朱砂符', '青冥符', '摄魂符', '龙纹宝篆', '赤霄天符']
     })
   });
   const CLASS_IDS = Object.freeze(Object.keys(CLASSES));
@@ -134,7 +146,31 @@
     't-talisman': Object.freeze({ id: 't-talisman', name: '灵魂火符', unlock: 1, cd: 2.6, mp: 9, type: 'single', power: 1.6, range: 200, color: '#7ff0c0', desc: '掷出火符，对单个目标造成 160% 攻击伤害。' }),
     't-poison': Object.freeze({ id: 't-poison', name: '施毒术', unlock: 9, cd: 10, mp: 22, type: 'aoe', power: 0.6, dot: 0.6, dotTime: 6, radius: 110, range: 200, color: '#9be564', desc: '毒雾笼罩 6 秒，每秒造成 60% 攻击伤害。' }),
     't-summon': Object.freeze({ id: 't-summon', name: '召唤战魂', unlock: 18, cd: 30, mp: 40, type: 'summon', power: 0.65, color: '#58d68d', desc: '召唤一名战魂替你作战，拥有你 65% 攻击与 3 倍生命。' }),
-    't-heal': Object.freeze({ id: 't-heal', name: '群体治愈', unlock: 32, cd: 20, mp: 35, type: 'heal', power: 0.3, color: '#b9ffcf', desc: '为自己与战魂恢复 30% 最大生命。' })
+    't-heal': Object.freeze({ id: 't-heal', name: '群体治愈', unlock: 32, cd: 20, mp: 35, type: 'heal', power: 0.3, color: '#b9ffcf', desc: '为自己与战魂恢复 30% 最大生命。' }),
+    'f-fire': Object.freeze({ id: 'f-fire', name: '离焰火符', unlock: 1, cd: 2.4, mp: 9, type: 'single', power: 1.75, range: 220, color: '#ffb45e', desc: '掷出离焰符，对单个目标造成 175% 攻击伤害。' }),
+    'f-poison': Object.freeze({ id: 'f-poison', name: '蚀骨毒篆', unlock: 8, cd: 10, mp: 23, type: 'aoe', power: 0.55, dot: 0.55, dotTime: 7, radius: 120, range: 220, color: '#65d9a0', desc: '符阵蚀骨 7 秒，每秒造成 55% 攻击伤害。' }),
+    'f-skeleton': Object.freeze({ id: 'f-skeleton', name: '召唤骨架', unlock: 18, cd: 30, mp: 42, type: 'summon', power: 0.72, summon: 'skeleton', color: '#d9e7df', desc: '召唤一具骨架协同作战，拥有你 72% 攻击与 3 倍生命。' }),
+    'f-renew': Object.freeze({ id: 'f-renew', name: '回春灵符', unlock: 32, cd: 19, mp: 34, type: 'heal', power: 0.26, color: '#65d9d0', desc: '为自己与召唤物恢复 26% 最大生命。' })
+  });
+
+  /** 同源技能进阶：仅改变展示名，数值仍读取 SKILLS 与技能等级。 */
+  const SKILL_EVOLUTIONS = Object.freeze({
+    'w-slash': ['裂地斩', '断岳斩', '破军斩', '镇岳斩', '天穹断界'],
+    'w-whirl': ['旋风斩', '回风斩', '裂空旋', '八荒旋', '天穹剑域'],
+    'w-guard': ['铁壁', '玄甲', '不动岳', '山河障', '天穹圣壁'],
+    'w-rage': ['浴血', '燃魂', '狂战意', '霸王血', '天穹战神'],
+    'm-fire': ['火球术', '连珠火', '苍炎弹', '陨星火', '天穹烬灭'],
+    'm-meteor': ['流星火雨', '焰雨', '天火降临', '焚星雨', '天穹陨界'],
+    'm-ice': ['冰霜护甲', '寒冰障', '霜华镜', '绝对零域', '天穹冰封神域'],
+    'm-thunder': ['雷暴', '惊雷', '九霄雷', '万雷引', '天穹神罚'],
+    't-talisman': ['灵魂火符', '幽冥火符', '玄灵火符', '太乙神符', '天穹道火'],
+    't-poison': ['施毒术', '蛊毒术', '百毒阵', '万蛊噬心', '天穹毒域'],
+    't-summon': ['召唤战魂', '召唤灵将', '召唤玄将', '召唤天尊', '天穹御灵'],
+    't-heal': ['群体治愈', '回春术', '生生诀', '甘露法雨', '天穹回生'],
+    'f-fire': ['离焰火符', '赤焰火符', '紫霄火符', '焚天火符', '天穹烬符'],
+    'f-poison': ['蚀骨毒篆', '腐心毒篆', '百煞毒篆', '万毒天篆', '天穹蚀界'],
+    'f-skeleton': ['召唤骨架', '召唤铁骨', '召唤玄骨', '召唤骨将', '天穹骨皇'],
+    'f-renew': ['回春灵符', '续命灵符', '青木灵符', '太清灵符', '天穹生符']
   });
 
   /** 增益效果定义（百分比）。 */
@@ -279,7 +315,7 @@
   return Object.freeze({
     SAVE_VERSION, MAX_LEVEL, MAX_REBORN, MAX_ENHANCE, BAG_SIZE, MAX_SKILL_LEVEL, OFFLINE_CAP,
     QUALITIES, SLOTS, SLOT_IDS, TIERS, AFFIXES, AFFIX_BY_ID, STAT_META,
-    CLASSES, CLASS_IDS, SKILLS, BUFFS, MAPS, MAP_BY_ID, MONSTERS,
+    CLASSES, CLASS_IDS, SKILLS, SKILL_EVOLUTIONS, BUFFS, MAPS, MAP_BY_ID, MONSTERS,
     MATERIALS, MATERIAL_IDS, SHOP, TITLES, ACHIEVEMENTS, DAILY, SIEGE
   });
 }));

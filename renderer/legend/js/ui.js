@@ -10,14 +10,11 @@
   const L = LG.logic;
 
   const PANEL_TITLES = Object.freeze({
-    role: '角色', bag: '背包', skill: '技能', enhance: '强化与祝福', reborn: '转生',
-    map: '世界地图', shop: '商城', siege: '王城攻城', daily: '每日任务', ach: '成就与称号', settings: '设置'
+    role: '角色', bag: '背包', skill: '技能', enhance: '强化与祝福', reborn: '天穹转生',
+    map: '世界地图', shop: '商城', siege: '王城攻城', daily: '每日任务', ach: '成就与称号', settings: '设置', more: '更多功能'
   });
-  const SKILL_GLYPH = Object.freeze({
-    'w-slash': '⚔', 'w-whirl': '🌀', 'w-guard': '🛡', 'w-rage': '🔥',
-    'm-fire': '🔥', 'm-meteor': '☄', 'm-ice': '❄', 'm-thunder': '⚡',
-    't-talisman': '🧧', 't-poison': '☠', 't-summon': '🐺', 't-heal': '✚'
-  });
+  const icon = (name) => LG.icons ? LG.icons.svg(name) : '';
+  const skillIcon = (id) => LG.icons ? LG.icons.skill(id) : '';
   const POTION_MAP = Object.freeze({ potionHp: 'hp', potionMp: 'mp', potionHpBig: 'hpBig', potionMpBig: 'mpBig' });
 
   function createUI(opts) {
@@ -28,9 +25,46 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     ));
-    const state = { panel: null, bagSel: null, enhSel: null, resetArmed: false };
+    const state = { panel: null, stack: [], returnFocus: [], scroll: {}, bagSel: null, enhSel: null, resetArmed: false, trackKey: '' };
     let bannerTimer = 0;
     let toastTimer = 0;
+    let reasonTimer = 0;
+
+    function applyMotion() {
+      const save = getSave();
+      if (!save || !document.documentElement || !document.documentElement.classList) return;
+      document.documentElement.classList.toggle('reduce-motion', Boolean(save.settings.reducedMotion));
+    }
+
+    function focusPanel() {
+      if (typeof requestAnimationFrame !== 'function') return;
+      requestAnimationFrame(() => {
+        const panel = $('#panel');
+        if (!panel || !panel.isConnected && typeof panel.isConnected === 'boolean') return;
+        const closeBtn = panel.querySelector ? panel.querySelector('.panel-close') : null;
+        const target = closeBtn || panel;
+        if (target && target.focus) target.focus({ preventScroll: true });
+      });
+    }
+
+    function syncLayer(closedOrigin) {
+      const openNow = Boolean(state.panel);
+      const mask = $('#panel-mask');
+      mask.classList.toggle('is-hidden', !openNow);
+      mask.setAttribute('aria-hidden', openNow ? 'false' : 'true');
+      const stage = $('#stage');
+      if (stage && stage.children) {
+        for (const child of stage.children) {
+          if (child === mask || child.id === 'toast') continue;
+          child.inert = openNow;
+        }
+      }
+      if (!openNow) {
+        const origin = closedOrigin || state.returnFocus[0];
+        state.returnFocus.length = 0;
+        if (origin && origin.isConnected && origin.focus) origin.focus({ preventScroll: true });
+      }
+    }
 
     /* ───────────── 通用渲染片段 ───────────── */
 
@@ -59,12 +93,12 @@
     function slotCell(item, extraAttr) {
       const slot = L.slotById(item ? item.slot : extraAttr.slotId);
       if (!item) {
-        return `<div class="slot"><span class="sl-glyph">${slot.glyph}</span><span class="sl-name">${slot.name}</span></div>`;
+        return `<div class="slot"><span class="sl-glyph">${icon(slot.id)}</span><span class="sl-name">${slot.name}</span></div>`;
       }
       const q = DATA.QUALITIES[item.quality];
-      return `<div class="slot filled${extraAttr.selected ? ' selected' : ''}" ${extraAttr.attr || ''}>
+      return `<div class="slot filled${extraAttr.selected ? ' selected' : ''}" role="button" tabindex="0" ${extraAttr.attr || ''}>
         <span class="sl-enh">${item.enhance ? `+${item.enhance}` : ''}</span>
-        <span class="sl-glyph" data-color="${q.color}">${slot.glyph}</span>
+        <span class="sl-glyph" data-color="${q.color}">${icon(slot.id)}</span>
         <span class="sl-name">${esc(item.name)}</span>
       </div>`;
     }
@@ -77,11 +111,13 @@
       const cls = DATA.CLASSES[save.cls];
       const stats = L.computeStats(save);
       $('#tb-avatar').dataset.cls = save.cls;
-      $('#tb-glyph').textContent = cls.glyph;
+      $('#tb-glyph').innerHTML = icon(save.cls === 'warrior' ? 'sword' : (save.cls === 'mage' ? 'meteor' : 'skill'));
       $('#tb-lv').textContent = String(save.level);
       $('#tb-name').textContent = save.name;
       $('#tb-title').textContent = DATA.TITLES[save.title] ? DATA.TITLES[save.title].name : '—';
-      $('#tb-cls').textContent = `${cls.name}${save.reborn ? ` · ${save.reborn} 转` : ''}`;
+      const rank = L.classRank(save.cls, save.reborn);
+      $('#tb-cls').textContent = `${cls.name} · ${rank.tier}阶 ${rank.title}${save.reborn ? ` · ${save.reborn}转` : ''}`;
+      applyMotion();
       $('#tb-power').textContent = L.fmt(stats.power);
       $('#tb-level').textContent = String(save.level);
       $('#tb-gold').textContent = L.fmt(save.gold);
@@ -115,10 +151,12 @@
         const sk = DATA.SKILLS[id];
         const lv = save.skills[id] || 0;
         const locked = lv === 0;
-        return `<div class="skill${locked ? ' locked' : ''}" data-skill="${id}" title="${esc(sk.name)}（${sk.cd} 秒冷却，耗魔 ${sk.mp}）">
+        const name = L.skillName(id, save.reborn);
+        const reason = locked ? `未学习：需要 ${sk.unlock} 级，可在技能面板学习` : `${name}：${sk.cd} 秒冷却，耗魔 ${sk.mp}`;
+        return `<div class="skill${locked ? ' locked' : ''}" data-skill="${id}" role="button" tabindex="0" aria-label="${esc(name)}，快捷键 ${i + 1}" aria-disabled="${locked}" data-reason="${esc(reason)}" title="${esc(reason)}">
           <span class="sk-key">${i + 1}</span>
-          <span class="sk-glyph">${SKILL_GLYPH[id] || '✦'}</span>
-          <span class="sk-name">${esc(sk.name)}${locked ? '' : `<span class="sk-lv"> Lv.${lv}</span>`}</span>
+          <span class="sk-glyph">${skillIcon(id)}</span>
+          <span class="sk-name">${esc(name)}${locked ? '' : `<span class="sk-lv"> Lv.${lv}</span>`}</span>
           <i class="sk-cd"></i>
           <span class="sk-cd-text"></span>
         </div>`;
@@ -155,7 +193,12 @@
         el.querySelector('.sk-cd-text').textContent = cd > 0 ? cd.toFixed(cd < 1 ? 1 : 0) : '';
         el.classList.toggle('ready', lv > 0 && cd <= 0 && h.mp >= sk.mp);
         el.classList.toggle('nomp', lv > 0 && h.mp < sk.mp);
+        const reason = !lv ? `未学习：需要 ${sk.unlock} 级，可在技能面板学习`
+          : (cd > 0 ? `冷却中：还需 ${cd.toFixed(1)} 秒` : (h.mp < sk.mp ? `魔法不足：需要 ${sk.mp} 点` : '可以施放'));
+        el.dataset.reason = reason;
+        el.setAttribute('aria-disabled', String(!lv || cd > 0 || h.mp < sk.mp));
       }
+      renderTracker();
       // 目标
       const tb = $('#target-box');
       tb.classList.toggle('is-hidden', !h.target);
@@ -189,6 +232,59 @@
         $('#sb-text').textContent = `阵亡 ${s.deaths}/${DATA.SIEGE.maxDeaths} · ${text}`;
         $('#sb-fill').style.width = `${Math.min(100, ratio * 100)}%`;
       }
+    }
+
+    /** 追踪只描述真实世界 / 每日 / 转生状态，并给出可执行的下一步。 */
+    function trackModel() {
+      const save = getSave();
+      if (!save) return null;
+      const s = world.W.siege;
+      if (s && !s.done) {
+        const target = L.siegeTarget(s);
+        return { key: `siege:${s.phase}:${s.gate}:${s.wave}:${s.killed}`, kind: '攻城目标', title: s.phase === 'flag' ? '前往王旗夺旗' : `推进${s.phase === 'gate' ? '城门' : (s.phase === 'general' ? '守城将军' : '反扑防线')}`, detail: s.phase === 'flag' ? `${Math.floor(s.flag)} / ${DATA.SIEGE.flagTime} 秒` : `当前阶段 ${s.killed} / ${target.count}`, act: 'track-siege', step: '寻路至当前攻城目标' };
+      }
+      const h = world.hud();
+      if (h && h.target) return { key: `target:${h.target.name}:${Math.round(h.target.hp)}`, kind: '当前目标', title: h.target.name, detail: `生命 ${Math.max(0, Math.round(h.target.hp))} / ${h.target.maxHp}`, act: 'track-target', step: '锁定并接近目标' };
+      const claimable = DATA.DAILY.find((t) => { const p = L.dailyProgress(save, t.id); return p.done && !p.claimed; });
+      if (claimable) return { key: `claim:${claimable.id}`, kind: '奖励可领取', title: claimable.name, detail: '目标已完成，奖励尚未领取', act: 'open-daily', step: '打开每日任务领奖' };
+      const todo = DATA.DAILY.find((t) => !L.dailyProgress(save, t.id).claimed);
+      if (todo) {
+        const p = L.dailyProgress(save, todo.id);
+        const act = todo.type === 'enhances' ? 'open-enhance' : (todo.type === 'sign' ? 'open-daily' : 'track-farm');
+        return { key: `daily:${todo.id}:${p.value}`, kind: '每日追踪', title: todo.name, detail: `${Math.floor(p.value)} / ${p.target} · ${todo.desc}`, act, step: todo.type === 'enhances' ? '前往强化' : (todo.type === 'sign' ? '领取签到' : '前往合适野外地图') };
+      }
+      const check = L.canReborn(save);
+      if (!check.ok && save.reborn < DATA.MAX_REBORN) {
+        const cost = L.rebornCost(save.reborn);
+        return { key: `reborn:${save.level}:${save.mats.pill}:${save.gold}`, kind: '转生缺口', title: check.reason, detail: `等级 ${save.level}/${DATA.MAX_LEVEL} · 转生丹 ${save.mats.pill || 0}/${cost.pill}`, act: save.level < DATA.MAX_LEVEL ? 'track-farm' : 'open-reborn', step: save.level < DATA.MAX_LEVEL ? '继续战斗升级' : '查看转生条件与材料来源' };
+      }
+      return { key: `farm:${world.W.mapId}:${save.level}`, kind: '成长目标', title: world.W.map.safe ? '前往野外历练' : '继续清剿当前区域', detail: `${world.W.map.name} · 累计击杀 ${save.stats.kills}`, act: 'track-farm', step: '选择最高已解锁野外地图' };
+    }
+
+    function renderTracker() {
+      const model = trackModel();
+      const box = $('#tracker');
+      if (!model || !box) return;
+      const key = `${model.key}:${model.act}`;
+      if (state.trackKey === key) return;
+      state.trackKey = key;
+      box.dataset.act = model.act;
+      box.dataset.reason = model.step;
+      box.setAttribute('aria-label', `${model.kind}：${model.title}。${model.step}`);
+      const kind = box.querySelector('.tr-kind');
+      const title = box.querySelector('.tr-title');
+      const detail = box.querySelector('.tr-detail');
+      const step = box.querySelector('.tr-step');
+      if (kind) kind.textContent = model.kind;
+      if (title) title.textContent = model.title;
+      if (detail) detail.textContent = model.detail;
+      if (step) step.textContent = model.step;
+    }
+
+    function bestFarmMap() {
+      const save = getSave();
+      const list = DATA.MAPS.filter((m) => !m.safe && !m.siege && L.mapUnlocked(save, m.id));
+      return list.length ? list[list.length - 1].id : 'village';
     }
 
     function drawMinimap() {
@@ -247,16 +343,39 @@
 
     function open(name) {
       if (!PANEL_TITLES[name]) return;
+      const body = $('#panel-body');
+      if (state.panel) state.scroll[state.panel] = body.scrollTop || 0;
+      if (state.panel === name) { render(); return; }
+      state.stack.push(name);
+      state.returnFocus.push(document.activeElement || null);
       state.panel = name;
       state.resetArmed = false;
       $('#panel-title').textContent = PANEL_TITLES[name];
-      $('#panel-mask').classList.remove('is-hidden');
+      syncLayer();
       render();
+      focusPanel();
     }
 
+    /** 关闭 LIFO 最上层；只有栈空时才归还游戏焦点与交互。 */
     function close() {
-      state.panel = null;
-      $('#panel-mask').classList.add('is-hidden');
+      if (!state.stack.length) return false;
+      if (state.panel) state.scroll[state.panel] = $('#panel-body').scrollTop || 0;
+      state.stack.pop();
+      const closedOrigin = state.returnFocus.pop();
+      state.panel = state.stack.length ? state.stack[state.stack.length - 1] : null;
+      state.resetArmed = false;
+      if (state.panel) {
+        $('#panel-title').textContent = PANEL_TITLES[state.panel];
+        render();
+        focusPanel();
+      }
+      syncLayer(closedOrigin);
+      return true;
+    }
+
+    function closeAll() {
+      while (state.stack.length) close();
+      return true;
     }
 
     function render() {
@@ -264,11 +383,11 @@
       const body = $('#panel-body');
       const builders = {
         role: panelRole, bag: panelBag, skill: panelSkill, enhance: panelEnhance, reborn: panelReborn,
-        map: panelMap, shop: panelShop, siege: panelSiege, daily: panelDaily, ach: panelAch, settings: panelSettings
+        map: panelMap, shop: panelShop, siege: panelSiege, daily: panelDaily, ach: panelAch, settings: panelSettings, more: panelMore
       };
-      const scroll = body.scrollTop;
-      body.innerHTML = builders[state.panel]();
-      body.scrollTop = scroll;
+      const html = builders[state.panel]();
+      body.innerHTML = html.replace(/<button([^>]*?) disabled>/g, '<button$1 aria-disabled="true" data-reason="当前条件未满足；请查看该行说明">');
+      body.scrollTop = state.scroll[state.panel] || 0;
       // 装备 / 背包格子的品质色（走 CSSOM，避免内联样式）。
       for (const el of body.querySelectorAll('[data-color]')) {
         el.style.color = el.getAttribute('data-color');
@@ -312,7 +431,7 @@
           <p class="muted">当前加成：${esc(bonusText)}</p>
         </div>
         <div>
-          <h3 class="sec-title">${esc(cls.name)} · ${esc(save.name)}</h3>
+          <h3 class="sec-title">${esc(cls.name)} · ${esc(save.name)} · ${L.classRank(save.cls, save.reborn).tier}阶 ${esc(L.classRank(save.cls, save.reborn).title)}</h3>
           <div class="card">
             <div class="row"><span>战力</span><b>${L.fmt(stats.power)}</b></div>
             <div class="row"><span>等级</span><b>${save.level} / ${DATA.MAX_LEVEL}</b></div>
@@ -339,10 +458,10 @@
         if (!it) { cells.push('<div class="cell"></div>'); continue; }
         const q = DATA.QUALITIES[it.quality];
         const slot = L.slotById(it.slot);
-        cells.push(`<div class="cell filled${state.bagSel === it.id ? ' selected' : ''}" data-act="bag-sel" data-arg="${it.id}" data-border="${q.color}" title="${esc(it.name)}">
-          <span data-color="${q.color}">${slot.glyph}</span>
+        cells.push(`<div class="cell filled${state.bagSel === it.id ? ' selected' : ''}" role="button" tabindex="0" data-act="bag-sel" data-arg="${it.id}" data-border="${q.color}" title="${esc(it.name)}" aria-label="${esc(it.name)}">
+          <span data-color="${q.color}">${icon(slot.id)}</span>
           ${it.enhance ? `<span class="c-enh">+${it.enhance}</span>` : ''}
-          ${it.locked ? '<span class="c-lock">🔒</span>' : ''}
+          ${it.locked ? `<span class="c-lock">${icon('lock')}</span>` : ''}
         </div>`);
       }
       const sel = save.bag.find((it) => it.id === state.bagSel) || null;
@@ -383,6 +502,7 @@
       const ids = DATA.CLASSES[save.cls].skills;
       return ids.map((id) => {
         const sk = DATA.SKILLS[id];
+        const displayName = L.skillName(id, save.reborn);
         const lv = save.skills[id] || 0;
         const locked = lv === 0;
         const cost = locked ? { page: 0, gold: 500 } : L.skillCost(id, lv);
@@ -391,15 +511,15 @@
         const can = !maxed && (locked ? save.level >= sk.unlock : ((save.mats.page || 0) >= cost.page && save.gold >= cost.gold));
         const label = maxed ? '已满级' : (locked ? `学习（${sk.unlock} 级）` : '升级');
         return `<div class="skill-card">
-          <div class="sc-icon">${SKILL_GLYPH[id] || '✦'}</div>
+          <div class="sc-icon">${skillIcon(id)}</div>
           <div class="sc-main">
-            <div class="sc-name">${esc(sk.name)} ${locked ? '<span class="tag warn">未学习</span>' : `<span class="tag ok">Lv.${lv}/${DATA.MAX_SKILL_LEVEL}</span>`}</div>
+            <div class="sc-name">${esc(displayName)} ${locked ? '<span class="tag warn">未学习</span>' : `<span class="tag ok">Lv.${lv}/${DATA.MAX_SKILL_LEVEL}</span>`}</div>
             <div class="sc-desc">${esc(sk.desc)}${sk.power ? ` 当前倍率 ${Math.round(power * 100)}%。` : ''}</div>
             <div class="sc-desc">冷却 ${sk.cd} 秒 · 耗魔 ${sk.mp}${maxed ? '' : ` · 消耗 ${cost.page ? `残页 ${cost.page} · ` : ''}金币 ${L.fmt(cost.gold)}`}</div>
           </div>
           <button class="btn${can ? ' primary' : ''}" data-act="skill-up" data-arg="${id}"${can ? '' : ' disabled'}>${label}</button>
         </div>`;
-      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，满级 ${DATA.MAX_SKILL_LEVEL} 级。</p>`;
+      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，满级 ${DATA.MAX_SKILL_LEVEL} 级。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；转生只进阶同源名称与表现，不改变技能 id 和倍率。</p>`;
     }
 
     function allItems() {
@@ -422,8 +542,8 @@
         const q = DATA.QUALITIES[e.item.quality];
         const slot = L.slotById(e.item.slot);
         const selected = state.enhSel && state.enhSel.where === e.where && state.enhSel.id === e.id;
-        return `<div class="cell filled${selected ? ' selected' : ''}" data-act="enh-sel" data-arg="${e.where}:${e.id}" data-border="${q.color}" title="${esc(e.item.name)}">
-          <span data-color="${q.color}">${slot.glyph}</span>
+        return `<div class="cell filled${selected ? ' selected' : ''}" role="button" tabindex="0" data-act="enh-sel" data-arg="${e.where}:${e.id}" data-border="${q.color}" title="${esc(e.item.name)}" aria-label="${esc(e.item.name)}">
+          <span data-color="${q.color}">${icon(slot.id)}</span>
           ${e.item.enhance ? `<span class="c-enh">+${e.item.enhance}</span>` : ''}
         </div>`;
       }).join('');
@@ -460,29 +580,42 @@
 
     function panelReborn() {
       const save = getSave();
+      // 唯一判定源仍是 logic；这里的三个条件只是对同一成本与存档的可视化。
       const check = L.canReborn(save);
       const cost = L.rebornCost(save.reborn);
       const next = Math.min(DATA.MAX_REBORN, save.reborn + 1);
-      return `<div class="grid-2">
-        <div class="card">
-          <h3 class="sec-title">当前</h3>
-          <div class="row"><span>转生次数</span><b>${save.reborn} / ${DATA.MAX_REBORN}</b></div>
-          <div class="row"><span>等级</span><b>${save.level} / ${DATA.MAX_LEVEL}</b></div>
-          <div class="row"><span>属性倍率</span><b>×${(1 + save.reborn * 0.15).toFixed(2)}</b></div>
-          <div class="row"><span>转生丹</span><b>${save.mats.pill || 0}</b></div>
-          <div class="row"><span>金币</span><b>${L.fmt(save.gold)}</b></div>
+      const rank = L.classRank(save.cls, save.reborn);
+      const nextRank = L.classRank(save.cls, save.reborn + 1);
+      const conditions = [
+        { name: '烬火等级', value: `${save.level} / ${DATA.MAX_LEVEL}`, pass: save.level >= DATA.MAX_LEVEL, action: 'track-farm', next: '前往野外战斗升级' },
+        { name: '转生丹', value: `${save.mats.pill || 0} / ${cost.pill}`, pass: (save.mats.pill || 0) >= cost.pill, action: 'open-shop', next: '首领掉落，或商城元宝兑换' },
+        { name: '转生金币', value: `${L.fmt(save.gold)} / ${L.fmt(cost.gold)}`, pass: save.gold >= cost.gold, action: 'track-farm', next: '战斗、任务与回收装备获取' }
+      ];
+      const passed = conditions.filter((c) => c.pass).length;
+      const rows = conditions.map((c) => `<div class="reborn-condition${c.pass ? ' pass' : ''}">
+        <span class="rc-mark" aria-hidden="true">${c.pass ? '✓' : '—'}</span>
+        <div><b>${c.name}</b><span>${c.value}</span><small>${c.pass ? '条件已满足' : esc(c.next)}</small></div>
+        ${c.pass ? '<span class="tag ok">通过</span>' : `<button class="btn small" data-act="${c.action}">前往</button>`}
+      </div>`).join('');
+      return `<div class="ascension-shell">
+        <div class="ascension-hero">
+          <div class="tier-sigil" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
+          <div><p class="eyebrow">SKYBOUND REBIRTH</p><h3>${esc(rank.title)} <span>→ ${esc(nextRank.title)}</span></h3><p>第 ${save.reborn} 转 → 第 ${next} 转 · 基础属性永久 +15%</p></div>
+          <strong>${passed} / 3</strong>
         </div>
-        <div class="card">
-          <h3 class="sec-title">第 ${next} 转</h3>
-          <p class="muted">转生后等级回到 1 级，但基础属性永久 +15%，并解锁更高阶地图（深渊魔域、王城攻城）。装备、技能等级与材料全部保留。</p>
-          <div class="row"><span>需要等级</span><b>${DATA.MAX_LEVEL}</b></div>
-          <div class="row"><span>需要转生丹</span><b>${cost.pill}</b></div>
-          <div class="row"><span>需要金币</span><b>${L.fmt(cost.gold)}</b></div>
-          <div class="btn-row">
-            <button class="btn primary" data-act="reborn"${check.ok ? '' : ' disabled'}>${check.ok ? '立即转生' : esc(check.reason)}</button>
-          </div>
+        <div class="ascension-progress" aria-label="转生条件进度"><i data-width="${Math.round(passed / 3 * 100)}"></i></div>
+        <div class="reborn-conditions">${rows}</div>
+        <div class="grid-2 reborn-summary">
+          <div class="card"><h3 class="sec-title">保留</h3><p class="muted">装备、技能等级、材料与全部成就保留。技能随 ${rank.tier} 阶同源进阶，技能 id 与倍率不变。</p></div>
+          <div class="card"><h3 class="sec-title">重置与解锁</h3><p class="muted">等级回到 1 级；达到一转后开放深渊魔域与王城攻城。100 级、10 转规则不变。</p></div>
         </div>
+        <div class="btn-row ascension-action"><button class="btn primary" data-act="reborn"${check.ok ? '' : ' aria-disabled="true"'} data-reason="${esc(check.reason)}">${check.ok ? `完成第 ${next} 转` : esc(check.reason)}</button></div>
       </div>`;
+    }
+
+    function panelMore() {
+      const entries = ['enhance', 'map', 'shop', 'siege', 'daily', 'ach', 'settings'];
+      return `<p class="muted">其余系统都在这里。进入后可按 Esc 或安卓返回键回到本页。</p><div class="more-grid">${entries.map((id) => `<button class="btn more-entry" data-open="${id}">${icon(id)}<span>${PANEL_TITLES[id]}</span></button>`).join('')}</div>`;
     }
 
     function panelMap() {
@@ -498,7 +631,7 @@
           ? '<span class="tag ok">当前</span>'
           : (unlocked ? `<button class="btn small primary" data-act="goto-map" data-arg="${m.id}">前往</button>` : `<span class="tag warn">${esc(L.mapLockReason(save, m.id))}</span>`);
         return `<div class="list-item${unlocked ? '' : ' locked'}">
-          <div class="li-icon">${m.siege ? '🏰' : (m.safe ? '🏘' : '⚔')}</div>
+          <div class="li-icon">${icon(m.siege ? 'siege' : (m.safe ? 'shop' : 'sword'))}</div>
           <div class="li-main"><div class="li-name">${esc(m.name)} <span class="tag">${m.siege ? '攻城' : (m.safe ? '安全区' : `${m.minLv} 级+`)}</span></div><div class="li-desc">${desc}</div></div>
           ${btn}
         </div>`;
@@ -512,7 +645,7 @@
         const price = g.price;
         const can = currency === 'gold' ? save.gold >= price : save.gems >= price;
         return `<div class="list-item">
-          <div class="li-icon" data-color="${g.color}">${g.glyph}</div>
+          <div class="li-icon" data-color="${g.color}">${icon(/^hp|^mp/.test(g.id) ? 'potion' : (g.id === 'chest' ? 'bag' : (g.id === 'pill' ? 'reborn' : (g.id === 'page' ? 'skill' : 'enhance'))))}</div>
           <div class="li-main"><div class="li-name">${esc(g.name)}</div><div class="li-desc">${esc(g.desc)}</div></div>
           <button class="btn small${can ? ' primary' : ''}" data-act="buy" data-arg="${currency}:${g.id}"${can ? '' : ' disabled'}>${currency === 'gold' ? `${L.fmt(price)} 金币` : `${price} 元宝`}</button>
         </div>`;
@@ -566,9 +699,9 @@
         if (t.give) for (const k of Object.keys(t.give)) rewards.push(`${DATA.MATERIALS[k].name} ×${t.give[k]}`);
         const btn = p.claimed
           ? '<span class="tag ok">已领取</span>'
-          : (p.done ? `<button class="btn small primary" data-act="claim-daily" data-arg="${t.id}">领取</button>` : `<span class="tag">${p.value}/${p.target}</span>`);
+          : (p.done ? `<button class="btn small primary" data-act="claim-daily" data-arg="${t.id}">领取</button>` : `<span class="tag">${Math.floor(p.value)}/${p.target}</span>`);
         return `<div class="list-item">
-          <div class="li-icon">${t.type === 'sign' ? '📝' : '🎯'}</div>
+          <div class="li-icon">${icon(t.type === 'sign' ? 'daily' : 'target')}</div>
           <div class="li-main"><div class="li-name">${esc(t.name)}</div><div class="li-desc">${esc(t.desc)} · 奖励：${rewards.join('、')}</div></div>
           ${btn}
         </div>`;
@@ -582,7 +715,7 @@
         const done = Boolean(save.achievements[a.id]);
         const cur = Math.min(a.value, save.stats[a.stat] || 0);
         return `<div class="list-item${done ? '' : ' locked'}">
-          <div class="li-icon">${done ? '🏆' : '🔒'}</div>
+          <div class="li-icon">${icon(done ? 'ach' : 'lock')}</div>
           <div class="li-main"><div class="li-name">${esc(a.name)} <span class="tag">${L.fmt(cur)} / ${L.fmt(a.value)}</span></div><div class="li-desc">${esc(a.desc)} · 奖励元宝 ${a.gems}</div></div>
           ${done ? '<span class="tag ok">已达成</span>' : ''}
         </div>`;
@@ -595,7 +728,7 @@
           ? '<span class="tag ok">佩戴中</span>'
           : (unlocked ? `<button class="btn small" data-act="set-title" data-arg="${id}">佩戴</button>` : '<span class="tag warn">未解锁</span>');
         return `<div class="list-item${unlocked ? '' : ' locked'}">
-          <div class="li-icon">🎖</div>
+          <div class="li-icon">${icon('medal')}</div>
           <div class="li-main"><div class="li-name">${esc(t.name)}</div><div class="li-desc">${esc(t.desc)} · ${esc(bonus)}</div></div>
           ${btn}
         </div>`;
@@ -633,7 +766,8 @@
         <div class="card">
           <h3 class="sec-title">画面</h3>
           <div class="switch-row"><span>视野范围</span><select id="set-view">${viewOpts}</select></div>
-          <p class="muted">拉远后同一屏能看到更多怪物与掉落，走位和挂机都更省事。</p>
+          ${sw('reducedMotion', '减少界面动效')}
+          <p class="muted">拉远后同一屏能看到更多怪物与掉落。减少动效会关闭界面循环动画与位移动效；系统“减少动态效果”设置也会生效。</p>
           <h3 class="sec-title">存档</h3>
           <p class="muted">存档只保存在本机浏览器存储中。导出的文本可复制备份；导入会覆盖当前进度。</p>
           <div class="btn-row">
@@ -652,6 +786,7 @@
 
     function afterChange(rebuild) {
       world.refreshStats();
+      applyMotion();
       refreshTop();
       if (rebuild) renderSkillBar();
       if (state.panel) render();
@@ -667,11 +802,37 @@
       log(`【宝匣】获得 ${DATA.QUALITIES[item.quality].name}装备：${item.name}`, 'drop');
     }
 
+    function explainDisabled(el) {
+      if (!el || el.getAttribute('aria-disabled') !== 'true') return false;
+      toast(el.dataset.reason || el.textContent.trim() || '当前不可用', 'warn');
+      return true;
+    }
+
     function handle(act, arg) {
       const save = getSave();
       if (!save) return;
       switch (act) {
         case 'close': close(); return;
+        case 'open-daily': open('daily'); return;
+        case 'open-reborn': open('reborn'); return;
+        case 'open-shop': open('shop'); return;
+        case 'open-enhance': open('enhance'); return;
+        case 'track-target':
+          if (world.routeTarget && world.routeTarget()) toast('已锁定目标，正在接近');
+          else toast('当前没有可追踪目标', 'warn');
+          return;
+        case 'track-siege':
+          if (world.routeSiege && world.routeSiege()) toast('正在前往当前攻城目标');
+          return;
+        case 'track-farm': {
+          const mapId = bestFarmMap();
+          if (world.W.mapId !== mapId || world.W.map.safe) world.loadMap(mapId);
+          if (world.routeNearest) world.routeNearest();
+          closeAll();
+          refreshTop();
+          toast(`目标：${DATA.MAP_BY_ID[mapId].name}，自动战斗将继续推进`);
+          return;
+        }
         case 'unequip': {
           const res = L.unequipSlot(save, arg);
           if (!res.ok) toast(res.reason, 'bad');
@@ -755,13 +916,13 @@
           log(`【转生】你完成了第 ${res.reborn} 次转生，基础属性永久 +15%。`, 'level');
           emit('sfx', 'level');
           world.loadMap(save.mapId);
-          afterChange(); return;
+          afterChange(true); return;
         }
         case 'goto-map': {
           if (world.W.siege && !world.W.siege.done) { toast('攻城进行中，无法离开', 'bad'); return; }
           if (!L.mapUnlocked(save, arg)) { toast(L.mapLockReason(save, arg), 'bad'); return; }
           world.loadMap(arg);
-          close();
+          closeAll();
           refreshTop();
           log(`你来到了 ${DATA.MAP_BY_ID[arg].name}。`, 'system');
           return;
@@ -870,8 +1031,20 @@
       const mask = $('#panel-mask');
       mask.addEventListener('click', (e) => {
         if (e.target === mask) { close(); return; }
+        const opener = e.target.closest('[data-open]');
+        if (opener) { open(opener.dataset.open); return; }
         const el = e.target.closest('[data-act]');
-        if (el && !el.disabled) handle(el.dataset.act, el.dataset.arg);
+        if (el && !el.disabled && !explainDisabled(el)) handle(el.dataset.act, el.dataset.arg);
+      });
+      mask.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || !state.panel) return;
+        const panel = $('#panel');
+        const list = panel.querySelectorAll ? Array.from(panel.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex="0"]')).filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true') : [];
+        if (!list.length) { e.preventDefault(); return; }
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       });
       const body = $('#panel-body');
       body.addEventListener('change', (e) => {
@@ -896,11 +1069,21 @@
         const btn = e.target.closest('[data-open]');
         if (btn) open(btn.dataset.open);
       });
+      const tabs = $('#mobile-tabs');
+      if (tabs) tabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-open]');
+        if (btn) open(btn.dataset.open);
+      });
+      const tracker = $('#tracker');
+      if (tracker) tracker.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-act]');
+        if (el) handle(el.dataset.act, el.dataset.arg);
+      });
       const skills = $('#skills');
       skills.addEventListener('click', (e) => {
         const el = e.target.closest('[data-skill]');
-        if (!el) return;
-        if (!world.manualCast(el.dataset.skill)) toast('技能未就绪或没有目标', 'warn');
+        if (!el || explainDisabled(el)) return;
+        if (!world.manualCast(el.dataset.skill)) toast(el.dataset.reason || '技能未就绪或没有目标', 'warn');
       });
       const pots = document.querySelector('.potions');
       pots.addEventListener('click', (e) => {
@@ -915,11 +1098,32 @@
         const el = e.target.closest('[data-act="offline-ok"]');
         if (el) handle('offline-ok');
       });
+      // 非原生按钮保留完整键盘路径；aria-disabled 不夺焦，只解释原因。
+      document.addEventListener('keydown', (e) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || !e.target.closest) return;
+        const el = e.target.closest('[role="button"][data-act], [role="button"][data-skill], button[aria-disabled="true"][data-act]');
+        if (!el) return;
+        e.preventDefault();
+        if (explainDisabled(el)) return;
+        el.click();
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (!e.target || !e.target.closest) return;
+        const el = e.target.closest('[data-reason]');
+        if (!el) return;
+        clearTimeout(reasonTimer);
+        reasonTimer = setTimeout(() => toast(el.dataset.reason || '当前不可用', 'warn'), 500);
+      });
+      for (const name of ['pointerup', 'pointercancel', 'pointerleave']) {
+        document.addEventListener(name, () => clearTimeout(reasonTimer));
+      }
     }
 
     return {
-      bind, open, close, render, refreshTop, renderSkillBar, tickHud, drawMinimap,
-      log, banner, toast, handle
+      bind, open, close, closeAll, render, refreshTop, renderSkillBar, tickHud, drawMinimap,
+      log, banner, toast, handle, trackModel,
+      isOpen: () => Boolean(state.panel),
+      stack: () => state.stack.slice()
     };
   }
 

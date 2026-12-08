@@ -385,6 +385,21 @@
     return sk.power * (1 + 0.08 * (Math.max(1, level) - 1));
   }
 
+  /** 转生 0..4 映射为展示 1..5 阶；更高转生保持第五阶。 */
+  function classRank(cls, reborn) {
+    const c = CLASSES[cls] || CLASSES.warrior;
+    const index = clamp(Math.floor(reborn || 0), 0, 4);
+    return { tier: index + 1, title: c.rankNames[index], next: index < 4 ? c.rankNames[index + 1] : null };
+  }
+
+  /** 同源技能进阶名，不改变技能 id、解锁、倍率或旧存档。 */
+  function skillName(skillId, reborn) {
+    const sk = SKILLS[skillId];
+    if (!sk) return '未知技能';
+    const names = DATA.SKILL_EVOLUTIONS[skillId];
+    return names ? names[clamp(Math.floor(reborn || 0), 0, 4)] : sk.name;
+  }
+
   /** 升级到下一级的花费。 */
   function skillCost(skillId, level) {
     const sk = SKILLS[skillId];
@@ -795,7 +810,7 @@
       achievements: {},
       daily: { date: dayKey(), kills: 0, bossKills: 0, enhances: 0, online: 0, claimed: {} },
       siege: { date: '', used: 0 },
-      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, autoReborn: false, view: 2 },
+      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, autoReborn: false, view: 2, reducedMotion: false },
       lastOnline: Date.now()
     };
     // 开局送一把优秀武器与一件衣服，直接能打。
@@ -922,7 +937,7 @@
     computeStats, attackInterval, calcDamage,
     rollQuality, makeItem, itemLine, slotById,
     enhanceCost, enhanceChance, tryEnhance, tryBless, recycleValue,
-    rollDrops, skillPower, skillCost, upgradeSkill,
+    rollDrops, skillPower, skillCost, upgradeSkill, classRank, skillName,
     rebornCost, canReborn, doReborn,
     mapUnlocked, mapLockReason, idleRates, offlineReward,
     createSiege, siegeTarget, siegeOnKill, siegeTick, siegeOnDeath, siegeReward,

@@ -260,6 +260,47 @@ test('技能：倍率随等级提升、升级消耗残页与金币', () => {
   assert.equal(L.upgradeSkill(save, 'm-meteor').ok, false, '满级后不能再升');
 });
 
+test('符师：新存档、装备命名、四技能与五阶同源进阶', () => {
+  assert.ok(DATA.CLASS_IDS.includes('talisman'));
+  assert.deepEqual(DATA.CLASS_IDS.slice(0, 3), ['warrior', 'mage', 'taoist'], '旧三职业 id 与顺序保持不变');
+  const save = L.newSave('青符', 'talisman');
+  assert.equal(save.cls, 'talisman');
+  assert.equal(save.skills['f-fire'], 1);
+  assert.equal(Object.keys(save.skills).length, 4);
+  assert.match(save.equip.weapon.name, /黄纸符/);
+  assert.deepEqual(DATA.CLASSES.talisman.skills.map((id) => DATA.SKILLS[id].type), ['single', 'aoe', 'summon', 'heal']);
+  const basePower = L.skillPower('f-fire', 1);
+  for (let reborn = 0; reborn < 5; reborn += 1) {
+    assert.equal(L.classRank('talisman', reborn).tier, reborn + 1);
+    assert.equal(L.skillName('f-fire', reborn), DATA.SKILL_EVOLUTIONS['f-fire'][reborn]);
+    assert.equal(L.skillPower('f-fire', 1), basePower, '进阶名称不改变技能倍率');
+  }
+  assert.equal(L.classRank('talisman', 10).tier, 5, '六转及以上保持第五阶表现');
+});
+
+test('旧三职业存档 normalize 保持职业、成长与技能兼容', () => {
+  for (const cls of ['warrior', 'mage', 'taoist']) {
+    const raw = L.newSave(`旧${cls}`, cls);
+    raw.level = 73;
+    raw.reborn = 3;
+    raw.gold = 456789;
+    raw.settings.view = 3;
+    for (const id of DATA.CLASSES[cls].skills) raw.skills[id] = 4;
+    const fixed = L.normalizeSave(JSON.parse(JSON.stringify(raw)));
+    assert.equal(fixed.cls, cls);
+    assert.equal(fixed.level, 73);
+    assert.equal(fixed.reborn, 3);
+    assert.equal(fixed.gold, 456789);
+    assert.equal(fixed.settings.view, 3);
+    assert.equal(fixed.settings.reducedMotion, false, '旧存档补减少动效默认值');
+    assert.deepEqual(Object.keys(fixed.skills), DATA.CLASSES[cls].skills);
+    for (const id of DATA.CLASSES[cls].skills) assert.equal(fixed.skills[id], 4);
+    assert.equal(L.classRank(cls, fixed.reborn).tier, 4);
+  }
+  assert.equal(DATA.CLASSES.taoist.name, '道士');
+  assert.equal(DATA.CLASSES.talisman.name, '符师');
+});
+
 test('转生：满级 + 材料齐备才可转，属性倍率提升', () => {
   const save = L.newSave('转生', 'warrior');
   assert.equal(L.canReborn(save).ok, false, '未满级不能转生');
@@ -467,7 +508,7 @@ test('渲染层静态约束：CSP、无内联样式、无网络调用与 URL 字
 
 function loadRenderer() {
   globalThis.self = globalThis;
-  for (const name of ['data', 'logic', 'art', 'world', 'ui']) {
+  for (const name of ['data', 'icons', 'logic', 'art', 'world', 'ui']) {
     const file = path.join(ROOT, 'renderer/legend/js', `${name}.js`);
     vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
   }
@@ -554,7 +595,7 @@ test('世界层冒烟：载入地图、自动战斗、掉落拾取、技能、�
   }
 });
 
-test('世界层冒烟：三职业技能施放、冷却与增益', () => {
+test('世界层冒烟：四职业技能施放、冷却与增益', () => {
   const LG = loadRenderer();
   for (const cls of DATA.CLASS_IDS) {
     const save = geared(cls, 60);
@@ -586,6 +627,37 @@ test('世界层冒烟：三职业技能施放、冷却与增益', () => {
     for (let i = 0; i < 90; i += 1) world.update(1 / 30);
     world.render();
   }
+});
+
+test('符师真实战斗：火符命中、毒篆持续伤害、骨架召唤与回春', () => {
+  loadRenderer();
+  const save = geared('talisman', 60);
+  save.settings.autoBattle = false;
+  save.settings.autoSkill = false;
+  const world = makeWorld(save, { log() {}, changed() {}, announce() {}, sfx() {}, toast() {} });
+  world.loadMap('village');
+  world.refreshStats();
+  const p = world.W.player;
+  let mob = world.spawnMonster('boar', p.x + 40, p.y);
+  p.target = mob;
+
+  assert.equal(world.manualCast('f-fire'), true);
+  for (let i = 0; i < 10; i += 1) world.update(1 / 30);
+  assert.ok(mob.hp < mob.maxHp, '离焰火符弹道应造成实际伤害');
+  assert.ok(world.W.cds['f-fire'] > 0);
+
+  if (mob.dead) { mob = world.spawnMonster('boar', p.x + 40, p.y); p.target = mob; }
+  p.mp = p.maxMp;
+  assert.equal(world.manualCast('f-poison'), true);
+  assert.ok(mob.dotT > 0 && mob.dotDmg > 0, '毒篆应设置真实持续伤害');
+  p.mp = p.maxMp;
+  assert.equal(world.manualCast('f-skeleton'), true);
+  assert.ok(world.W.summon && world.W.summon.kind === 'skeleton', '应召唤骨架而非仅展示文本');
+  p.hp = Math.round(p.maxHp * 0.3);
+  p.mp = p.maxMp;
+  assert.equal(world.manualCast('f-renew'), true);
+  assert.ok(p.hp > Math.round(p.maxHp * 0.3), '回春灵符应实际回血');
+  world.render();
 });
 
 test('世界层冒烟：攻城开局、刷出守军、每日次数限制', () => {
@@ -734,6 +806,17 @@ test('界面层冒烟：11 个面板渲染与关键操作', () => {
   ui.handle('confirm-import');
   assert.ok(replaced && replaced.cls === 'mage', '导入应回调替换存档');
   ui.handle('reset');
+  ui.close();
+  ui.open('role');
+  ui.open('enhance');
+  assert.deepEqual(ui.stack(), ['role', 'enhance'], '嵌套入口应进入同一 LIFO 栈');
+  ui.close();
+  assert.deepEqual(ui.stack(), ['role'], 'Esc / 安卓返回使用的 close 只关闭最上层');
+  ui.close();
+  assert.deepEqual(ui.stack(), []);
+  ui.open('settings');
+  ui.handle('toggle', 'reducedMotion');
+  assert.equal(save.settings.reducedMotion, true);
   ui.close();
   delete global.document;
   delete globalThis.navigator;

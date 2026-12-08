@@ -274,6 +274,14 @@
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 16, 20, 8, 0, 0, Math.PI * 2);
     ctx.stroke();
+    // 1..5 阶只增加细弧数量，不改变碰撞、属性或 Canvas 布局。
+    const rank = Math.max(1, Math.min(5, p.rank || 1));
+    ctx.globalAlpha = 0.5;
+    for (let i = 1; i < rank; i += 1) {
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 16, 20 + i * 2.5, 8 + i, 0, i * 0.7, i * 0.7 + 0.55);
+      ctx.stroke();
+    }
     ctx.restore();
     drawHumanoid(ctx, {
       x: p.x, y: p.y, color: cls.color, accent: cls.accent, face: p.face,
@@ -295,7 +303,7 @@
   /** 召唤兽（战魂）。 */
   function drawSummon(ctx, s, t) {
     drawMonsterShape(ctx, {
-      x: s.x, y: s.y, shape: 'beast', color: '#7ff0c0', size: 0.9, face: s.face, t, hit: s.hit
+      x: s.x, y: s.y, shape: s.kind === 'skeleton' ? 'undead' : 'beast', color: s.kind === 'skeleton' ? '#d9e7df' : '#7ff0c0', size: 0.9, face: s.face, t, hit: s.hit
     });
   }
 

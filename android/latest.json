@@ -1,13 +1,15 @@
 {
-  "versionCode": 3,
-  "versionName": "1.1.1",
-  "apkName": "JinHuoJiYuan-1.1.1-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.1.1-release.apk",
-  "sha256": "67fca81e144920121417f1402f176e9e9093688ffcf28d6d2306fe8bf42a9f22",
-  "size": 1716608,
+  "versionCode": 4,
+  "versionName": "1.2.0",
+  "apkName": "JinHuoJiYuan-1.2.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.2.0-release.apk",
+  "sha256": "18a2ab8953c342099bfdc33384b14d35a269ee5b22ccea2806a58bf1f7c07319",
+  "size": 1760967,
   "publishedAt": "2026-12-08",
   "notes": [
-    "新增封面图标：启动器图标换成原创的余烬纹章（烈焰 + 断剑 + 黑曜石底座）",
-    "游戏内与封面素材同步放在仓库 assets/brand/，可用 scripts/build-brand-icons.py 重新生成"
+    "玄金双端 HUD、手机五 Tab 与独立触控热区",
+    "新增符师职业与火符、毒篆、骨架、回春四个真实技能",
+    "兼容旧三职业存档，保留 100 级、10 转与既有数值",
+    "设置 → 版本的检查更新继续支持手动检查并明确反馈结果"
   ]
 }
