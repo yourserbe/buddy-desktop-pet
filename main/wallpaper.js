@@ -41,6 +41,37 @@ function fileExists(existsSync, filePath) {
 }
 
 /**
+ * v4.0.0：归一化 WE 壁纸自定义属性的当前值。
+ * 只接受简单值、限制键名与数量，避免把任意对象写进设置或拼进 URL / JS。
+ * @param {unknown} raw 属性键值对象
+ * @returns {object} 安全的纯值对象
+ */
+function normalizeProperties(raw) {
+  const output = {};
+  const source = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  for (const key of Object.keys(source).slice(0, 40)) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) continue;
+    const value = source[key];
+    if (typeof value === 'string') output[key] = value.slice(0, 200);
+    else if (typeof value === 'number' && Number.isFinite(value)) output[key] = value;
+    else if (typeof value === 'boolean') output[key] = value;
+    else if (value === null) output[key] = '';
+  }
+  return output;
+}
+
+/** 把属性编码成 URL 安全的 base64（供视频播放器 query 传递）。 */
+function encodeProperties(properties) {
+  if (!Object.keys(properties).length) return '';
+  try {
+    return Buffer.from(JSON.stringify(properties), 'utf8').toString('base64')
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  } catch {
+    return '';
+  }
+}
+
+/**
  * 创建壁纸服务。
  * @param {{store: object, emit?: function, BrowserWindow?: object, screen?: object, existsSync?: function}} deps 依赖
  */
@@ -169,7 +200,7 @@ function createWallpaperService(deps = {}) {
     }
     if (mode === 'off') {
       closeWindow();
-      store.setSettings({ wallpaper: { mode: 'off', path: '' } });
+      store.setSettings({ wallpaper: { mode: 'off', path: '', properties: {} } });
       emit(IPC.WALLPAPER_CHANGED, { mode: 'off', path: '', active: false });
       return { mode: 'off', path: '' };
     }
@@ -190,13 +221,34 @@ function createWallpaperService(deps = {}) {
       throw error;
     }
 
+    const properties = normalizeProperties(payload.properties);
     const target = createWindow();
     if (mode === 'html') {
+      // v4.0.0：WE 网页壁纸通过 window.wallpaperPropertyListener 接收自定义属性。
+      // 桌宠没有 WE 引擎，这里在页面就绪后模拟一次下发；CSP 拦截时仅属性不生效，壁纸照常显示。
+      const keys = Object.keys(properties);
+      if (keys.length) {
+        const weProps = {};
+        for (const key of keys) weProps[key] = { value: properties[key] };
+        const payloadJs = JSON.stringify(weProps);
+        const script = `(function(){try{var l=window.wallpaperPropertyListener;if(!l)return;`
+          + `if(typeof l.applyUserProperties==='function')l.applyUserProperties(${payloadJs});`
+          + `else if(typeof l.applyGeneralProperties==='function')l.applyGeneralProperties(${payloadJs});}catch(e){}})();`;
+        target.webContents.once('did-finish-load', () => {
+          try {
+            const pending = target.webContents.executeJavaScript(script);
+            if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+          } catch { /* 属性下发失败不影响壁纸本体 */ }
+        });
+      }
       // 用户 HTML 直接作为页面加载：完全保留其交互与联网能力（如天气壁纸）。
       target.loadFile(filePath);
     } else {
-      // 视频走内置播放器页（同目录 file:// 权限），query 携带视频地址。
-      target.loadFile(WALLPAPER_PAGE, { query: { src: pathToFileURL(filePath).href } });
+      // 视频走内置播放器页（同目录 file:// 权限），query 携带视频地址与可选属性。
+      const query = { src: pathToFileURL(filePath).href };
+      const encoded = encodeProperties(properties);
+      if (encoded) query.props = encoded;
+      target.loadFile(WALLPAPER_PAGE, { query });
     }
     // 不抢焦点：就绪后以非激活方式显示（壁纸不该打断用户正在做的事）。
     target.once('ready-to-show', () => {
@@ -248,7 +300,7 @@ function createWallpaperService(deps = {}) {
       }
     });
 
-    store.setSettings({ wallpaper: { mode, path: filePath } });
+    store.setSettings({ wallpaper: { mode, path: filePath, properties } });
     emit(IPC.WALLPAPER_CHANGED, { mode, path: filePath, active: true });
     // 用户主动应用壁纸：重置自动重建计数。
     rebuildCount = 0;
@@ -269,7 +321,7 @@ function createWallpaperService(deps = {}) {
         store.setSettings({ wallpaper: { mode: 'off', path: '' } });
         return { restored: false, mode: 'off', path: '' };
       }
-      setWallpaper({ mode: current.mode, path: current.path });
+      setWallpaper({ mode: current.mode, path: current.path, properties: current.properties });
       return { restored: true, mode: current.mode, path: current.path };
     } catch {
       return { restored: false, mode: 'off', path: '' };
@@ -288,7 +340,7 @@ function createWallpaperService(deps = {}) {
         const current = store.getSettings().wallpaper;
         if (!current || current.mode === 'off' || !current.path) return;
         if (win && !win.isDestroyed()) return;
-        setWallpaper({ mode: current.mode, path: current.path });
+        setWallpaper({ mode: current.mode, path: current.path, properties: current.properties });
       } catch {
         /* 本轮失败下一轮重试；日志由 attach 记录。 */
       }

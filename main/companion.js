@@ -145,7 +145,9 @@ const PHONE_DOWNLOAD_APPS = Object.freeze([
   Object.freeze({ id: 'jump-jump', name: '跳一跳', glyph: '⬛', color: '#b36cff', kind: 'tool', tool: 'jump-jump', desc: '按住蓄力、松手起跳，落到方块中心连击加倍；音乐盒 / 便利店 / 魔方 / 井盖藏着额外加分，间距随分数逐步拉大。' }),
   Object.freeze({ id: 'dash-runner', name: '天天酷跑', glyph: '🏃', color: '#4fd1ff', kind: 'tool', tool: 'dash-runner', desc: '横版无尽跑酷：跳跃与二段跳、滑铲穿杆，收集金币，磁铁 / 护盾 / 冲刺三种道具，三名角色各有手感，速度随距离递增。' }),
   // v3.5.0：内置硬件概览，完全离线、只读检测。
-  Object.freeze({ id: 'pc-benchmark', name: '硬件概览', glyph: '◈', color: '#4fd1ff', kind: 'tool', tool: 'pc-benchmark', desc: '内置电脑配置检测与跑分：CPU、显卡、内存、磁盘、主板与系统详细信息一条不落；综合得分与击败全球占比为内置基准库的离线估算，不联网、不上传任何硬件数据。' })
+  Object.freeze({ id: 'pc-benchmark', name: '硬件概览', glyph: '◈', color: '#4fd1ff', kind: 'tool', tool: 'pc-benchmark', desc: '内置电脑配置检测与跑分：CPU、显卡、内存、磁盘、主板与系统详细信息一条不落；综合得分与击败全球占比为内置基准库的离线估算，不联网、不上传任何硬件数据。' }),
+  // v4.0.0：内置网络检测工作台，四大维度真实测量，数据只在本地展示。
+  Object.freeze({ id: 'network-tool', name: '网络检测', glyph: '⌁', color: '#4de0c0', kind: 'tool', tool: 'network-tool', desc: '专业网络诊断：出口公网 IP / 归属地 / 运营商、下载上传测速与延迟抖动丢包、Wi-Fi 信号与频段、DNS 解析、路由追踪与端口连通性；可按需单项检测，也可一键全面体检，支持报告导出。' })
 ]);
 
 /**

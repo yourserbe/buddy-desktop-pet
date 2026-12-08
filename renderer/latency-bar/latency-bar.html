@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>Buddy 实时延迟</title>
+  <link rel="stylesheet" href="./latency-bar.css" />
+</head>
+<body>
+  <div id="bar" class="bar" data-state="loading">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="label" id="label">延迟</span>
+    <span class="value" id="value">--</span>
+    <span class="unit">ms</span>
+    <button id="lock" class="lock" type="button" title="点击切换：锁定穿透 / 可拖动" aria-label="切换锁定或拖动模式">
+      <span class="lock-icon">🔒</span>
+    </button>
+  </div>
+  <div id="drag-hint" class="drag-hint">拖动模式 · 按住小条移动位置</div>
+  <script type="module" src="./latency-bar.js"></script>
+</body>
+</html>

@@ -177,6 +177,20 @@ function applyBoostBall() {
   }
 }
 
+// v4.0.0：实时延迟悬浮条跟随 general.latencyBarEnabled / locked / position 即时显隐。
+function applyLatencyBar() {
+  try {
+    if (!winMgr || typeof winMgr.applyLatencyBar !== 'function') return;
+    const general = store.getSettings().general || {};
+    winMgr.applyLatencyBar(Boolean(general.latencyBarEnabled), {
+      locked: general.latencyBarLocked !== false,
+      position: general.latencyBarPosition
+    });
+  } catch {
+    /* 设置损坏或窗口不可用时只保留配置，不阻断启动 */
+  }
+}
+
 // 开机自启增量：general.autoLaunch 开关同步系统登录项（settings.json 持久化）。
 // 包装 setSettings：任何设置保存后立即应用，无需新增 IPC 通道。
 function applyAutoLaunch() {
@@ -233,6 +247,18 @@ function applyToggleHotkey() {
   });
   activeHotkey = status.toggle ? hotkey : null;
   activePhoneHotkey = status.phone ? PHONE_HOTKEY : null;
+  // v4.0.0：Alt+L 切换延迟悬浮条「锁定穿透 / 可拖动」。穿透态页面收不到鼠标，
+  // 必须有全局热键才能解锁；必须在 registerShortcuts(unregisterAll) 之后注册。
+  try {
+    globalShortcut.register('Alt+L', () => {
+      try {
+        const g = store.getSettings().general || {};
+        // setSettings 会触发 applyLatencyBar()，同步主进程穿透状态；
+        // 悬浮条页面在下次定时轮询 bar:state 时同步锁图标。
+        store.setSettings({ general: { latencyBarLocked: g.latencyBarLocked === false } });
+      } catch { /* 设置异常时静默 */ }
+    });
+  } catch { /* 快捷键被占用时静默，仍可在手机设置里切换 */ }
   if (trayRef && typeof trayRef.refresh === 'function') {
     trayRef.refresh({ hotkey, registered: status.toggle, phoneHotkey: PHONE_HOTKEY, phoneRegistered: status.phone });
   }
@@ -246,6 +272,7 @@ store.setSettings = function setSettingsWithEffects(patch) {
   applyToggleHotkey();
   refreshShellBridge();
   applyBoostBall();
+  applyLatencyBar();
   return result;
 };
 
@@ -474,6 +501,8 @@ app.whenReady().then(() => {
   // 启动后的前几百毫秒（用户感知的「打开软件就卡一下」）。
   // 加速球：第二个透明置顶窗，首帧之后再建。
   deferStartup('boost-ball', 80, () => applyBoostBall());
+  // v4.0.0：实时延迟悬浮条，与加速球错开，避免多个透明窗首帧同时创建。
+  deferStartup('latency-bar', 140, () => applyLatencyBar());
   // Shell 桥接会读写注册表（reg.exe），放到首帧之后。
   deferStartup('shell-bridge', 180, () => refreshShellBridge());
   // 搬运文件恢复会移动窗口，晚于桌宠窗稳定下来。

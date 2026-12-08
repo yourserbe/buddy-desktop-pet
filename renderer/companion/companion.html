@@ -292,6 +292,12 @@
                   <button class="set-switch" type="button" role="switch" data-set-toggle="boostBallEnabled" aria-checked="false" aria-label="加速悬浮球"><i></i></button>
                 </div>
                 <div class="set-divider"></div>
+                <div class="set-row" data-set-search="延迟 悬浮条 实时 网速 延迟显示 游戏 不干扰 网络">
+                  <span class="set-row-icon set-ico-boost">⌁</span>
+                  <span class="set-row-main"><b>实时延迟悬浮条</b><small id="set-sub-latency">桌面显示实时延迟 · Alt+L 切换锁定/拖动</small></span>
+                  <button class="set-switch" type="button" role="switch" data-set-toggle="latencyBarEnabled" aria-checked="false" aria-label="实时延迟悬浮条"><i></i></button>
+                </div>
+                <div class="set-divider"></div>
                 <div class="set-row" data-set-search="双卡 移动网络 回答策略 标签">
                   <span class="set-row-icon set-ico-sim">⇅</span>
                   <span class="set-row-main"><b>回答策略标签</b><small>聊天时显示本地 / AI / 联网策略</small></span>
@@ -464,6 +470,7 @@
               <button class="is-active" type="button" data-wallpaper-cat="all">全部</button>
               <button type="button" data-wallpaper-cat="html">动态网页</button>
               <button type="button" data-wallpaper-cat="video">视频</button>
+              <button type="button" data-wallpaper-cat="we">WE 工坊</button>
               <button type="button" data-wallpaper-cat="favorite">我的收藏</button>
               <button type="button" data-wallpaper-cat="builtin">内置</button>
             </div>
@@ -477,6 +484,7 @@
               <header class="wallpaper-preview-head"><b id="wallpaper-preview-title">预览</b><button type="button" id="wallpaper-preview-close" title="关闭预览">✕</button></header>
               <div class="wallpaper-preview-frame" id="wallpaper-preview-frame"></div>
               <div class="wallpaper-preview-meta" id="wallpaper-preview-meta"></div>
+              <div class="wallpaper-we-props is-hidden" id="wallpaper-we-props"></div>
               <div class="wallpaper-preview-sliders">
                 <label>亮度 <input type="range" id="wallpaper-brightness" min="0.3" max="2" step="0.05" value="1" /></label>
                 <label>速度 <input type="range" id="wallpaper-speed" min="0.25" max="4" step="0.25" value="1" /></label>
@@ -488,6 +496,7 @@
           <div class="wallpaper-actions">
             <button type="button" id="wallpaper-add-html">＋ 添加网页壁纸</button>
             <button type="button" id="wallpaper-add-video">＋ 添加视频壁纸</button>
+            <button type="button" id="wallpaper-scan-we">⟳ 扫描 WE 壁纸</button>
             <button type="button" id="wallpaper-off">关闭壁纸</button>
           </div>
           <p class="wallpaper-hint" id="wallpaper-hint"></p>

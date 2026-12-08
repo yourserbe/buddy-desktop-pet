@@ -83,6 +83,8 @@ const IPC = Object.freeze({
   WALLPAPER_PICK: 'wallpaper:pick',
   WALLPAPER_SET: 'wallpaper:set',
   WALLPAPER_CHANGED: 'wallpaper:changed',
+  // v4.0.0：自动扫描本机 Wallpaper Engine 创意工坊壁纸（只读，不启动 WE）
+  WE_WALLPAPER_SCAN: 'we-wallpaper:scan',
   // —— 音乐功能增量：本地音乐库（均为请求；音频经 buddy://music/<id> 协议供给）——
   MUSIC_LIST: 'music:list',
   MUSIC_ADD_DIR: 'music:addDir',
@@ -133,6 +135,9 @@ const IPC = Object.freeze({
   DLL_DOCTOR_ACTION: 'dll-doctor:action',
   // —— v3.5.0：硬件概览（本机只读检测 + 离线跑分，动作白名单 scan / exportReport）——
   PC_BENCHMARK_ACTION: 'pc-benchmark:action',
+  // —— v4.0.0：网络检测工作台 + 实时延迟悬浮条（单一动作白名单通道）——
+  //  overview / publicIp / interfaces / wifi / speed / dns / traceroute / ports / latency
+  NETWORK_TOOL_ACTION: 'network-tool:action',
   // —— v3.7.1：本地/局域网目录自动更新（动作白名单 check / download / install）——
   UPDATER_ACTION: 'updater:action',
   // —— v3.7.1：更新状态推送（主进程 → 渲染层，不注册 handler）——
@@ -448,7 +453,13 @@ function createDefaultSettings() {
       // v3.7.5：陪伴中心窗口「置顶」开关。只影响窗口层级，不改变当前页面。
       companionAlwaysOnTop: false,
       // v3.8.0：加速悬浮球开关。显示/隐藏独立的置顶小球，点击清理后台多余进程。
-      boostBallEnabled: false
+      boostBallEnabled: false,
+      // v4.0.0：实时延迟悬浮条。桌面置顶小条实时显示到公共 DNS 的延迟，默认鼠标穿透不挡游戏。
+      latencyBarEnabled: false,
+      // v4.0.0：悬浮条冻结/穿透模式。true = 固定显示、鼠标穿透（默认，不干扰游戏）；false = 可拖动。
+      latencyBarLocked: true,
+      // v4.0.0：悬浮条位置（屏幕坐标，空 = 按工作区自动定位）。
+      latencyBarPosition: { x: -1, y: -1 }
     },
     // 增量：缺字段的旧配置会自动补齐这两组默认值。
     appearance: {
@@ -465,9 +476,12 @@ function createDefaultSettings() {
       engine: 'generic'
     },
     // 壁纸增量：默认关闭；mode ∈ WALLPAPER_MODES（off/html/video）。
+    // v4.0.0：properties 保存 WE 壁纸自定义属性的当前值（仅简单值，随壁纸一起持久化）。
     wallpaper: {
       mode: 'off',
-      path: ''
+      path: '',
+      properties: {},
+      weRoots: []
     },
     // 定制增量：主题配置缺省补齐（旧配置缺字段自动补默认）。
     theme: {

@@ -34,7 +34,9 @@ const TOOLS = Object.freeze({
   'pc-benchmark': { url: 'buddy://app/pc-benchmark/pc-benchmark.html', title: 'Buddy 硬件概览 · 配置与跑分', width: 1180, height: 820, min: [960, 680] },
   // v3.8.6：两款经典休闲游戏，独立窗口运行。
   'jump-jump': { url: 'buddy://app/jump-jump/jump-jump.html', title: '跳一跳 · 方块跳跃', width: 560, height: 880, min: [480, 720] },
-  'dash-runner': { url: 'buddy://app/dash-runner/dash-runner.html', title: '天天酷跑 · 横版无尽跑酷', width: 1120, height: 700, min: [960, 620] }
+  'dash-runner': { url: 'buddy://app/dash-runner/dash-runner.html', title: '天天酷跑 · 横版无尽跑酷', width: 1120, height: 700, min: [960, 620] },
+  // v4.0.0：网络检测工作台，真实测量（公网 IP / 测速 / WiFi / DNS / 路由 / 端口）。
+  'network-tool': { url: 'buddy://app/network-tool/network-tool.html', title: 'Buddy 网络检测 · 全维度实时诊断', width: 1180, height: 840, min: [960, 680] }
 });
 
 /** 工具白名单 id。 */

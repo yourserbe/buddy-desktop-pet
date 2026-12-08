@@ -399,7 +399,7 @@ test('PERF-SAFE-3 穿透判定不得新增请求通道（IPC 总量契约）', (
   // v3.7.1：新增 2 个**推送**通道（pet:passthrough-refresh、updater:event）+
   // 1 个更新请求通道（updater:action）。推送通道不在 ipc.registerAll 的 handle 注册里，
   // 因此不增加请求面；请求面只多了 1 个白名单动作通道。
-  assert.equal(Object.values(constants.IPC).length, 104, 'IPC 通道总量应为 104（v3.8.2 漫剧下载进度推送）');
+  assert.equal(Object.values(constants.IPC).length, 106, 'IPC 通道总量应为 106（v4.0.0 新增网络检测与 WE 壁纸扫描）');
   assert.ok(PET_SOURCE.includes('petMouseIgnore'), '必须复用既有 petMouseIgnore 通道');
   assert.ok(!PET_SOURCE.includes('petMousePass'), '不得新增穿透请求通道');
   // 新增的必须只是推送，不能变成渲染层可主动调用的请求。
@@ -888,7 +888,9 @@ test('PERF-BOOST-DRAG-1 悬浮球贴边必须用固定逻辑尺寸，不得读�
     '右边界 clamp 必须使用固定尺寸，不得使用 getBounds().width');
   assert.ok(/safeSetPosition\(ball, nextX, nextY, 'boostDrag', BOOST_BALL_SIZE\)/.test(src),
     '拖拽每次写入位置时必须同时锁死 72×72');
-  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: fixedSize, height: fixedSize \}\)/.test(src),
+  assert.ok(/const size = typeof fixedSize === 'object' \? fixedSize : \{ width: fixedSize, height: fixedSize \}/.test(src),
+    'fixedSize 既支持正方形数字，也支持宽高独立的对象（延迟悬浮条 132×34）');
+  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: size\.width, height: size\.height \}\)/.test(src),
     'safeSetPosition 收到 fixedSize 时必须走 setBounds，避免 setPosition 的 DPI 取整漂移');
 });
 
@@ -905,6 +907,8 @@ test('PERF-BOOST-DRAG-1 悬浮球贴边必须用固定逻辑尺寸，不得读�
     '右边界 clamp 必须使用固定尺寸，不得使用 getBounds().width');
   assert.ok(/safeSetPosition\(ball, nextX, nextY, 'boostDrag', BOOST_BALL_SIZE\)/.test(src),
     '拖拽每次写入位置时必须同时锁死 72×72');
-  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: fixedSize, height: fixedSize \}\)/.test(src),
+  assert.ok(/const size = typeof fixedSize === 'object' \? fixedSize : \{ width: fixedSize, height: fixedSize \}/.test(src),
+    'fixedSize 既支持正方形数字，也支持宽高独立的对象（延迟悬浮条 132×34）');
+  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: size\.width, height: size\.height \}\)/.test(src),
     'safeSetPosition 收到 fixedSize 时必须走 setBounds，避免 setPosition 的 DPI 取整漂移');
 });

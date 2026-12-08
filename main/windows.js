@@ -47,6 +47,14 @@ const PET_URL = 'buddy://app/pet/pet.html';
 const PANEL_URL = 'buddy://app/panel/panel.html';
 /** 加速悬浮球页面（v3.8.0）。 */
 const BOOST_BALL_URL = 'buddy://app/boost-ball/boost-ball.html';
+/** 实时延迟悬浮条页面（v4.0.0）。 */
+const LATENCY_BAR_URL = 'buddy://app/latency-bar/latency-bar.html';
+/**
+ * 延迟悬浮条固定逻辑尺寸（DIP，与创建窗口和页面 CSS 一致）。
+ * 与悬浮球同理：贴边/位置计算必须用它，不能读漂移中的 getBounds()。
+ */
+const LATENCY_BAR_WIDTH = 132;
+const LATENCY_BAR_HEIGHT = 34;
 /**
  * 悬浮球逻辑尺寸（DIP，与创建窗口和页面 CSS 一致）。
  *
@@ -119,7 +127,9 @@ function safeSetPosition(win, x, y, label = '', fixedSize = null) {
     // 悬浮球专用：分数缩放下 setPosition 会让透明无边框窗宽度每次漂移，
     // 用 setBounds 同帧锁死 72×72，避免「看不见的透明矩形吞点击」。
     if (fixedSize && typeof win.setBounds === 'function') {
-      win.setBounds({ x: nx, y: ny, width: fixedSize, height: fixedSize });
+      // 数字 = 正方形（悬浮球 72×72）；对象 = 宽高独立（延迟悬浮条 132×34）。
+      const size = typeof fixedSize === 'object' ? fixedSize : { width: fixedSize, height: fixedSize };
+      win.setBounds({ x: nx, y: ny, width: size.width, height: size.height });
     } else {
       win.setPosition(nx, ny);
     }
@@ -147,6 +157,12 @@ function createWindowManager() {
   let editorWindow = null;
   /** @type {BrowserWindow|null} 加速悬浮球单例窗（v3.8.0）。 */
   let boostBallWindow = null;
+  /** @type {BrowserWindow|null} 实时延迟悬浮条单例窗（v4.0.0）。 */
+  let latencyBarWindow = null;
+  /** @type {ReturnType<typeof setInterval>|null} 悬浮条拖拽跟随定时器。 */
+  let latencyDragTimer = null;
+  /** @type {{offsetX:number,offsetY:number}|null} 悬浮条拖拽起点。 */
+  let latencyDragOrigin = null;
   /** @type {BrowserWindow|null} 进程管理小窗单例（v3.8.1）。 */
   let taskManagerWindow = null;
   /** @type {BrowserWindow|null} 漫剧下载进度小窗单例（v3.8.2）。 */
@@ -318,6 +334,138 @@ function createWindowManager() {
       boostBallWindow = null;
     });
     return boostBallWindow;
+  }
+
+  /**
+   * 实时延迟悬浮条（v4.0.0）：132×34 透明置顶小条，独立单例窗。
+   * 默认 setIgnoreMouseEvents(true) 完全穿透，不挡游戏点击；需要拖动时由渲染层
+   * 请求主进程临时解除穿透并用系统光标跟随（与悬浮球同款，避免 clientX 失效）。
+   * @param {{x?:number,y?:number}|null} savedPos 持久化位置
+   * @returns {BrowserWindow}
+   */
+  function createLatencyBarWindow(savedPos) {
+    if (latencyBarWindow && !latencyBarWindow.isDestroyed()) return latencyBarWindow;
+    const workArea = getWorkArea();
+    const pos = savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y)
+      && savedPos.x >= -8192 && savedPos.x <= 16384 && savedPos.y >= -8192 && savedPos.y <= 16384
+      ? savedPos
+      : { x: Math.round(workArea.x + workArea.width - LATENCY_BAR_WIDTH - 24), y: Math.round(workArea.y + 24) };
+    latencyBarWindow = new BrowserWindow({
+      width: LATENCY_BAR_WIDTH,
+      height: LATENCY_BAR_HEIGHT,
+      x: clamp(Math.round(pos.x), workArea.x, workArea.x + workArea.width - LATENCY_BAR_WIDTH),
+      y: clamp(Math.round(pos.y), workArea.y, workArea.y + workArea.height - LATENCY_BAR_HEIGHT),
+      transparent: true,
+      frame: false,
+      resizable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      fullscreenable: false,
+      show: false,
+      webPreferences: webPreferences()
+    });
+    latencyBarWindow.setMinimumSize(LATENCY_BAR_WIDTH, LATENCY_BAR_HEIGHT);
+    latencyBarWindow.setMaximumSize(LATENCY_BAR_WIDTH, LATENCY_BAR_HEIGHT);
+    latencyBarWindow.loadURL(LATENCY_BAR_URL);
+    latencyBarWindow.on('closed', () => {
+      latencyDragStop();
+      latencyBarWindow = null;
+    });
+    return latencyBarWindow;
+  }
+
+  /** @returns {BrowserWindow|null} 悬浮条窗口（可能尚未创建） */
+  function getLatencyBarWindow() {
+    return latencyBarWindow && !latencyBarWindow.isDestroyed() ? latencyBarWindow : null;
+  }
+
+  /**
+   * 按设置显示 / 隐藏延迟悬浮条，并同步鼠标穿透状态。
+   * @param {boolean} enabled 是否开启
+   * @param {{locked?:boolean, position?:object}} [opts] 锁定（穿透）与位置
+   */
+  function applyLatencyBar(enabled, opts = {}) {
+    if (!enabled) {
+      latencyDragStop();
+      if (getLatencyBarWindow()) latencyBarWindow.hide();
+      return { visible: false };
+    }
+    const win = createLatencyBarWindow(opts.position);
+    setLatencyBarMouseIgnored(opts.locked !== false);
+    if (!win.isVisible()) win.show();
+    return { visible: true };
+  }
+
+  /**
+   * 设置悬浮条鼠标穿透：true = 完全不接收鼠标（不挡游戏）；false = 可拖动。
+   * @param {boolean} ignored 是否穿透
+   */
+  function setLatencyBarMouseIgnored(ignored) {
+    const win = getLatencyBarWindow();
+    if (!win || typeof win.setIgnoreMouseEvents !== 'function') return { ignored: Boolean(ignored) };
+    try { win.setIgnoreMouseEvents(Boolean(ignored)); } catch { /* 已销毁窗口忽略 */ }
+    return { ignored: Boolean(ignored) };
+  }
+
+  /** 停止悬浮条拖拽跟随（幂等）。 */
+  function latencyDragStop() {
+    if (!latencyDragTimer) return;
+    clearInterval(latencyDragTimer);
+    latencyDragTimer = null;
+  }
+
+  /**
+   * 悬浮条拖拽开始：临时解除穿透（如果锁定），并由主进程跟随系统光标。
+   * @returns {{started:boolean, position:{x:number,y:number}}} 起点与状态
+   */
+  function latencyDragStart() {
+    const win = getLatencyBarWindow();
+    if (!win) return { started: false };
+    latencyDragStop();
+    setLatencyBarMouseIgnored(false);
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = win.getBounds();
+    if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) return { started: false };
+    let offsetX = cursor.x - bounds.x;
+    let offsetY = cursor.y - bounds.y;
+    if (offsetX < -20 || offsetX > bounds.width + 20 || offsetY < -20 || offsetY > bounds.height + 20) {
+      offsetX = Math.round(bounds.width / 2);
+      offsetY = Math.round(bounds.height / 2);
+    }
+    latencyDragOrigin = { offsetX, offsetY };
+    latencyDragTimer = setInterval(() => {
+      const bar = getLatencyBarWindow();
+      if (!bar || !latencyDragOrigin) { latencyDragStop(); return; }
+      const point = screen.getCursorScreenPoint();
+      const [x, y] = bar.getPosition();
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const workArea = getWorkAreaForPoint(x, y);
+      const nextX = clamp(Math.round(point.x - latencyDragOrigin.offsetX),
+        workArea.x, workArea.x + workArea.width - LATENCY_BAR_WIDTH);
+      const nextY = clamp(Math.round(point.y - latencyDragOrigin.offsetY),
+        workArea.y, workArea.y + workArea.height - LATENCY_BAR_HEIGHT);
+      if (nextX !== x || nextY !== y) {
+        safeSetPosition(bar, nextX, nextY, 'latencyDrag', { width: LATENCY_BAR_WIDTH, height: LATENCY_BAR_HEIGHT });
+      }
+    }, DRAG_TICK_SAFE_MS);
+    if (typeof latencyDragTimer.unref === 'function') latencyDragTimer.unref();
+    return { started: true, position: { x: bounds.x, y: bounds.y } };
+  }
+
+  /**
+   * 悬浮条拖拽结束：停跟随、恢复锁定穿透，回传最终位置供持久化。
+   * @param {boolean} locked 结束后是否恢复穿透
+   * @returns {{position:{x:number,y:number}}} 最终位置
+   */
+  function latencyDragEnd(locked = true) {
+    latencyDragStop();
+    latencyDragOrigin = null;
+    setLatencyBarMouseIgnored(Boolean(locked));
+    const win = getLatencyBarWindow();
+    const [x, y] = win ? win.getPosition() : [-1, -1];
+    return { position: { x: Math.round(x), y: Math.round(y) } };
   }
 
   /**
@@ -1034,6 +1182,13 @@ function createWindowManager() {
     boostDragStart,
     boostDragEnd,
     boostDragStop,
+    createLatencyBarWindow,
+    getLatencyBarWindow,
+    applyLatencyBar,
+    setLatencyBarMouseIgnored,
+    latencyDragStart,
+    latencyDragEnd,
+    latencyDragStop,
     createTaskManagerWindow,
     getTaskManagerWindow,
     openTaskManager,

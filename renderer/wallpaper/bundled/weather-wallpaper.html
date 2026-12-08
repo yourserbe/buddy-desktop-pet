@@ -33,15 +33,7 @@
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px}
   .brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:.5px;opacity:.9}
   .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
-  .tools{display:flex;gap:10px}
-  .btn{
-    display:flex;align-items:center;gap:7px;cursor:pointer;
-    padding:9px 15px;border-radius:14px;border:1px solid var(--card-bd);
-    background:var(--card);color:var(--text);font-size:13px;backdrop-filter:blur(12px);
-    transition:.25s;user-select:none;
-  }
-  .btn:hover{background:rgba(255,255,255,.28);transform:translateY(-1px)}
-  .btn svg{width:15px;height:15px;fill:currentColor}
+  /* v4.0.0：移除顶部工具按钮样式（壁纸运行于桌面穿透层，按钮无法交互，无实际作用）。 */
 
   /* ---------- 主体 ---------- */
   .main{flex:1;display:flex;align-items:center;justify-content:space-between;gap:40px;min-height:0}
@@ -88,21 +80,7 @@
 
   .foot{margin-top:14px;display:flex;justify-content:space-between;font-size:11px;opacity:.6}
 
-  /* ---------- 搜索 ---------- */
-  .searchbox{position:absolute;top:78px;right:44px;width:340px;z-index:6;display:none}
-  .searchbox.on{display:block;animation:pop .22s ease}
-  @keyframes pop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-  .searchinput{
-    width:100%;padding:13px 16px;border-radius:14px;border:1px solid var(--card-bd);
-    background:rgba(255,255,255,.92);color:#223; font-size:14px;outline:none;
-    box-shadow:0 10px 30px rgba(0,0,0,.2);
-  }
-  .results{margin-top:8px;max-height:290px;overflow:auto;border-radius:14px;
-    background:rgba(255,255,255,.95);color:#223;box-shadow:0 10px 30px rgba(0,0,0,.2)}
-  .res{padding:11px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #eee}
-  .res:last-child{border-bottom:none}
-  .res:hover{background:#eef6ff}
-  .res small{opacity:.6;margin-left:6px}
+  /* v4.0.0：移除「切换城市」搜索面板样式（随顶部工具按钮一并下线）。 */
 
   /* ---------- 提示 ---------- */
   .toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);
@@ -125,7 +103,7 @@
     .details{min-width:0;width:100%;grid-template-columns:repeat(3,1fr)}
     .forecast{width:100%;overflow-x:auto}
     .fcard{min-width:140px}
-    .searchbox{right:20px;width:calc(100% - 40px)}
+    /* v4.0.0：搜索面板已移除 */
   }
 
   /* ===== Wallpaper Engine 模式 ===== */
@@ -147,25 +125,10 @@
 <div class="wrap">
   <div class="topbar">
     <div class="brand"><span class="dot"></span>WEATHER · 天气壁纸</div>
-    <div class="tools">
-      <div class="btn" id="unitBtn" title="切换摄氏/华氏"><span id="unitLabel">°C</span></div>
-      <div class="btn" id="searchBtn">
-        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
-        切换城市
-      </div>
-      <div class="btn" id="fullBtn" title="全屏">
-        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-      </div>
-      <div class="btn" id="refreshBtn" title="刷新">
-        <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-      </div>
-    </div>
+    <!-- v4.0.0：℃ / 切换城市 / 全屏 / 刷新 四个按钮已移除（桌面壁纸为鼠标穿透层，按钮不可交互且无作用）。 -->
   </div>
 
-  <div class="searchbox" id="searchbox">
-    <input class="searchinput" id="searchInput" placeholder="输入城市名，如 广州 / Tokyo…" autocomplete="off">
-    <div class="results" id="results"></div>
-  </div>
+  <!-- v4.0.0：城市搜索面板已移除（唯一入口「切换城市」按钮下线）。 -->
 
   <div class="main">
     <div class="hero">
@@ -485,48 +448,8 @@ function loop(type,day,ts){
   RAF=requestAnimationFrame(function(t){loop(type,day,t);});
 }
 
-/* ============ 交互 ============ */
-$('refreshBtn').onclick=function(){ if(STATE.lat!=null){loadWeather(STATE.lat,STATE.lon).then(function(){toast('天气已更新');}).catch(function(){toast('更新失败，请稍后重试');});} };
-$('unitBtn').onclick=function(){
-  STATE.unit=STATE.unit==='C'?'F':'C';
-  $('unitLabel').textContent=STATE.unit==='C'?'°C':'°F';
-  $('unitSup').textContent=STATE.unit==='C'?'°':'°';
-  render();toast('已切换为 '+(STATE.unit==='C'?'摄氏度':'华氏度'));
-};
-$('fullBtn').onclick=function(){
-  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();}
-  else{document.exitFullscreen&&document.exitFullscreen();}
-};
-$('searchBtn').onclick=function(){var b=$('searchbox');b.classList.toggle('on');if(b.classList.contains('on'))$('searchInput').focus();};
-document.addEventListener('click',function(e){
-  var b=$('searchbox');if(b.classList.contains('on')&&!b.contains(e.target)&&e.target!==$('searchBtn')&&!$('searchBtn').contains(e.target))b.classList.remove('on');
-});
-$('searchInput').addEventListener('input',function(){
-  var q=this.value.trim();clearTimeout(STATE.searchTimer);
-  if(!q){$('results').innerHTML='';return;}
-  STATE.searchTimer=setTimeout(function(){
-    $('results').innerHTML='<div class="res">搜索中…</div>';
-    fetchJSON('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=8&language=zh&format=json',8000)
-      .then(function(j){
-        var rs=j.results||[];
-        if(!rs.length){$('results').innerHTML='<div class="res">没有找到相关城市</div>';return;}
-        $('results').innerHTML=rs.map(function(r,i){
-          return '<div class="res" data-i="'+i+'">'+r.name+'<small>'+(r.admin1||'')+(r.country?' · '+r.country:'')+'</small></div>';
-        }).join('');
-        Array.prototype.forEach.call($('results').children,function(el){
-          if(!el.dataset.i)return;
-          el.onclick=function(){
-            var r=rs[+el.dataset.i];
-            STATE.lat=r.latitude;STATE.lon=r.longitude;STATE.city=r.name;STATE.region=r.admin1||'';STATE.country=r.country||'';STATE.tz=r.timezone||STATE.tz;
-            $('searchbox').classList.remove('on');$('results').innerHTML='';$('searchInput').value='';
-            $('loadingText').textContent='正在获取 '+r.name+' 的天气…';$('loading').classList.remove('hide');
-            loadWeather(STATE.lat,STATE.lon).then(function(){toast('已切换到 '+r.name);$('loading').classList.add('hide');}).catch(function(){toast('获取失败');$('loading').classList.add('hide');});
-          };
-        });
-      }).catch(function(){$('results').innerHTML='<div class="res">搜索失败，请重试</div>';});
-  },350);
-});
-$('searchInput').addEventListener('keydown',function(e){if(e.key==='Escape')$('searchbox').classList.remove('on');});
+/* v4.0.0：交互控制（刷新 / 摄氏华氏 / 全屏 / 切换城市）已移除。
+   壁纸仅作展示：天气仍由 boot() 自动定位获取，WE 模式的自定义城市属性与刷新保留在下方。 */
 
 /* ============ 启动 ============ */
 function boot(){

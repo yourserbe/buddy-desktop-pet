@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '3.8.9';
+const APP_VERSION = '4.0.0';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
@@ -1809,7 +1809,8 @@ function renderSettings() {
     searchEnabled: search.enabled !== false,
     autoLaunch: Boolean(general.autoLaunch),
     showIntentTag: general.showIntentTag !== false,
-    boostBallEnabled: Boolean(general.boostBallEnabled)
+    boostBallEnabled: Boolean(general.boostBallEnabled),
+    latencyBarEnabled: Boolean(general.latencyBarEnabled)
   };
   $$('[data-set-toggle]').forEach((btn) => {
     const key = btn.dataset.setToggle;
@@ -1823,6 +1824,11 @@ function renderSettings() {
   if (boostSub) {
     boostSub.textContent = toggleValues.boostBallEnabled
       ? '已开启 · 桌面可见，点击一键清理' : '已关闭 · 开启后在桌面显示加速球';
+  }
+  const latencySub = $('#set-sub-latency');
+  if (latencySub) {
+    latencySub.textContent = toggleValues.latencyBarEnabled
+      ? '已开启 · 锁定穿透不挡游戏，Alt+L 解锁拖动' : '已关闭 · 开启后桌面实时显示延迟';
   }
   $('#set-sub-ai').textContent = cfg.hasKey || ai.hasKey
     ? `已配置 ${ai.apiKeyMask || ''} · ${ai.model || '默认模型'}`
@@ -2272,7 +2278,7 @@ const ROLE_BUILTIN_NAMES = Object.freeze({
 });
 /** 壁纸分类 chip 文案（计数随资源库变化）。 */
 const WALLPAPER_CAT_LABELS = Object.freeze({
-  all: '全部', html: '动态网页', video: '视频', favorite: '我的收藏', builtin: '内置'
+  all: '全部', html: '动态网页', video: '视频', we: 'WE 工坊', favorite: '我的收藏', builtin: '内置'
 });
 /** 自定义角色 id 必须是 UUID，内置立绘禁用改名 / 删除 / 样式。 */
 const ROLE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2309,6 +2315,10 @@ let wallpaperPreviewId = '';
 let wallpaperPreviewBrightness = 1;
 let wallpaperPreviewSpeed = 1;
 let wallpaperBundledPath = '';
+/* v4.0.0：WE 创意工坊扫描结果（内存态，不写入资源库 localStorage） */
+let weWallpapers = [];
+let weScanned = false;
+let wePropsValues = {};
 
 /* ── 角色状态 ── */
 let roleProfile = null;
@@ -3084,6 +3094,83 @@ function bindMusicEvents() {
 
 /* ───────────────────── 壁纸 · 光栅画廊 ───────────────────── */
 
+/* v4.0.0：Wallpaper Engine 创意工坊 —— 只读扫描 / 条目转换 / 属性适配面板 */
+/** @param {object} entry 扫描服务返回的壁纸条目 @returns {object} 资源库展示形状 */
+function weToLibraryItem(entry) {
+  const usable = Boolean(entry && entry.usable && entry.filePath);
+  return {
+    id: `we-${(entry && entry.id) || 'unknown'}`,
+    title: String((entry && entry.title) || 'WE 壁纸').slice(0, 60),
+    category: entry && entry.mode === 'video' ? 'video' : 'html',
+    tags: (Array.isArray(entry && entry.tags) ? entry.tags : []).concat(['WE 工坊']).slice(0, 8),
+    mode: (entry && entry.mode) || 'video',
+    path: usable ? entry.filePath : '',
+    builtin: false, favorite: false, addedAt: 0,
+    source: 'we', weUsable: usable, weType: (entry && entry.type) || '',
+    weReason: String((entry && entry.reason) || ''),
+    weProps: Array.isArray(entry && entry.properties) ? entry.properties : [],
+    wePreview: String((entry && entry.previewPath) || '')
+  };
+}
+/** 资源库 + 本次扫描到的 WE 壁纸（WE 条目只在内存，不写 localStorage）。 @returns {Array<object>} */
+function allWallpaperItems() {
+  return wallpaperLibrary.concat(weWallpapers.map(weToLibraryItem));
+}
+/** @param {string} id @returns {object|null} */
+function findWallpaperItem(id) {
+  return allWallpaperItems().find((entry) => entry.id === id) || null;
+}
+/** 扫描本机 WE 创意工坊壁纸；失败不打断界面。 @returns {Promise<void>} */
+async function scanWeWallpapers(showHint = true) {
+  const api = window.buddyAPI;
+  if (!api || typeof api.weWallpaperScan !== 'function') return;
+  const result = await unwrap(api.weWallpaperScan());
+  if (!result.ok) {
+    if (showHint) setAppHint('wallpaper-hint', (result.error && result.error.message) || '扫描失败');
+    return;
+  }
+  const data = result.data || {};
+  weWallpapers = Array.isArray(data.items) ? data.items : [];
+  weScanned = true;
+  renderWallpaperFilters();
+  renderWallpaperGrid();
+  if (showHint) {
+    const c = data.counts || {};
+    setAppHint('wallpaper-hint', `已找到 ${c.total || 0} 张 WE 壁纸：可直接用 ${c.usable || 0} 张（视频/网页），场景类 ${c.scene || 0} 张需 WE 渲染器`);
+  }
+}
+/** 在预览浮层里渲染 WE 属性控件（color / bool / slider / combo）。 @param {object} item */
+function renderWeProps(item) {
+  const box = $('#wallpaper-we-props');
+  if (!box) return;
+  const props = (item && Array.isArray(item.weProps)) ? item.weProps : [];
+  wePropsValues = {};
+  if (!props.length) { box.innerHTML = ''; box.classList.add('is-hidden'); return; }
+  box.classList.remove('is-hidden');
+  box.innerHTML = '<b>壁纸属性 · WE 适配</b>' + props.map((p) => {
+    const key = escapeHtml(p.id);
+    const label = escapeHtml(p.text || p.id);
+    const value = p.value == null ? '' : String(p.value);
+    if (p.type === 'bool') {
+      const checked = p.value === true || p.value === 1 || value === 'true' || value === '1';
+      return `<label class="wp-prop"><span title="${label}">${label}</span><input type="checkbox" data-we-prop="${key}"${checked ? ' checked' : ''}></label>`;
+    }
+    if (p.type === 'combo') {
+      const opts = (Array.isArray(p.options) ? p.options : []).map((o) =>
+        `<option value="${escapeHtml(o.value)}"${String(p.value) === String(o.value) ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+      return `<label class="wp-prop"><span title="${label}">${label}</span><select data-we-prop="${key}">${opts}</select></label>`;
+    }
+    if (p.type === 'color') {
+      return `<label class="wp-prop"><span title="${label}">${label}</span><input type="text" data-we-prop="${key}" value="${escapeHtml(value)}" maxlength="64"></label>`;
+    }
+    const min = Number.isFinite(Number(p.min)) ? Number(p.min) : 0;
+    const max = Number.isFinite(Number(p.max)) ? Number(p.max) : 100;
+    const step = Number(p.step) > 0 ? Number(p.step) : 1;
+    return `<label class="wp-prop"><span title="${label}">${label}</span><input type="range" data-we-prop="${key}" min="${min}" max="${max}" step="${step}" value="${escapeHtml(value || String(min))}"><i>${escapeHtml(value)}</i></label>`;
+  }).join('');
+  for (const p of props) wePropsValues[p.id] = p.value == null ? '' : p.value;
+}
+
 /** @returns {Array<object>} 默认资源库（仅内置天气动态壁纸，固定首位） */
 function defaultWallpaperLibrary() {
   return [{
@@ -3174,6 +3261,8 @@ async function activateWallpaper() {
   renderWallpaperActive();
   renderWallpaperFilters();
   renderWallpaperGrid();
+  // v4.0.0：进入壁纸页自动扫描一次本机 WE 创意工坊（只读，不阻塞界面）。
+  scanWeWallpapers(false).catch(() => {});
   const search = $('#wallpaper-search');
   if (search) search.value = wallpaperQuery;
   const close = $('#wallpaper-preview');
@@ -3187,13 +3276,13 @@ function renderWallpaperActive() {
   const label = $('#wallpaper-active-label');
   if (label) {
     label.dataset.mode = wallpaperActiveMode;
-    const activeItem = wallpaperLibrary.find((item) => wallpaperActiveMode !== 'off' && item.path === wallpaperActivePath);
+    const activeItem = allWallpaperItems().find((item) => wallpaperActiveMode !== 'off' && item.path === wallpaperActivePath);
     label.textContent = wallpaperActiveMode === 'off'
       ? '当前：未启用'
       : `当前：${activeItem ? activeItem.title : (pathBasename(wallpaperActivePath) || '已启用')}`;
   }
   $$('#wallpaper-grid .wallpaper-card').forEach((card) => {
-    const item = wallpaperLibrary.find((entry) => entry.id === card.dataset.wallpaperId);
+    const item = findWallpaperItem(card.dataset.wallpaperId);
     const isActive = Boolean(item && wallpaperActiveMode !== 'off'
       && item.mode === wallpaperActiveMode && item.path === wallpaperActivePath);
     card.classList.toggle('is-active', isActive);
@@ -3204,12 +3293,14 @@ function renderWallpaperActive() {
 
 /** 分类 chip 高亮与计数（计数随资源库变化）。 */
 function renderWallpaperFilters() {
+  const all = allWallpaperItems();
   const counts = {
-    all: wallpaperLibrary.length,
-    html: wallpaperLibrary.filter((item) => item.category === 'html' || (item.builtin && item.mode === 'html')).length,
-    video: wallpaperLibrary.filter((item) => item.category === 'video').length,
+    all: all.length,
+    html: all.filter((item) => item.category === 'html' || (item.builtin && item.mode === 'html')).length,
+    video: all.filter((item) => item.category === 'video').length,
+    we: all.filter((item) => item.source === 'we').length,
     favorite: wallpaperLibrary.filter((item) => item.favorite).length,
-    builtin: wallpaperLibrary.filter((item) => item.builtin).length
+    builtin: all.filter((item) => item.builtin).length
   };
   $$('#wallpaper-filters [data-wallpaper-cat]').forEach((button) => {
     const key = button.dataset.wallpaperCat;
@@ -3224,11 +3315,12 @@ function renderWallpaperGrid() {
   const empty = $('#wallpaper-empty');
   if (!grid) return;
   const query = wallpaperQuery.trim().toLowerCase();
-  const items = wallpaperLibrary.filter((item) => {
+  const items = allWallpaperItems().filter((item) => {
     if (wallpaperCategory === 'favorite' && !item.favorite) return false;
     if (wallpaperCategory === 'builtin' && !item.builtin) return false;
     if (wallpaperCategory === 'html' && item.category !== 'html' && !(item.builtin && item.mode === 'html')) return false;
     if (wallpaperCategory === 'video' && item.category !== 'video') return false;
+    if (wallpaperCategory === 'we' && item.source !== 'we') return false;
     if (query) {
       const tags = Array.isArray(item.tags) ? item.tags : [];
       const hay = `${item.title} ${tags.join(' ')}`.toLowerCase();
@@ -3244,15 +3336,25 @@ function renderWallpaperGrid() {
       ? '<div class="wg-sun"></div>'
       : `<span class="wg-glyph">${item.category === 'video' ? '▶' : '▤'}</span>`;
     const thumbClass = item.builtin ? 'wg-thumb-builtin' : (item.category === 'video' ? 'wg-thumb-video' : '');
-    return `<article class="wallpaper-card${isActive ? ' is-active' : ''}" data-wallpaper-id="${escapeHtml(item.id)}">
+    const isWe = item.source === 'we';
+    const blocked = isWe && !item.weUsable;
+    const weBadge = isWe
+      ? `<span class="${blocked ? 'wallpaper-badge-blocked' : 'wallpaper-badge-we'}">${blocked ? '需 WE 渲染' : 'WE 工坊'}</span>`
+      : '';
+    const favButton = isWe ? '' : `<button class="wallpaper-fav${item.favorite ? ' is-fav' : ''}" type="button" data-wallpaper-fav="${escapeHtml(item.id)}" title="收藏">${item.favorite ? '★' : '☆'}</button>`;
+    const useButton = blocked
+      ? `<button class="wallpaper-use" type="button" data-wallpaper-apply="${escapeHtml(item.id)}" title="${escapeHtml(item.weReason)}">不可用</button>`
+      : `<button class="wallpaper-use" type="button" data-wallpaper-apply="${escapeHtml(item.id)}">应用</button>`;
+    return `<article class="wallpaper-card${isActive ? ' is-active' : ''}${blocked ? ' is-unusable' : ''}" data-wallpaper-id="${escapeHtml(item.id)}">
       <span class="wallpaper-badge-active${isActive ? '' : ' is-hidden'}">使用中</span>
-      <button class="wallpaper-fav${item.favorite ? ' is-fav' : ''}" type="button" data-wallpaper-fav="${escapeHtml(item.id)}" title="收藏">${item.favorite ? '★' : '☆'}</button>
+      ${weBadge}
+      ${favButton}
       <div class="wallpaper-thumb ${thumbClass}">${thumb}</div>
       <div class="wallpaper-card-info">
         <b title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</b>
-        <small>${escapeHtml(item.builtin ? '系统内置' : (pathBasename(item.path) || '本地资源'))}</small>
+        <small>${escapeHtml(item.builtin ? '系统内置' : (isWe ? `WE · ${item.weType}` : (pathBasename(item.path) || '本地资源')))}</small>
         <div class="wallpaper-tags">${tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
-        <button class="wallpaper-use" type="button" data-wallpaper-apply="${escapeHtml(item.id)}">应用</button>
+        ${useButton}
       </div>
     </article>`;
   }).join('');
@@ -3263,7 +3365,7 @@ function renderWallpaperGrid() {
  * @param {string} id 资源 id
  */
 function openWallpaperPreview(id) {
-  const item = wallpaperLibrary.find((entry) => entry.id === id);
+  const item = findWallpaperItem(id);
   const box = $('#wallpaper-preview');
   if (!item || !box) return;
   wallpaperPreviewId = id;
@@ -3275,7 +3377,10 @@ function openWallpaperPreview(id) {
   const meta = $('#wallpaper-preview-meta');
   if (meta) {
     const tagText = Array.isArray(item.tags) && item.tags.length ? item.tags.join(' / ') : '无';
-    meta.innerHTML = `类型：${escapeHtml(item.builtin ? '内置动态壁纸' : (item.category === 'video' ? '视频壁纸' : '网页壁纸'))}`
+    const typeText = item.source === 'we'
+      ? `WE 工坊 · ${escapeHtml(item.weType)}${item.weUsable ? '（桌宠可直接播放）' : '（需 WE 渲染器，不可用）'}`
+      : (item.builtin ? '内置动态壁纸' : (item.category === 'video' ? '视频壁纸' : '网页壁纸'));
+    meta.innerHTML = `类型：${typeText}`
       + `<br />路径：${escapeHtml(pathBasename(item.path) || '内置资源')}`
       + `<br />标签：${escapeHtml(tagText)}`
       + '<br />预览倍率：×1.00（预览调节，不作用于桌面）';
@@ -3286,6 +3391,7 @@ function openWallpaperPreview(id) {
     frame.style.filter = 'brightness(1)';
     frame.dataset.previewMode = item.category;
   }
+  renderWeProps(item);
   const brightness = $('#wallpaper-brightness');
   const speed = $('#wallpaper-speed');
   if (brightness) brightness.value = '1';
@@ -3306,14 +3412,23 @@ function closeWallpaperPreview() {
  * @param {string} id 资源 id
  * @returns {Promise<void>}
  */
-async function applyWallpaper(id) {
-  const item = wallpaperLibrary.find((entry) => entry.id === id);
+async function applyWallpaper(id, useProps = false) {
+  const item = findWallpaperItem(id);
   if (!item) return;
-  if (item.mode !== 'off' && !item.path) {
-    setAppHint('wallpaper-hint', '内置壁纸路径尚未就绪，请稍后重试');
+  if (item.source === 'we' && !item.weUsable) {
+    setAppHint('wallpaper-hint', item.weReason || '该壁纸需要 Wallpaper Engine 渲染器，桌宠无法直接显示');
     return;
   }
-  const result = await unwrap(window.buddyAPI.wallpaperSet({ mode: item.mode, path: item.path }));
+  if (item.mode !== 'off' && !item.path) {
+    setAppHint('wallpaper-hint', '壁纸路径尚未就绪，请稍后重试');
+    return;
+  }
+  const payload = { mode: item.mode, path: item.path };
+  // 仅从预览浮层应用时带上当前调好的 WE 属性；普通资源库条目保持严格两键。
+  if (useProps && item.source === 'we' && wallpaperPreviewId === id && Object.keys(wePropsValues).length) {
+    payload.properties = wePropsValues;
+  }
+  const result = await unwrap(window.buddyAPI.wallpaperSet(payload));
   const data = result.data || {};
   if (!result.ok || data.ok === false) {
     setAppHint('wallpaper-hint', data.message || (result.error && result.error.message) || '应用失败');
@@ -3362,6 +3477,7 @@ async function addWallpaper(kind) {
 
 /** @param {string} id 资源 id 切换收藏态并持久化 */
 function toggleWallpaperFavorite(id) {
+  if (String(id).startsWith('we-')) return; // WE 扫描条目只在内存，不参与收藏与落盘
   const item = wallpaperLibrary.find((entry) => entry.id === id);
   if (!item) return;
   item.favorite = !item.favorite;
@@ -3405,13 +3521,32 @@ function bindWallpaperEvents() {
     if (card) { openWallpaperPreview(card.dataset.wallpaperId); return; }
     if (target.closest('#wallpaper-preview-close')) { closeWallpaperPreview(); return; }
     if (target.closest('#wallpaper-apply')) {
-      if (wallpaperPreviewId) await applyWallpaper(wallpaperPreviewId);
+      if (wallpaperPreviewId) await applyWallpaper(wallpaperPreviewId, true);
       return;
     }
+    if (target.closest('#wallpaper-scan-we')) { await scanWeWallpapers(true); return; }
     if (target.closest('#wallpaper-add-html')) { await addWallpaper('html'); return; }
     if (target.closest('#wallpaper-add-video')) { await addWallpaper('video'); return; }
     if (target.closest('#wallpaper-off')) { await turnOffWallpaper(); return; }
   });
+
+  // v4.0.0：WE 属性控件（范围 / 复选 / 下拉 / 颜色）统一委托，实时记录当前值。
+  const syncWeProp = (event) => {
+    const el = event.target;
+    const key = el && el.dataset ? el.dataset.weProp : '';
+    if (!key) return;
+    let value;
+    if (el.type === 'checkbox') value = el.checked;
+    else if (el.type === 'range') value = Number(el.value);
+    else value = String(el.value || '');
+    wePropsValues[key] = value;
+    if (el.type === 'range') {
+      const out = el.parentElement ? el.parentElement.querySelector('i') : null;
+      if (out) out.textContent = String(value);
+    }
+  };
+  root.addEventListener('input', syncWeProp);
+  root.addEventListener('change', syncWeProp);
 
   const search = $('#wallpaper-search');
   if (search) {

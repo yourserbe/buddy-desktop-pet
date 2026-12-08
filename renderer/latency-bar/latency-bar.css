@@ -1,0 +1,49 @@
+:root {
+  --good: #46d6a0; --ok: #7ecbff; --warn: #ffc45a; --bad: #ff6b7a; --off: #8a93a8;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; user-select: none; }
+body { font: 600 12px/1 "Microsoft YaHei", "Segoe UI", sans-serif; }
+
+.bar {
+  position: absolute; inset: 3px;
+  display: flex; align-items: center; gap: 4px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: rgba(12, 22, 40, .82);
+  border: 1px solid rgba(126, 203, 255, .28);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .07);
+  color: #eaf4ff;
+  backdrop-filter: blur(6px);
+  cursor: default;
+}
+.bar[data-state="drag"] { cursor: move; border-color: rgba(126, 203, 255, .6); }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--off); box-shadow: 0 0 8px currentColor; }
+.bar[data-state="excellent"] .dot, .bar[data-state="good"] .dot { background: var(--good); }
+.bar[data-state="fair"] .dot { background: var(--warn); }
+.bar[data-state="poor"] .dot { background: var(--bad); }
+.bar[data-state="offline"] .dot { background: var(--off); }
+.label { color: #9fb6d4; font-weight: 500; font-size: 11px; }
+.value { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 800; letter-spacing: .3px; }
+.bar[data-state="excellent"] .value, .bar[data-state="good"] .value { color: var(--good); }
+.bar[data-state="fair"] .value { color: var(--warn); }
+.bar[data-state="poor"] .value { color: var(--bad); }
+.bar[data-state="offline"] .value { color: var(--off); }
+.unit { color: #7f96b5; font-size: 10px; font-weight: 500; }
+
+.lock {
+  margin-left: auto; width: 18px; height: 18px; flex: none;
+  border: 0; border-radius: 5px; background: rgba(255, 255, 255, .06);
+  color: #9fb6d4; cursor: pointer; line-height: 1; font-size: 11px;
+  display: grid; place-items: center;
+}
+.lock:hover { background: rgba(126, 203, 255, .2); color: #fff; }
+.bar[data-state="drag"] .lock { background: rgba(126, 203, 255, .22); color: #eaf4ff; }
+
+.drag-hint {
+  position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%);
+  padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  background: rgba(12, 22, 40, .9); color: #cfe2ff; font-size: 10px; font-weight: 500;
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.drag-hint.show { opacity: 1; }

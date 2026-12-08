@@ -1268,6 +1268,17 @@ button.set-row:hover { background: #f7f7fa; }
 }
 .app-wallpaper .wallpaper-actions button:hover { background: #eaf6ff; }
 .app-wallpaper .wallpaper-hint { min-height: 13px; margin: 0 12px 4px; font-size: 9px; color: #1f8fc4; }
+/* v4.0.0：Wallpaper Engine 创意工坊壁纸 · 属性适配面板与卡片标识 */
+.app-wallpaper .wallpaper-we-props { margin: 8px 0; padding: 8px; border: 1px solid var(--wg-line); border-radius: 8px; background: #f4faff; max-height: 190px; overflow-y: auto; }
+.app-wallpaper .wallpaper-we-props b { display: block; font-size: 10px; color: #2b6cb0; margin-bottom: 6px; }
+.app-wallpaper .wallpaper-we-props .wp-prop { display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: #3d5368; margin: 5px 0; }
+.app-wallpaper .wallpaper-we-props .wp-prop > span { flex: 0 0 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-wallpaper .wallpaper-we-props .wp-prop input[type="range"] { flex: 1; min-width: 0; accent-color: #4fb6e6; }
+.app-wallpaper .wallpaper-we-props .wp-prop input[type="text"], .app-wallpaper .wallpaper-we-props .wp-prop select { flex: 1; min-width: 0; border: 1px solid var(--wg-line); border-radius: 5px; padding: 3px 5px; font-size: 9.5px; }
+.app-wallpaper .wallpaper-we-props .wp-prop i { font-style: normal; color: #2b6cb0; min-width: 34px; text-align: right; }
+.app-wallpaper .wallpaper-card.is-unusable { opacity: .62; }
+.app-wallpaper .wallpaper-badge-we { position: absolute; top: 6px; left: 6px; background: rgba(43,127,255,.9); color: #fff; font-size: 8px; padding: 2px 5px; border-radius: 4px; }
+.app-wallpaper .wallpaper-badge-blocked { position: absolute; top: 6px; left: 6px; background: rgba(120,130,145,.92); color: #fff; font-size: 8px; padding: 2px 5px; border-radius: 4px; }
 
 /* ═════════════════════ v2.2.0 角色 · 全息档案（紫黑 / 霓虹青 / 竖向投影舱） ═════════════════════ */
 .app-role {

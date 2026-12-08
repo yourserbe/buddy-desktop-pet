@@ -66,6 +66,10 @@ const { createDramaSyncService } = require('./drama-sync');
 const { createDllDoctorService } = require('./dll-doctor');
 // v3.5.0 硬件概览：本机只读检测 + 离线跑分（os/execFile/dialog 可注入）。
 const { createPcBenchmarkService } = require('./pc-benchmark');
+// v4.0.0 网络检测工作台：公网 IP / 测速 / WiFi / DNS / 路由 / 端口（fetch/dns/execFile 可注入）。
+const { createNetworkToolService } = require('./network-tool');
+// v4.0.0 Wallpaper Engine 创意工坊壁纸发现（只读扫描，不启动 WE，依赖可注入）。
+const weWallpaper = require('./we-wallpaper');
 // v3.4.0 桌宠文件互动：举起 / 放下 / 摧毁（fs/attrib/winMgr 可注入）。
 const { createFileInteractionService } = require('./file-interaction');
 // 陪伴系统：每日签到纪念物品 / 好感度 / 赠送 / 手机桌面（纯 Node，目录可注入）。
@@ -341,6 +345,13 @@ function pcBenchmarkService(deps) {
   if (deps.pcBenchmark) return deps.pcBenchmark;
   if (!deps._pcBenchmark) deps._pcBenchmark = createPcBenchmarkService({});
   return deps._pcBenchmark;
+}
+
+/** 网络检测工作台服务（依赖可注入，便于单测）。 */
+function networkToolService(deps) {
+  if (deps.networkTool) return deps.networkTool;
+  if (!deps._networkTool) deps._networkTool = createNetworkToolService({});
+  return deps._networkTool;
 }
 
 /** 星漫剧场同步服务（依赖可注入，便于单测）。 */
@@ -1656,6 +1667,70 @@ function registerAll(deps = {}) {
     }
   });
 
+  // v4.0.0：网络检测统一动作入口。动作白名单、命令/域名/端口护栏均由服务层负责。
+  // 悬浮条窗口控制（bar: 前缀）也走本通道：只操作窗口与本地设置，不发起任何网络请求。
+  handle(IPC.NETWORK_TOOL_ACTION, async (payload) => {
+    const p = payload || {};
+    if (typeof p.action === 'string' && p.action.startsWith('bar:')) {
+      const wm = deps && deps.winMgr;
+      try {
+        switch (p.action) {
+          case 'bar:state': {
+            const settings = store && store.getSettings ? store.getSettings() : {};
+            const g = (settings && settings.general) || {};
+            return {
+              ok: true, action: p.action,
+              enabled: Boolean(g.latencyBarEnabled), locked: g.latencyBarLocked !== false,
+              position: g.latencyBarPosition || { x: -1, y: -1 }
+            };
+          }
+          case 'bar:show':
+          case 'bar:hide': {
+            const settings = store && store.getSettings ? store.getSettings() : {};
+            const g = (settings && settings.general) || {};
+            const visible = p.action === 'bar:show';
+            if (wm && typeof wm.applyLatencyBar === 'function') {
+              wm.applyLatencyBar(visible, { locked: g.latencyBarLocked !== false, position: g.latencyBarPosition });
+            }
+            return { ok: true, action: p.action, visible };
+          }
+          case 'bar:setLocked': {
+            if (store && typeof store.setSettings === 'function') {
+              store.setSettings({ general: { latencyBarLocked: Boolean(p.locked) } });
+            }
+            if (wm && typeof wm.setLatencyBarMouseIgnored === 'function') {
+              wm.setLatencyBarMouseIgnored(Boolean(p.locked));
+            }
+            return { ok: true, action: p.action, locked: Boolean(p.locked) };
+          }
+          case 'bar:dragStart': {
+            return { ok: true, action: p.action, ...(wm && wm.latencyDragStart ? wm.latencyDragStart() : { started: false }) };
+          }
+          case 'bar:dragEnd': {
+            const settings = store && store.getSettings ? store.getSettings() : {};
+            const g = (settings && settings.general) || {};
+            const locked = g.latencyBarLocked !== false;
+            const result = wm && wm.latencyDragEnd ? wm.latencyDragEnd(locked) : { position: { x: -1, y: -1 } };
+            if (store && typeof store.setSettings === 'function' && result.position) {
+              store.setSettings({ general: { latencyBarPosition: result.position } });
+            }
+            return { ok: true, action: p.action, ...result };
+          }
+          default:
+            return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INVALID_ARG, message: '未知悬浮条动作' } };
+        }
+      } catch (err) {
+        return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INTERNAL, message: String(err && err.message || err) } };
+      }
+    }
+    const svc = networkToolService(deps);
+    try {
+      return await svc.run(p.action, p);
+    } catch (err) {
+      return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INTERNAL, message: String(err && err.message || err) } };
+    }
+  });
+
   // v3.5.0：DLL 医生统一动作入口。动作白名单、UAC 命令与官方 URL 均由服务层护栏。
   handle(IPC.DLL_DOCTOR_ACTION, async (payload) => {
     const svc = dllDoctorService(deps);
@@ -1826,6 +1901,35 @@ function registerAll(deps = {}) {
 
   // 应用壁纸：wallpaper 服务负责校验、建窗、持久化与广播。
   handle(IPC.WALLPAPER_SET, (payload) => wallpaperService(deps).setWallpaper(payload || {}));
+
+  // v4.0.0：扫描本机 Wallpaper Engine 创意工坊壁纸（纯只读，不启动 WE、不改动 WE 文件）。
+  // Steam 安装路径优先从注册表补，盘符 / libraryfolders.vdf / 用户自定义目录由服务层兜底。
+  handle(IPC.WE_WALLPAPER_SCAN, () => {
+    const steamRoots = [];
+    try {
+      const { execFileSync } = require('node:child_process');
+      const out = execFileSync('reg',
+        ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', '/v', 'InstallPath'],
+        { encoding: 'utf8', timeout: 2000, windowsHide: true });
+      const match = /InstallPath\s+REG_SZ\s+(.+)/i.exec(String(out || ''));
+      if (match && match[1]) steamRoots.push(match[1].trim());
+    } catch { /* 非 Windows / 无该项时靠盘符与 VDF 扫描 */ }
+    let extraRoots = [];
+    try {
+      const settings = store && store.getSettings ? store.getSettings() : {};
+      const configured = settings && settings.wallpaper && settings.wallpaper.weRoots;
+      if (Array.isArray(configured)) extraRoots = configured.slice(0, 8);
+    } catch { /* 设置不可读不影响扫描 */ }
+    try {
+      return weWallpaper.scan({ steamRoots, extraRoots });
+    } catch (err) {
+      return {
+        roots: [], items: [],
+        counts: { total: 0, usable: 0, video: 0, web: 0, scene: 0, other: 0 },
+        checkedAt: Date.now(), error: String((err && err.message) || err)
+      };
+    }
+  });
 
   // —— 音乐功能增量：本地音乐库（零网络，只播用户本机文件）——
   handle(IPC.MUSIC_LIST, async () => {

@@ -1,6 +1,6 @@
 {
   "name": "buddy-desktop-pet",
-  "version": "3.9.0",
+  "version": "4.0.0",
   "private": true,
   "description": "WorkBuddy 桌面宠物：透明置顶桌面伙伴，支持互动、AI 对话、待办提醒、本地自然语言找文件、可切换原创形象与联网搜索。",
   "main": "main/index.js",

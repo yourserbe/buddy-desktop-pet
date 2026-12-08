@@ -83,6 +83,8 @@ const IPC = Object.freeze({
   WALLPAPER_PICK: 'wallpaper:pick',
   WALLPAPER_SET: 'wallpaper:set',
   WALLPAPER_CHANGED: 'wallpaper:changed',
+  // v4.0.0（与 main/constants.js 镜像）
+  WE_WALLPAPER_SCAN: 'we-wallpaper:scan',
   // —— 音乐功能增量：本地音乐库（均为请求）——
   MUSIC_LIST: 'music:list',
   MUSIC_ADD_DIR: 'music:addDir',
@@ -124,6 +126,8 @@ const IPC = Object.freeze({
   DLL_DOCTOR_ACTION: 'dll-doctor:action',
   // v3.5.0：硬件概览（本机只读 + 离线跑分）
   PC_BENCHMARK_ACTION: 'pc-benchmark:action',
+  // v4.0.0：网络检测工作台 + 实时延迟悬浮条
+  NETWORK_TOOL_ACTION: 'network-tool:action',
   // v3.7.1：自动更新（1 请求 + 1 推送，与 main/constants.js 镜像）
   UPDATER_ACTION: 'updater:action',
   UPDATER_EVENT: 'updater:event',
@@ -263,6 +267,8 @@ const buddyAPI = Object.freeze({
   // 壁纸：选择文件、应用壁纸、订阅变化
   wallpaperPick: (kind) => invoke(IPC.WALLPAPER_PICK, { kind }),
   wallpaperSet: (payload) => invoke(IPC.WALLPAPER_SET, payload || {}),
+  // v4.0.0：扫描本机 WE 创意工坊壁纸（只读）
+  weWallpaperScan: () => invoke(IPC.WE_WALLPAPER_SCAN),
   onWallpaperChanged: (callback) => on(IPC.WALLPAPER_CHANGED, callback),
 
   // 音乐：曲库列表、增删文件夹、歌词
@@ -313,6 +319,9 @@ const buddyAPI = Object.freeze({
 
   // v3.5.0：硬件概览（只读检测 / 报告导出，动作白名单由主进程校验）
   pcBenchmarkAction: (action, payload) => invoke(IPC.PC_BENCHMARK_ACTION, { ...(payload || {}), action }),
+
+  // v4.0.0：网络检测工作台（动作白名单由主进程校验）
+  networkToolAction: (action, payload) => invoke(IPC.NETWORK_TOOL_ACTION, { ...(payload || {}), action }),
 
   // v3.7.1：自动更新（动作白名单 check / download / install / state）
   updaterAction: (action, payload) => invoke(IPC.UPDATER_ACTION, { ...(payload || {}), action }),

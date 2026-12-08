@@ -48,6 +48,60 @@ const PVP_FLAG_KEYS = Object.freeze([
 ]);
 
 /**
+ * v4.0.0：归一化壁纸自定义属性。键名/值类型与 main/wallpaper.js 的护栏保持一致，
+ * 避免把任意对象写进 settings.json 或拼进壁纸 URL。
+ * @param {unknown} raw 原始属性对象
+ * @returns {object} 纯值属性对象
+ */
+function normalizeWallpaperProperties(raw) {
+  const output = {};
+  const source = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  for (const key of Object.keys(source).slice(0, 40)) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) continue;
+    const value = source[key];
+    if (typeof value === 'string') output[key] = value.slice(0, 200);
+    else if (typeof value === 'number' && Number.isFinite(value)) output[key] = value;
+    else if (typeof value === 'boolean') output[key] = value;
+    else if (value === null) output[key] = '';
+  }
+  return output;
+}
+
+/**
+ * v4.0.0：归一化 Wallpaper Engine 创意工坊额外扫描目录（最多 8 条路径）。
+ * @param {unknown} raw 原始目录数组
+ * @returns {string[]} 路径数组
+ */
+function normalizeWeRoots(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const value = item.trim().slice(0, 512);
+    if (value && !out.includes(value)) out.push(value);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+/**
+ * v4.0.0：归一化实时延迟悬浮条位置。只接受有限整数坐标，越界回落到默认。
+ * @param {unknown} raw 原始位置
+ * @param {object} fallback 默认值
+ * @returns {{x: number, y: number}} 位置
+ */
+function normalizeLatencyBarPosition(raw, fallback) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const x = Number(source.x);
+  const y = Number(source.y);
+  if (Number.isFinite(x) && Number.isFinite(y) &&
+      x >= -8192 && x <= 16384 && y >= -8192 && y <= 16384) {
+    return { x: Math.round(x), y: Math.round(y) };
+  }
+  return { x: fallback && fallback.x != null ? fallback.x : -1, y: fallback && fallback.y != null ? fallback.y : -1 };
+}
+
+/**
  * 归一化联机配置分组（settings.pvp）。
  * 严格校验在 main/pvp-config.js；此处只做类型收敛，保证 setSettings 不丢字段。
  * @param {unknown} raw 原始分组
@@ -277,7 +331,15 @@ function createStore(userDataDir) {
         // v3.8.0：加速悬浮球开关，旧配置缺字段时补默认 false。
         boostBallEnabled: typeof general.boostBallEnabled === 'boolean'
           ? general.boostBallEnabled
-          : defaults.general.boostBallEnabled
+          : defaults.general.boostBallEnabled,
+        // v4.0.0：实时延迟悬浮条开关 / 穿透锁定 / 位置。旧配置缺字段自动补默认。
+        latencyBarEnabled: typeof general.latencyBarEnabled === 'boolean'
+          ? general.latencyBarEnabled
+          : defaults.general.latencyBarEnabled,
+        latencyBarLocked: typeof general.latencyBarLocked === 'boolean'
+          ? general.latencyBarLocked
+          : defaults.general.latencyBarLocked,
+        latencyBarPosition: normalizeLatencyBarPosition(general.latencyBarPosition, defaults.general.latencyBarPosition)
       },
       appearance: {
         type: APPEARANCE_TYPES.includes(appearance.type) ? appearance.type : defaults.appearance.type,
@@ -299,7 +361,10 @@ function createStore(userDataDir) {
       // 壁纸增量：旧配置缺段自动补「关闭」。
       wallpaper: {
         mode: WALLPAPER_MODES.includes(wallpaper.mode) ? wallpaper.mode : 'off',
-        path: typeof wallpaper.path === 'string' ? wallpaper.path : ''
+        path: typeof wallpaper.path === 'string' ? wallpaper.path : '',
+        // v4.0.0：WE 壁纸属性与额外扫描目录必须随配置持久化，旧配置自动补空。
+        properties: normalizeWallpaperProperties(wallpaper.properties),
+        weRoots: normalizeWeRoots(wallpaper.weRoots)
       },
       // 音乐增量：本地音乐文件夹白名单（旧配置缺段自动补空）+ 歌单（本地/在线收藏）。
       music: {
@@ -324,6 +389,7 @@ function createStore(userDataDir) {
       throw new Error('设置补丁必须是对象');
     }
     const current = getSettings();
+    const defaults = createDefaultSettings();
     const next = {
       ai: { ...current.ai },
       indexDirs: current.indexDirs.slice(),
@@ -349,7 +415,7 @@ function createStore(userDataDir) {
         .map((item) => item.trim());
     }
     if (patch.general && typeof patch.general === 'object') {
-      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled']) {
+      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled', 'latencyBarEnabled', 'latencyBarLocked']) {
         if (Object.prototype.hasOwnProperty.call(patch.general, field)) {
           next.general[field] = Boolean(patch.general[field]);
         }
@@ -371,6 +437,12 @@ function createStore(userDataDir) {
       // v3.6.2：活动模式同为字符串枚举，非法值在 ipc 层已校验，此处再收敛一次。
       if (Object.prototype.hasOwnProperty.call(patch.general, 'petMode')) {
         next.general.petMode = patch.general.petMode === 'free' ? 'free' : 'stay';
+      }
+      // v4.0.0：悬浮条位置是对象，单独归一化（不能走 Boolean 白名单循环）。
+      if (Object.prototype.hasOwnProperty.call(patch.general, 'latencyBarPosition')) {
+        next.general.latencyBarPosition = normalizeLatencyBarPosition(
+          patch.general.latencyBarPosition, defaults.general.latencyBarPosition
+        );
       }
     }
     // 增量白名单合并：只接受已知字段，非法值在 ipc 层已校验，此处再做一次收敛。
@@ -417,6 +489,13 @@ function createStore(userDataDir) {
       }
       if (!WALLPAPER_MODES.includes(next.wallpaper.mode)) next.wallpaper.mode = current.wallpaper.mode;
       if (typeof next.wallpaper.path !== 'string') next.wallpaper.path = '';
+      // v4.0.0：属性 / WE 目录是结构化字段，必须单独归一化，不能被全局白名单丢弃。
+      if (Object.prototype.hasOwnProperty.call(patch.wallpaper, 'properties')) {
+        next.wallpaper.properties = normalizeWallpaperProperties(patch.wallpaper.properties);
+      }
+      if (Object.prototype.hasOwnProperty.call(patch.wallpaper, 'weRoots')) {
+        next.wallpaper.weRoots = normalizeWeRoots(patch.wallpaper.weRoots);
+      }
     }
     // 音乐白名单合并：dirs 必须是非空字符串数组（上限 10）；playlists 全量归一化。
     if (patch.music && typeof patch.music === 'object' && !Array.isArray(patch.music)) {

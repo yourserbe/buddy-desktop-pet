@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>Buddy 网络检测 · 全维度实时诊断</title>
+  <link rel="stylesheet" href="network-tool.css" />
+</head>
+<body>
+  <div id="nt-app">
+    <header class="ui-winbar" data-win="network-tool">
+      <div class="ui-winbar-brand"><span class="ui-winbar-dot"></span><span>Buddy 网络检测</span></div>
+      <div class="ui-winbar-spacer"></div>
+      <span id="nt-online" class="nt-online" data-online="unknown">● 未检测</span>
+      <div class="ui-winbar-ctl" role="group" aria-label="窗口控制">
+        <button class="ui-win-min" type="button" title="最小化" aria-label="最小化窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-max" type="button" title="最大化 / 还原" aria-label="最大化或还原窗口"><span aria-hidden="true"></span></button>
+        <button class="ui-win-close" type="button" title="关闭" aria-label="关闭窗口">✕</button>
+      </div>
+    </header>
+
+    <div class="nt-banner">
+      <span class="nt-banner-icon">⌁</span>
+      <div><b>真实测量 · 仅本地展示：</b>所有检测在主进程完成，结果只显示在你眼前，不上传、不落盘。公网查询会向公开服务发起只读请求。</div>
+      <button id="nt-export" class="nt-btn nt-btn-ghost" type="button">导出报告</button>
+    </div>
+
+    <div class="nt-layout">
+      <nav class="nt-nav" aria-label="检测分区">
+        <button class="nt-nav-item is-active" type="button" data-tab="overview"><span class="nt-nav-ico">◎</span><span>网络概览</span></button>
+        <button class="nt-nav-item" type="button" data-tab="speed"><span class="nt-nav-ico">⇅</span><span>网速测速</span></button>
+        <button class="nt-nav-item" type="button" data-tab="wifi"><span class="nt-nav-ico">⌁</span><span>Wi-Fi 详情</span></button>
+        <button class="nt-nav-item" type="button" data-tab="dns"><span class="nt-nav-ico">⇄</span><span>DNS 解析</span></button>
+        <button class="nt-nav-item" type="button" data-tab="trace"><span class="nt-nav-ico">⟿</span><span>路由追踪</span></button>
+        <button class="nt-nav-item" type="button" data-tab="ports"><span class="nt-nav-ico">⊞</span><span>端口检测</span></button>
+        <div class="nt-nav-spacer"></div>
+        <button id="nt-run-all" class="nt-btn nt-btn-primary nt-nav-run" type="button">⚡ 一键全面检测</button>
+        <p class="nt-nav-note">检测会占用少量带宽，游戏中可只测延迟。</p>
+      </nav>
+
+      <main class="nt-main">
+        <!-- 概览 -->
+        <section class="nt-panel is-active" data-panel="overview">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">OVERVIEW</span><h1>网络概览</h1></div><button class="nt-btn nt-refresh" type="button" data-action="overview">刷新</button></div>
+          <div class="nt-grid nt-grid-2">
+            <article class="nt-card nt-card-ip">
+              <h2>出口公网 IP</h2>
+              <div id="ov-ip" class="nt-big-value">—</div>
+              <div id="ov-ip-meta" class="nt-sub">正在查询…</div>
+              <dl id="ov-ip-detail" class="nt-dl"></dl>
+            </article>
+            <article class="nt-card">
+              <h2>连接质量</h2>
+              <div id="ov-latency" class="nt-big-value">—</div>
+              <div id="ov-latency-sub" class="nt-sub">正在探测公共 DNS 延迟…</div>
+              <div id="ov-ping-bars" class="nt-ping-bars"></div>
+            </article>
+          </div>
+          <div class="nt-grid nt-grid-2">
+            <article class="nt-card">
+              <h2>当前 Wi-Fi</h2>
+              <div id="ov-wifi" class="nt-big-value nt-big-text">—</div>
+              <div id="ov-wifi-sub" class="nt-sub">正在读取…</div>
+            </article>
+            <article class="nt-card">
+              <h2>本机网卡</h2>
+              <div id="ov-nic-count" class="nt-big-value">—</div>
+              <div id="ov-nic-sub" class="nt-sub">正在读取…</div>
+            </article>
+          </div>
+          <div id="ov-warnings" class="nt-warnings"></div>
+        </section>
+
+        <!-- 测速 -->
+        <section class="nt-panel" data-panel="speed">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">SPEED TEST</span><h1>网速测速</h1></div><button class="nt-btn nt-refresh" type="button" data-action="speed">开始测速</button></div>
+          <div class="nt-speed-hero">
+            <div class="nt-speed-item"><span class="nt-speed-label">下载</span><b id="sp-down">—</b><small id="sp-down-mbps">Mbps</small></div>
+            <div class="nt-speed-item"><span class="nt-speed-label">上传</span><b id="sp-up">—</b><small id="sp-up-mbps">Mbps</small></div>
+            <div class="nt-speed-item"><span class="nt-speed-label">延迟</span><b id="sp-ping">—</b><small>ms 平均</small></div>
+            <div class="nt-speed-item"><span class="nt-speed-label">抖动</span><b id="sp-jitter">—</b><small>ms</small></div>
+            <div class="nt-speed-item"><span class="nt-speed-label">丢包</span><b id="sp-loss">—</b><small>%</small></div>
+          </div>
+          <article class="nt-card">
+            <h2>各探测目标延迟</h2>
+            <div id="sp-targets" class="nt-targets"><p class="nt-empty">点击「开始测速」进行多目标延迟采样</p></div>
+          </article>
+          <div id="sp-warnings" class="nt-warnings"></div>
+        </section>
+
+        <!-- WiFi -->
+        <section class="nt-panel" data-panel="wifi">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">WI-FI</span><h1>Wi-Fi 详情</h1></div><button class="nt-btn nt-refresh" type="button" data-action="wifi">刷新</button></div>
+          <article class="nt-card">
+            <h2>当前连接</h2>
+            <div class="nt-wifi-hero"><span id="wf-ssid" class="nt-wifi-ssid">—</span><span id="wf-signal" class="nt-wifi-signal"></span></div>
+            <div class="nt-wifi-meter"><i id="wf-meter-fill"></i></div>
+            <dl id="wf-detail" class="nt-dl nt-dl-wide"></dl>
+          </article>
+          <article class="nt-card">
+            <h2>本机网卡</h2>
+            <div id="wf-nics" class="nt-nics"><p class="nt-empty">加载中…</p></div>
+          </article>
+        </section>
+
+        <!-- DNS -->
+        <section class="nt-panel" data-panel="dns">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">DNS</span><h1>DNS 解析</h1></div><button class="nt-btn nt-refresh" type="button" data-action="dns">重新解析</button></div>
+          <div class="nt-input-row">
+            <input id="dns-input" type="text" placeholder="输入域名（可选，最多 8 个，空格分隔）" maxlength="253" />
+            <button id="dns-add" class="nt-btn" type="button">解析</button>
+          </div>
+          <div id="dns-list" class="nt-dns-list"></div>
+        </section>
+
+        <!-- 路由 -->
+        <section class="nt-panel" data-panel="trace">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">TRACEROUTE</span><h1>路由追踪</h1></div><button class="nt-btn nt-refresh" type="button" data-action="trace">重新追踪</button></div>
+          <div class="nt-input-row">
+            <input id="trace-input" type="text" placeholder="目标域名或 IP（留空默认 223.5.5.5）" maxlength="253" />
+            <div class="nt-quick">
+              <button type="button" data-trace="223.5.5.5">阿里 DNS</button>
+              <button type="button" data-trace="baidu.com">百度</button>
+              <button type="button" data-trace="114.114.114.114">114 DNS</button>
+            </div>
+          </div>
+          <div id="trace-list" class="nt-trace-list"><p class="nt-empty">点击「重新追踪」查看路由路径</p></div>
+        </section>
+
+        <!-- 端口 -->
+        <section class="nt-panel" data-panel="ports">
+          <div class="nt-panel-head"><div><span class="nt-eyebrow">PORTS</span><h1>端口连通性</h1></div><button class="nt-btn nt-refresh" type="button" data-action="ports">检测端口</button></div>
+          <div class="nt-input-row">
+            <input id="ports-host" type="text" placeholder="目标域名或 IP（默认 baidu.com）" maxlength="253" value="baidu.com" />
+          </div>
+          <div class="nt-input-row">
+            <input id="ports-list" type="text" placeholder="端口列表，空格或逗号分隔（默认常用端口）" maxlength="200" />
+          </div>
+          <div id="ports-summary" class="nt-sub">—</div>
+          <div id="ports-grid" class="nt-ports-grid"></div>
+        </section>
+      </main>
+    </div>
+
+    <div id="nt-toast" class="nt-toast" role="status"></div>
+  </div>
+  <script type="module" src="network-tool.js"></script>
+</body>
+</html>
