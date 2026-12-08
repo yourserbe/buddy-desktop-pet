@@ -35,9 +35,13 @@ const TIMEOUT = Object.freeze({
   connect: 1500
 });
 
-/** 公网 IP / 归属地端点（按顺序 fallback，返回 JSON）。 */
+/**
+ * 公网 IP / 归属地端点（按顺序 fallback，返回 JSON）。
+ * v4.1.1：ip-api.com 免费版不再支持 HTTPS（必然 403），改用官方允许的 HTTP 端点。
+ * 仅请求非敏感字段，响应体不落地，不上传任何本地数据。
+ */
 const IP_ENDPOINTS = Object.freeze([
-  { url: 'https://ip-api.com/json/?fields=query,status,country,regionName,city,isp,org,as,lat,lon,timezone', kind: 'ipapi' },
+  { url: 'http://ip-api.com/json/?fields=query,status,country,regionName,city,isp,org,as,lat,lon,timezone', kind: 'ipapi' },
   { url: 'https://myip.ipip.net/json', kind: 'ipip' },
   { url: 'https://api.ip.sb/geoip', kind: 'ipsb' }
 ]);
@@ -48,11 +52,15 @@ const SPEED_ENDPOINTS = Object.freeze({
   upload: 'https://speed.cloudflare.com/__up'
 });
 
-/** 延迟探测目标（公共任播 DNS，TCP 443 / 53 均可达；多目标取稳健值）。 */
+/**
+ * 延迟探测目标：公共 DNS 服务，探测其 DNS 端口 53（TCP 握手）。
+ * v4.1.1：此前误用 443，导致 119.29.29.29 / 1.1.1.1 的 443 不通而报 100% 丢包；
+ * 这三个地址的 TCP 53 均可达，才代表真实的 DNS 链路质量。
+ */
 const PING_TARGETS = Object.freeze([
-  { host: '223.5.5.5', port: 443 },
-  { host: '119.29.29.29', port: 443 },
-  { host: '1.1.1.1', port: 443 }
+  { host: '223.5.5.5', port: 53 },
+  { host: '119.29.29.29', port: 53 },
+  { host: '1.1.1.1', port: 53 }
 ]);
 
 /** DNS 预设域名。 */
@@ -121,10 +129,13 @@ function humanSpeed(bytesPerSecond) {
   return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`;
 }
 
-/** 从 netsh 文本中抓取 “键 : 值” 的第一个匹配。 */
+/**
+ * 从 netsh 文本中抓取 “键 : 值” 的第一个匹配。
+ * v4.1.1：name 支持正则片段（如 `接收速率(?:\\(Mbps\\))?`），兼容不同系统语言的字段名。
+ */
 function field(text, names) {
   for (const name of names) {
-    const re = new RegExp(`${name}\\s*[:：]\\s*(.+)$`, 'im');
+    const re = new RegExp(`(?:^|\\s)${name}\\s*[:：]\\s*(.+)$`, 'im');
     const m = re.exec(text);
     if (m && m[1]) return m[1].trim();
   }
@@ -141,12 +152,28 @@ function bandFromChannel(channelRaw) {
   return `信道 ${channel}`;
 }
 
-/** 解码 Windows 命令输出（中文系统可能是 GBK）。 */
+/**
+ * 解码 Windows 命令输出。
+ * v4.1.1：此前固定用 GBK，把现代中文 Windows 的 UTF-8 输出（netsh）解成乱码，
+ * 导致「状态 : 已连接」匹配失败、误报未连接 Wi-Fi。
+ * 现在先严格 UTF-8 解码（非法字节序列会抛错），失败才回退 GBK/CP936。
+ */
 function decodeBuffer(buf) {
   if (!buf) return '';
   if (typeof buf === 'string') return buf;
-  try { return new TextDecoder('gbk').decode(buf); }
-  catch { return buf.toString('utf8'); }
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    try { return new TextDecoder('gbk').decode(bytes); }
+    catch { return bytes.toString('utf8'); }
+  }
+}
+
+/** 判断 netsh WLAN 输出是否处于已连接状态（兼容中文/英文与旧测试格式）。 */
+function wifiConnected(text) {
+  const state = field(text, ['状态', 'State']);
+  return /已连接/.test(state) || /\bconnected\b/i.test(state) || /connected\s*:\s*yes/i.test(text);
 }
 
 /**
@@ -261,22 +288,47 @@ function createNetworkToolService(deps = {}) {
     return { ok: false, action: 'publicIp', ip: '', warnings: warnings.length ? warnings : ['全部端点不可用'] };
   }
 
-  /** 本机网卡详情（os.networkInterfaces）。 */
+  /**
+   * 本机网卡详情（os.networkInterfaces）。
+   * v4.1.1：同一张网卡常有 IPv6 + IPv4 两个地址条目，此前把地址条数当网卡数显示。
+   * 这里按接口名聚合出 adapters（一张网卡一条，含地址列表），并给出明确计数。
+   */
   function getInterfaces() {
     try {
       const os = require('node:os');
       const raw = os.networkInterfaces();
       const items = [];
+      const adaptersMap = new Map();
       for (const [name, list] of Object.entries(raw || {})) {
+        let adapter = null;
         for (const nic of list || []) {
-          items.push({
-            name, address: nic.address, family: nic.family === 4 || nic.family === 'IPv4' ? 4 : 6,
+          const family = nic.family === 4 || nic.family === 'IPv4' ? 4 : 6;
+          const item = {
+            name, address: nic.address, family,
             netmask: nic.netmask || '', mac: nic.mac || '', internal: Boolean(nic.internal),
             cidr: nic.cidr || '', scopeid: nic.scopeid != null ? nic.scopeid : null
+          };
+          items.push(item);
+          if (!adapter) {
+            adapter = { name, mac: '', internal: true, addresses: [] };
+            adaptersMap.set(name, adapter);
+          }
+          if (item.mac && !/^00[-:](00[-:]){4}00$/.test(item.mac)) adapter.mac = item.mac;
+          if (!item.internal) adapter.internal = false;
+          adapter.addresses.push({
+            address: item.address, family: item.family,
+            netmask: item.netmask, cidr: item.cidr, internal: item.internal
           });
         }
       }
-      return { ok: true, action: 'interfaces', items, checkedAt: Date.now() };
+      const adapters = Array.from(adaptersMap.values());
+      return {
+        ok: true, action: 'interfaces', items, adapters,
+        adapterCount: adapters.length,
+        activeAdapterCount: adapters.filter((a) => !a.internal).length,
+        addressCount: items.length,
+        checkedAt: Date.now()
+      };
     } catch (err) {
       return failure('interfaces', (err && err.message) || '读取网卡失败');
     }
@@ -287,30 +339,32 @@ function createNetworkToolService(deps = {}) {
     try {
       const { stdout } = await execCommand('netsh', ['wlan', 'show', 'interfaces']);
       const ssid = field(stdout, ['SSID']);
-      const bssid = field(stdout, ['BSSID']);
+      const bssid = field(stdout, ['AP BSSID', 'BSSID']);
       const signalRaw = field(stdout, ['信号', 'Signal']);
       const signalPercent = parseInt(String(signalRaw).replace(/[^\d]/g, ''), 10);
-      const channel = field(stdout, ['信道', 'Channel']);
+      // 中文 Windows 用「波段 / 通道」；旧版本与英文系统用「信道 / Channel」。
+      const channel = field(stdout, ['通道', '信道', 'Channel']);
+      const bandRaw = field(stdout, ['波段', '频段', 'Band']);
       const radio = field(stdout, ['无线电类型', 'Radio type', '无线类型']);
-      const receive = field(stdout, ['接收速率', 'Receive rate', '接收速度']);
-      const transmit = field(stdout, ['传输速率', 'Transmit rate', '发送速度']);
+      const receive = field(stdout, ['接收速率(?:\\(Mbps\\))?', 'Receive rate(?:\\(Mbps\\))?', '接收速度']);
+      const transmit = field(stdout, ['传输速率(?:\\(Mbps\\))?', 'Transmit rate(?:\\(Mbps\\))?', '发送速度']);
       const auth = field(stdout, ['身份验证', 'Authentication']);
-      const cipher = field(stdout, ['加密', 'Cipher']);
+      const cipher = field(stdout, ['密码', '加密', 'Cipher']);
       const profile = field(stdout, ['配置文件', 'Profile']);
-      const connected = /已连接|connected\s*:\s*yes/i.test(stdout);
+      const rssiRaw = field(stdout, ['Rssi']);
+      const connected = wifiConnected(stdout);
       // 网关 / DNS 从同一次输出里抓取（netsh interfaces 也含这些字段）。
       const gateway = field(stdout, ['默认网关', 'Default Gateway', '网关']);
       const dnsServers = field(stdout, ['DNS 服务器', 'DNS Servers', 'DNS 配置']);
-      let dbm = null;
-      if (Number.isFinite(signalPercent) && signalPercent > 0) {
-        // 百分比 → dBm 的常用线性近似：-50dBm≈100%，-90dBm≈0%。
-        dbm = Math.round(-90 + (signalPercent / 100) * 40);
-      }
+      const rssi = parseInt(String(rssiRaw).replace(/[^\d-]/g, ''), 10);
+      // 优先使用网卡直接上报的 Rssi；没有时才用百分比线性近似（-50dBm≈100%，-90dBm≈0%）。
+      const dbm = Number.isFinite(rssi) && rssi < 0 ? rssi
+        : (Number.isFinite(signalPercent) && signalPercent > 0 ? Math.round(-90 + (signalPercent / 100) * 40) : null);
       return {
         ok: true, action: 'wifi', connected, ssid, bssid,
         signal: Number.isFinite(signalPercent) ? signalPercent : null,
         dbm,
-        band: bandFromChannel(channel), channel: String(channel).replace(/[^\d]/g, ''),
+        band: bandRaw || bandFromChannel(channel), channel: String(channel).replace(/[^\d]/g, ''),
         radio, receiveRate: receive, transmitRate: transmit,
         auth, cipher, profile, gateway, dns: dnsServers,
         checkedAt: Date.now()
@@ -324,31 +378,46 @@ function createNetworkToolService(deps = {}) {
     }
   }
 
-  /** 延迟 / 抖动 / 丢包（多目标 TCP 握手，多次采样）。 */
+  /**
+   * 延迟 / 抖动 / 丢包（多目标 TCP 握手，多次采样）。
+   * v4.1.1：整体丢包必须按「全部目标 × 全部采样」计算，
+   * 此前只统计成功目标，导致有目标 100% 不通时仍显示丢包 0%，严重误导。
+   * 延迟/抖动仍只取可达目标，避免 null 污染；不可达目标单独给出 warning。
+   */
   async function measureLatency(samples = 8) {
     const perTarget = [];
+    let totalAttempts = 0;
+    let totalFailures = 0;
     for (const target of PING_TARGETS) {
       const results = [];
       for (let i = 0; i < samples; i += 1) results.push(await probeTcp(target.host, target.port));
       const okTimes = results.filter((r) => r.ok).map((r) => r.ms);
       const deltas = [];
       for (let i = 1; i < okTimes.length; i += 1) deltas.push(Math.abs(okTimes[i] - okTimes[i - 1]));
+      totalAttempts += results.length;
+      totalFailures += results.length - okTimes.length;
       perTarget.push({
         host: target.host, port: target.port,
         min: okTimes.length ? Math.min(...okTimes) : null,
         avg: okTimes.length ? average(okTimes) : null,
         max: okTimes.length ? Math.max(...okTimes) : null,
         jitter: deltas.length ? average(deltas) : null,
-        loss: Math.round(((samples - okTimes.length) / samples) * 1000) / 10
+        loss: Math.round(((results.length - okTimes.length) / results.length) * 1000) / 10
       });
     }
     const allOk = perTarget.filter((t) => t.avg != null);
+    const unreachable = perTarget.filter((t) => t.avg == null).map((t) => `${t.host}:${t.port}`);
     return {
       targets: perTarget,
       avg: allOk.length ? average(allOk.map((t) => t.avg)) : null,
       min: allOk.length ? Math.min(...allOk.map((t) => t.min)) : null,
       jitter: allOk.length ? average(allOk.map((t) => t.jitter || 0)) : null,
-      loss: allOk.length ? Math.round((allOk.reduce((a, b) => a + b.loss, 0) / allOk.length) * 10) / 10 : 100
+      loss: totalAttempts ? Math.round((totalFailures / totalAttempts) * 1000) / 10 : 100,
+      reachableTargets: allOk.length,
+      totalTargets: perTarget.length,
+      warnings: unreachable.length
+        ? [`以下 DNS 目标不可达：${unreachable.join('、')}（已计入整体丢包率）`]
+        : []
     };
   }
 
@@ -541,7 +610,7 @@ function createNetworkToolService(deps = {}) {
     }
   }
 
-  return { run, ACTIONS, normalizeHost, normalizePorts, bandFromChannel, humanSpeed };
+  return { run, ACTIONS, normalizeHost, normalizePorts, bandFromChannel, humanSpeed, decodeBuffer, wifiConnected };
 }
 
 module.exports = {
@@ -559,6 +628,8 @@ module.exports = {
   normalizePorts,
   bandFromChannel,
   humanSpeed,
+  decodeBuffer,
+  wifiConnected,
   median,
   average
 };

@@ -144,7 +144,7 @@ test('dns / traceroute：域名校验 + 超时兜底 + 固定 tracert 参数', a
 
 test('ports / latency：TCP 探测计数与延迟分级，离线目标返回 offline', async () => {
   const svc = createNetworkToolService({
-    connectImpl: (port) => fakeSocket(port === 443 ? 'open' : 'refused'),
+    connectImpl: (port) => fakeSocket(port === 53 || port === 443 ? 'open' : 'refused'),
     now: tickClock(20)
   });
   const ports = await svc.run('ports', { host: 'baidu.com', ports: [80, 443, 8080] });

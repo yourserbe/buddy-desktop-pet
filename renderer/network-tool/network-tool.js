@@ -94,28 +94,35 @@ function renderOverview(data) {
   if (latencySub) {
     latencySub.textContent = latency.avg != null
       ? `最低 ${fmt(latency.min)} ms · 抖动 ${fmt(latency.jitter)} ms · 丢包 ${fmt(latency.loss)}%`
-      : '公共 DNS 延迟探测不可用';
+      : `公共 DNS:53 探测全部失败 · 丢包 ${fmt(latency.loss)}%`;
   }
   const bars = $('#ov-ping-bars');
   if (bars) {
     const targets = Array.isArray(latency.targets) ? latency.targets : [];
     bars.innerHTML = targets.length
-      ? targets.map((t) => `<div class="nt-ping-bar"><b>${t.avg == null ? '—' : esc(t.avg)}</b><small>${esc(t.host)} · 丢包 ${fmt(t.loss)}%</small></div>`).join('')
+      ? targets.map((t) => `<div class="nt-ping-bar"><b>${t.avg == null ? '—' : esc(t.avg)}</b><small>${esc(t.host)}:${esc(t.port)} · 丢包 ${fmt(t.loss)}%</small></div>`).join('')
       : '<p class="nt-empty">暂无延迟采样</p>';
   }
   setOnline(latency.avg != null);
 
   const wifi = data.wifi || {};
-  setText('#ov-wifi', wifi.connected ? (wifi.ssid || '已连接') : '未连接 Wi-Fi');
+  setText('#ov-wifi', wifi.connected ? (wifi.ssid || '已连接') : (wifi.ok === false ? 'Wi-Fi 信息不可用' : '未连接 Wi-Fi'));
   const wifiSub = $('#ov-wifi-sub');
   if (wifiSub) {
     wifiSub.textContent = wifi.connected
       ? [wifi.band, wifi.signal != null ? `信号 ${wifi.signal}%` : '', wifi.channel ? `信道 ${wifi.channel}` : ''].filter(Boolean).join(' · ')
-      : '当前可能是有线网络，或未检测到无线网卡';
+      : (wifi.ok === false ? '未检测到可用的 WLAN 接口，或 netsh 被安全策略拦截' : '当前可能是有线网络，或无线网卡未连接');
   }
 
-  const items = (data.interfaces && Array.isArray(data.interfaces.items)) ? data.interfaces.items : [];
-  const active = items.filter((n) => !n.internal);
+  const nics = data.interfaces || {};
+  const items = Array.isArray(nics.items) ? nics.items : [];
+  // v4.1.1：优先用主进程按网卡名聚合的适配器数；旧数据回退按 name 去重，
+  // 绝不把同一张网卡的 IPv4 + IPv6 两个地址算成两张网卡。
+  const adapters = Array.isArray(nics.adapters) ? nics.adapters.filter((a) => !a.internal) : [];
+  const active = adapters.length
+    ? adapters.map((a) => ({ name: a.name, address: ((a.addresses || []).find((x) => x.address) || {}).address || '' }))
+    : Array.from(new Set(items.filter((n) => !n.internal).map((n) => n.name)))
+        .map((name) => ({ name, address: ((items.find((n) => n.name === name && !n.internal) || {}).address) || '' }));
   setText('#ov-nic-count', active.length ? `${active.length} 个` : '');
   const nicSub = $('#ov-nic-sub');
   if (nicSub) nicSub.textContent = active.length
@@ -126,6 +133,7 @@ function renderOverview(data) {
   if (ip.ok === false) warnings.push(`公网 IP / 归属地查询失败：${errorMessage(ip, '所有公开端点均不可用')}`);
   if (Array.isArray(ip.warnings)) warnings.push(...ip.warnings.slice(0, 2));
   if (wifi.ok === false) warnings.push(errorMessage(wifi, 'Wi-Fi 信息不可用（可能使用有线网络）'));
+  if (Array.isArray(latency.warnings)) warnings.push(...latency.warnings.slice(0, 2));
   renderWarnings('#ov-warnings', warnings);
 }
 
@@ -154,7 +162,8 @@ function renderSpeed(data) {
   [['下载', down], ['上传', up]].forEach(([label, part]) => {
     if (Array.isArray(part.warnings)) warnings.push(...part.warnings.slice(0, 2).map((w) => `${label}：${w}`));
   });
-  if (latency.avg == null) warnings.push('延迟探测失败，可能暂时无法访问公共 DNS 目标');
+  if (Array.isArray(latency.warnings) && latency.warnings.length) warnings.push(...latency.warnings.slice(0, 2));
+  else if (latency.avg == null) warnings.push('延迟探测失败，可能暂时无法访问公共 DNS:53 目标');
   renderWarnings('#sp-warnings', warnings);
 }
 
