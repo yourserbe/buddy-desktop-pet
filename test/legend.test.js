@@ -758,7 +758,6 @@ test('安卓工程文件齐全', () => {
     'app/src/main/res/values/strings.xml',
     'app/src/main/res/values/colors.xml',
     'app/src/main/res/values/styles.xml',
-    'app/src/main/res/drawable/ic_launcher_foreground.xml',
     'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
   ];

@@ -71,6 +71,7 @@ npm test
   - **界面（v4.4.0 升级）**：顶栏职业色头像 + 等级角标 + 图标化战力 / 金币 / 元宝、流光经验条（满级变金色）；技能栏扇形冷却与就绪辉光、血条残血闪烁告警、目标框显示血量数值；面板渐变头部与入场动画、按钮悬停 / 按压反馈；战斗画面加了脚下光环（锁定目标红色虚线圈）、高品质掉落光柱、伤害飘字弹出与镜头暗角；小地图进入游戏即刻绘制；矮屏下左侧小地图不再被菜单条遮挡。
   - **安卓手机版**：`android/` 是 WebView 外壳工程，与桌面端共用同一份 `renderer/legend`（构建时自动同步到 `assets`）。触屏操作 + 竖屏 / 横屏自适应；游戏本体完全离线，联网只用于自动更新（拉清单、下载安装包、SHA-256 校验后由系统安装）。用 Android Studio 打开 `android/` 或 `gradlew assembleRelease` 即可出 APK，发布流程详见 `android/README.md`。
 - **接口调试工作台 API Studio 完整版（v4.3.0）**：手机「应用商城 → 接口调试」打开独立工作台，功能对齐 Postman 常用能力。
+- **封面与图标**：`assets/brand/` 放《烬火纪元》的原创封面与图标素材（`legend-icon-1024.png` / `legend-cover-1024.png` / `legend-cover-1280x720.png`），安卓启动器图标由 `scripts/build-brand-icons.py` 从源图生成到 `android/app/src/main/res/mipmap-*`。
   - **请求**：多标签（可拖拽排序）、GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS、Params / Path 变量 / Headers 批量编辑、Body 支持 JSON / XML / 原文 / GraphQL / form-data（含文件上传）/ x-www-form-urlencoded / 二进制，Auth 支持 none / 继承集合 / Bearer / Basic / API Key / OAuth2（可直接取 token）。
   - **响应**：Body（美化 JSON 树 / 原文 / 图片预览 + 搜索高亮）、Headers、Cookies、Tests、Console、Timeline（TTFB / 下载耗时条 + 完整跳转链）、示例留存与回放，支持复制与下载。
   - **脚本**：Pre-request 与 Tests 在主进程 `node:vm` 沙箱里执行，提供 `pm.environment / collectionVariables / globals / variables / request / response / test / expect` 与 `{{$guid}}`、`{{$timestamp}}` 等动态变量；导入的第三方脚本默认停用，需手动启用。

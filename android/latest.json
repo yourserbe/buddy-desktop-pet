@@ -1,14 +1,13 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "apkName": "JinHuoJiYuan-1.1.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.1.0-release.apk",
-  "sha256": "f29b91268609f261bdc5a8c7b5dfc97e9c86553e329967bc2f88c99048a795f6",
-  "size": 1378200,
+  "versionCode": 3,
+  "versionName": "1.1.1",
+  "apkName": "JinHuoJiYuan-1.1.1-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.1.1-release.apk",
+  "sha256": "67fca81e144920121417f1402f176e9e9093688ffcf28d6d2306fe8bf42a9f22",
+  "size": 1716608,
   "publishedAt": "2026-12-08",
   "notes": [
-    "新增自动更新：启动时检查新版本，下载完成并校验后由系统安装",
-    "设置面板新增「版本」与「检查更新」入口，可手动检查、忽略某个版本",
-    "游戏本体依旧完全离线，联网只用于更新通道"
+    "新增封面图标：启动器图标换成原创的余烬纹章（烈焰 + 断剑 + 黑曜石底座）",
+    "游戏内与封面素材同步放在仓库 assets/brand/，可用 scripts/build-brand-icons.py 重新生成"
   ]
 }

@@ -184,9 +184,16 @@ def drop_existing(token, release_id, names):
 
 
 def sync_assets(token, release_id, items):
-    """幂等上传：同名同尺寸的附件直接跳过，只替换真正变了的那些。"""
+    """幂等上传：同名同尺寸的附件直接跳过，只替换真正变了的那些。
+
+    顺带清掉通道里旧版本的安装包：android-latest 是滚动通道，只该留最新的一份。
+    """
     status, assets = api(token, f"{API}/repos/{REPO}/releases/{release_id}/assets")
     existing = {a["name"]: a for a in assets or []}
+    keep = {name for _, name in items}
+    for name, asset in existing.items():
+        if name.endswith(".apk") and name not in keep:
+            delete_asset(token, asset["id"], name)
     for path, name in items:
         size = os.path.getsize(path)
         old = existing.get(name)
