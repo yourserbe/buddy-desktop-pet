@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   《烬火纪元》安卓外壳清单。
-  刻意不申请 android.permission.INTERNET：游戏完全离线，
-  所有资源由 MainActivity 从 assets 提供，外部请求一律拒绝。
+
+  游戏本体完全离线：所有资源由 MainActivity 从 assets 提供，外部请求一律拒绝，
+  页面 CSP 的 connect-src 'none' 也照旧生效。
+
+  这里的两个权限只服务于自动更新（Updater.java）：
+    - INTERNET：拉更新清单、下载安装包；
+    - REQUEST_INSTALL_PACKAGES：下载完成后调起系统安装器覆盖安装。
+  仍然禁止明文流量（usesCleartextTraffic="false"），更新通道只走 https。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -26,6 +35,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 只向系统安装器授权读取 cache/updates/ 下的安装包，不导出、不对外可见。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

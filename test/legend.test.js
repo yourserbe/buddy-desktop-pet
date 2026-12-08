@@ -753,6 +753,8 @@ test('安卓工程文件齐全', () => {
     'app/build.gradle',
     'app/src/main/AndroidManifest.xml',
     'app/src/main/java/com/buddy/legend/MainActivity.java',
+    'app/src/main/java/com/buddy/legend/Updater.java',
+    'app/src/main/res/xml/file_paths.xml',
     'app/src/main/res/values/strings.xml',
     'app/src/main/res/values/colors.xml',
     'app/src/main/res/values/styles.xml',
@@ -774,16 +776,77 @@ test('安卓工程文件齐全', () => {
   assert.match(ignore, /android\/local\.properties/);
 });
 
-test('安卓清单不申请网络权限且禁止明文流量', () => {
+test('安卓清单只申请更新所需的两个权限并禁止明文流量', () => {
   const raw = fs.readFileSync(path.join(ANDROID, 'app/src/main/AndroidManifest.xml'), 'utf8');
   // 注释里会提到权限名，做断言前先剥掉，避免「注释里有」被误判成「声明了」。
   const manifest = raw.replace(/<!--[\s\S]*?-->/g, '');
-  assert.ok(!/android\.permission\.INTERNET/.test(manifest), '不应申请 INTERNET 权限');
-  assert.ok(!/<uses-permission/.test(manifest), '本应用不需要任何权限');
-  assert.match(manifest, /usesCleartextTraffic="false"/);
+  const perms = [...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(perms, [
+    'android.permission.INTERNET',
+    'android.permission.REQUEST_INSTALL_PACKAGES'
+  ], '权限清单必须精确：只有更新要用的 INTERNET 与安装包权限，不能多也不能少');
+  assert.ok(!/ACCESS_NETWORK_STATE|READ_EXTERNAL|WRITE_EXTERNAL|READ_PHONE|ACCESS_FINE_LOCATION/.test(manifest), '不得夹带无关权限');
+  assert.match(manifest, /usesCleartextTraffic="false"/, '更新通道只走 https');
   assert.match(manifest, /android:exported="true"/);
   assert.match(manifest, /launchMode="singleTask"/);
   assert.match(manifest, /configChanges="[^"]*orientation[^"]*screenSize/);
+  // FileProvider：不导出、只授权 cache/updates/ 一个目录
+  assert.match(manifest, /androidx\.core\.content\.FileProvider/);
+  assert.match(manifest, /android:authorities="\$\{applicationId\}\.fileprovider"/);
+  assert.match(manifest, /android:exported="false"/);
+  assert.match(manifest, /android:grantUriPermissions="true"/);
+  const paths = fs.readFileSync(path.join(ANDROID, 'app/src/main/res/xml/file_paths.xml'), 'utf8');
+  const exposed = [...paths.matchAll(/<(cache-path|files-path|external-path|external-files-path)[^>]*path="([^"]*)"/g)]
+    .map((m) => `${m[1]}:${m[2]}`);
+  assert.deepEqual(exposed, ['cache-path:updates/'], 'FileProvider 只能暴露更新缓存目录');
+});
+
+test('自动更新器：清单校验、版本比较、下载校验与安装入口', () => {
+  const src = fs.readFileSync(
+    path.join(ANDROID, 'app/src/main/java/com/buddy/legend/Updater.java'),
+    'utf8'
+  );
+  // 更新通道：两个地址互为备份，且都必须是 https
+  const urls = [...src.matchAll(/"(https:\/\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 2, '应至少配置两个清单地址互为备份');
+  assert.ok(urls.some((u) => u.includes('releases/download/android-latest/android-latest.json')));
+  assert.ok(urls.some((u) => u.includes('raw.githubusercontent.com') && u.endsWith('android/latest.json')));
+  assert.ok(urls.every((u) => u.startsWith('https://')), '更新通道只能是 https');
+  // 清单字段与校验
+  for (const key of ['versionCode', 'versionName', 'apkUrl', 'sha256', 'size']) {
+    assert.ok(src.includes(`"${key}"`), `清单应读取 ${key}`);
+  }
+  assert.match(src, /apkUrl\.startsWith\("https:\/\/"\)/, 'apkUrl 必须是 https');
+  assert.match(src, /sha256\.length\(\) != 64/, '缺少校验值的清单必须拒绝');
+  assert.match(src, /MessageDigest\.getInstance\("SHA-256"\)/, '安装包要算 SHA-256');
+  assert.match(src, /!update\.sha256\.equals\(sha256\(part\)\)/, '哈希不一致必须中止安装');
+  assert.match(src, /found\.versionCode <= localVersionCode\(\)/, '只有版本号更大才算新版本');
+  // 下载与安装
+  assert.match(src, /setInstanceFollowRedirects\(true\)/, 'Release 下载会 302 到对象存储，必须跟随跳转');
+  assert.match(src, /setConnectTimeout/);
+  assert.match(src, /setReadTimeout/);
+  assert.match(src, /canRequestPackageInstalls\(\)/, '安卓 8+ 需先确认是否允许安装未知来源');
+  assert.match(src, /ACTION_MANAGE_UNKNOWN_APP_SOURCES/);
+  assert.match(src, /FileProvider\.getUriForFile/);
+  assert.match(src, /application\/vnd\.android\.package-archive/);
+  assert.match(src, /FLAG_GRANT_READ_URI_PERMISSION/);
+  assert.ok(!/Runtime\.getRuntime|exec\(|ProcessBuilder/.test(src), '更新器不得执行外部命令');
+});
+
+test('更新清单 android/latest.json 与构建版本自洽', () => {
+  const manifestPath = path.join(ANDROID, 'latest.json');
+  assert.ok(fs.existsSync(manifestPath), '缺少 android/latest.json（发布脚本会生成它）');
+  const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const gradle = fs.readFileSync(path.join(ANDROID, 'app/build.gradle'), 'utf8');
+  const code = Number(/versionCode\s+(\d+)/.exec(gradle)[1]);
+  const name = /versionName\s+'([^']+)'/.exec(gradle)[1];
+  assert.equal(m.versionCode, code, '清单 versionCode 必须与 build.gradle 一致，否则新包会被当成旧版本');
+  assert.equal(m.versionName, name, '清单 versionName 必须与 build.gradle 一致');
+  assert.match(m.sha256, /^[0-9a-f]{64}$/, '必须带安装包 SHA-256');
+  assert.ok(Number.isInteger(m.size) && m.size > 0, '必须带安装包字节数');
+  assert.match(m.apkUrl, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/android-latest\//);
+  assert.ok(m.apkUrl.endsWith(`JinHuoJiYuan-${name}-release.apk`), '下载地址应与产物命名一致');
+  assert.ok(Array.isArray(m.notes) && m.notes.length > 0, '应带更新说明');
 });
 
 test('MainActivity 只服务 legend.app 虚拟主机并关闭文件访问', () => {
@@ -803,9 +866,34 @@ test('MainActivity 只服务 legend.app 虚拟主机并关闭文件访问', () =
   assert.match(src, /setDomStorageEnabled\(true\)/, '存档依赖 localStorage');
   assert.match(src, /LG\.ui\.close\(\)/, '返回键应先关闭面板');
   assert.ok(
-    !/android\.permission\.INTERNET|HttpURLConnection|OkHttp|java\.net\.URL/.test(src),
-    '不应出现任何联网代码'
+    !/HttpURLConnection|OkHttp|java\.net\.URL|openConnection/.test(src),
+    '联网代码只允许出现在 Updater 里，外壳不得自己发请求'
   );
+  // 暴露给页面的桥：只有版本号与一个检查更新动作
+  assert.match(src, /addJavascriptInterface\(new Bridge\(\), "LegendNative"\)/);
+  const bridge = src.slice(
+    src.indexOf('private final class Bridge'),
+    src.indexOf('private void checkUpdate(final boolean manual)')
+  );
+  const exposed = [...bridge.matchAll(/@JavascriptInterface\s+public\s+[\w<>\[\]]+\s+(\w+)\(/g)].map((m) => m[1]);
+  assert.deepEqual(exposed.sort(), ['checkUpdate', 'version', 'versionCode'], '桥上只暴露版本号与检查更新');
+  assert.ok(!/canRequestPackageInstalls|openInstallPermissionSettings/.test(bridge), '桥不得暴露安装/权限相关能力');
+  // 启动时静默检查；手动检查要给明确回话
+  assert.match(src, /checkUpdate\(false\)/, '启动后应自动检查一次');
+  assert.match(src, /checkUpdate\(true\)/, '设置里的按钮应触发手动检查');
+  assert.match(src, /canRequestPackageInstalls\(\)/, '从权限设置返回后应自动续装');
+});
+
+test('设置面板的检查更新入口只在安卓外壳里出现', () => {
+  const ui = read('renderer/legend/js/ui.js');
+  assert.match(ui, /window\.LegendNative/, '应按桥是否存在决定是否渲染');
+  assert.match(ui, /data-act="check-update"/);
+  assert.match(ui, /case 'check-update'/, '点击应触发原生检查');
+  // 桌面端没有桥：面板渲染里不能无条件出现按钮
+  const settings = ui.slice(ui.indexOf('function panelSettings'), ui.indexOf('/* ───────────── 行为'));
+  assert.match(settings, /const native = \(typeof window !== 'undefined' && window\.LegendNative\) \|\| null/);
+  assert.match(settings, /const verBlock = native\s*\?/, '版本区块必须由桥存在与否决定');
+  assert.match(settings, /\$\{verBlock\}/);
 });
 
 test('安卓 assets 副本与 renderer/legend 一致', () => {

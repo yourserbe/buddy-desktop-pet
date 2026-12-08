@@ -3,11 +3,73 @@
 《烬火纪元》安卓外壳工程：把 `renderer/legend` 下的纯静态游戏原样跑在 WebView 里，
 和桌面端是**同一份代码、同一套数值**，只是多了触屏操作与竖屏 / 横屏自适应布局。
 
-- 完全离线：`AndroidManifest.xml` **不申请 `INTERNET` 权限**，`usesCleartextTraffic="false"`。
-- 不联网也能拿到正常 origin：`MainActivity` 用 `shouldInterceptRequest` 提供虚拟主机
+- 游戏本体完全离线：`MainActivity` 用 `shouldInterceptRequest` 提供虚拟主机
   `https://legend.app/`，只有这个主机的请求才从 `assets` 读取，其余一律返回 403。
+  页面 CSP 的 `connect-src 'none'` 照旧生效，所以游戏页面拿不到任何网络能力。
   之所以不用 `file://`，是因为页面 CSP 的 `script-src 'self'` 和 `localStorage` 存档都依赖正常 origin。
-- 没有任何第三方依赖（不用 AppCompat / AndroidX），APK 只有几百 KB。
+- 联网只服务于自动更新：`INTERNET` 与 `REQUEST_INSTALL_PACKAGES` 两个权限只被 `Updater.java` 使用
+  （拉更新清单、下载安装包、调起系统安装器），`usesCleartextTraffic="false"`，更新通道只走 https。
+- 唯一的第三方依赖是 `androidx.core`（只为了 `FileProvider`，Android 7+ 不允许用 `file://` 传安装包），
+  不用 AppCompat / Material，界面仍是零依赖的原生控件。
+
+## 自动更新
+
+启动约 4 秒后静默检查一次；游戏「设置 → 版本」里也可以手动点「检查更新」。
+
+更新通道是仓库里的一份清单 `android/latest.json`，发布时同时放在两个地址，任意一个能通就能完成检查
+（国内直连 GitHub 时常只有一个可用）：
+
+1. `https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/android-latest.json`
+2. `https://raw.githubusercontent.com/yourserbe/buddy-desktop-pet/main/android/latest.json`
+
+清单字段：
+
+```json
+{
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "apkName": "JinHuoJiYuan-1.1.0-release.apk",
+  "apkUrl": "https://github.com/.../releases/download/android-latest/JinHuoJiYuan-1.1.0-release.apk",
+  "sha256": "<安装包 SHA-256>",
+  "size": 1378200,
+  "notes": ["更新说明…"]
+}
+```
+
+流程与安全约束：
+
+- 只有 `versionCode` 比本机大才算新版本；清单缺 `sha256`、`apkUrl` 不是 https、体积异常都直接拒绝。
+- 下载完成后必须 SHA-256 与清单一致才交给系统安装器；哈希对不上就丢弃。
+- 覆盖安装由系统校验签名：必须与已装版本同一个 keystore（见下文「签名」），签名不一致系统会拒绝。
+- 首次安装需要用户允许「安装未知来源应用」：被拦下时应用会提示去系统设置里打开，回到游戏后自动续装。
+- 可以「忽略此版本」，之后自动检查不再为该版本弹窗（手动检查仍会看到）。
+- 更新只换安装包，不动存档；`cache/updates/` 里旧版本的安装包会在启动时清掉。
+
+### 发布新版本
+
+```bash
+# 1. 改 android/app/build.gradle 里的 versionCode / versionName（versionCode 必须递增）
+# 2. 构建并复制到 dist-android/
+./gradlew :app:assembleRelease
+cp app/build/outputs/apk/release/app-release.apk ../dist-android/JinHuoJiYuan-<版本>-release.apk
+
+# 3. 生成 android/latest.json（提交进仓库）
+python ../scripts/publish-android.py --apk ../dist-android/JinHuoJiYuan-<版本>-release.apk \
+  --manifest-only --note "更新说明一" --note "更新说明二"
+
+# 4. 提交并推送 main 后，上传到 GitHub Releases 的 android-latest 通道
+python ../scripts/publish-android.py --apk ../dist-android/JinHuoJiYuan-<版本>-release.apk \
+  --note "更新说明一" --note "更新说明二"
+```
+
+`scripts/publish-android.py` 会创建或复用 tag `android-latest` 的 Release，替换同名附件后上传 APK 与清单，
+最后回读两个清单地址校验，并确认桌面端的 `/releases/latest` 仍指向正式版。
+**`android-latest` 必须保持 pre-release**：GitHub 的 `/releases/latest` 只返回正式版，
+一旦安卓通道变成正式版，桌面端 `electron-updater` 读取的 `latest.yml` 就会失效。
+
+`test/legend.test.js` 里有断言保证 `android/latest.json` 的 `versionCode` / `versionName` 与 `build.gradle` 一致，
+忘了同步时单测会直接失败。
+
 
 ## 目录结构
 
@@ -23,10 +85,12 @@ android/
 └─ app/
    ├─ build.gradle            # minSdk 26 / targetSdk 34；构建前自动同步 assets
    └─ src/main/
-      ├─ AndroidManifest.xml
-      ├─ java/com/buddy/legend/MainActivity.java
-      ├─ assets/legend/       # 游戏资源副本（= renderer/legend，由脚本/Gradle 任务生成）
-      └─ res/                 # 应用名、主题、自适应图标
+   ├─ AndroidManifest.xml
+   ├─ java/com/buddy/legend/MainActivity.java
+   ├─ java/com/buddy/legend/Updater.java   # 自动更新：清单 / 下载 / SHA-256 / 安装
+   ├─ assets/legend/       # 游戏资源副本（= renderer/legend，由脚本/Gradle 任务生成）
+   ├─ latest.json          # 更新清单（发布脚本生成，随 main 提交）
+   └─ res/                 # 应用名、主题、自适应图标、FileProvider 路径
 ```
 
 ## 构建 APK
@@ -54,7 +118,7 @@ cd android
 | debug | `app/build/outputs/apk/debug/app-debug.apk` |
 | release | `app/build/outputs/apk/release/app-release.apk` |
 
-构建好的安装包另存了一份在仓库根的 `dist-android/`（`JinHuoJiYuan-1.0.0-release.apk` / `-debug.apk`），
+构建好的安装包另存了一份在仓库根的 `dist-android/`（`JinHuoJiYuan-1.1.0-release.apk` / `-debug.apk`），
 直接传到手机上点安装即可（需要在系统里允许「安装未知来源应用」）。
 
 ### SDK 路径
@@ -104,11 +168,12 @@ node scripts/sync-android-assets.js --check  # 只校验，副本漂移时返回
   菜单在窄屏 / 矮屏会变成底部横向滚动条。
 - 系统返回键：先关闭游戏里打开的面板，没有面板时退出应用。
 - 「设置 → 画面 → 视野范围」可切换 标准 / 广角（默认）/ 超广 三档，镜头越远同一屏看到的地图越多。
+- 「设置 → 版本」显示当前版本，可手动「检查更新」。
 
 ## 存档
 
 存档写在应用私有目录的 WebView `localStorage`（key `buddy.legend.save.v1`）里：
 
-- **不联网、不上传**，应用没有网络权限。
-- **卸载应用或清除应用数据会清空存档**。
+- **游戏不联网、不上传**：只有更新通道（清单与安装包下载）会访问 GitHub，存档不会离开本机。
+- **卸载应用或清除应用数据会清空存档**（自动更新属于覆盖安装，不受影响）。
 - 想备份 / 迁移：在游戏「设置 → 导出存档」复制文本，在另一台设备「导入存档」粘贴即可。

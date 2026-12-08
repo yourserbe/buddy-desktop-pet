@@ -69,7 +69,7 @@ npm test
   - **王城攻城**：每日 1 次，连破三道城门 → 斩守城将军 → 夺旗 → 击退三波反扑，奖励元宝、金币、传说 / 神话装备与「王城霸主」称号。
   - 纯本地：存档只写本机 localStorage，可在设置里导出 / 导入文本备份；无充值、无联网。
   - **界面（v4.4.0 升级）**：顶栏职业色头像 + 等级角标 + 图标化战力 / 金币 / 元宝、流光经验条（满级变金色）；技能栏扇形冷却与就绪辉光、血条残血闪烁告警、目标框显示血量数值；面板渐变头部与入场动画、按钮悬停 / 按压反馈；战斗画面加了脚下光环（锁定目标红色虚线圈）、高品质掉落光柱、伤害飘字弹出与镜头暗角；小地图进入游戏即刻绘制；矮屏下左侧小地图不再被菜单条遮挡。
-  - **安卓手机版**：`android/` 是 WebView 外壳工程，与桌面端共用同一份 `renderer/legend`（构建时自动同步到 `assets`）。触屏操作 + 竖屏 / 横屏自适应，不申请 `INTERNET` 权限；用 Android Studio 打开 `android/` 或 `gradle assembleDebug` 即可出 APK，详见 `android/README.md`。
+  - **安卓手机版**：`android/` 是 WebView 外壳工程，与桌面端共用同一份 `renderer/legend`（构建时自动同步到 `assets`）。触屏操作 + 竖屏 / 横屏自适应；游戏本体完全离线，联网只用于自动更新（拉清单、下载安装包、SHA-256 校验后由系统安装）。用 Android Studio 打开 `android/` 或 `gradlew assembleRelease` 即可出 APK，发布流程详见 `android/README.md`。
 - **接口调试工作台 API Studio 完整版（v4.3.0）**：手机「应用商城 → 接口调试」打开独立工作台，功能对齐 Postman 常用能力。
   - **请求**：多标签（可拖拽排序）、GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS、Params / Path 变量 / Headers 批量编辑、Body 支持 JSON / XML / 原文 / GraphQL / form-data（含文件上传）/ x-www-form-urlencoded / 二进制，Auth 支持 none / 继承集合 / Bearer / Basic / API Key / OAuth2（可直接取 token）。
   - **响应**：Body（美化 JSON 树 / 原文 / 图片预览 + 搜索高亮）、Headers、Cookies、Tests、Console、Timeline（TTFB / 下载耗时条 + 完整跳转链）、示例留存与回放，支持复制与下载。
@@ -144,7 +144,7 @@ main/       主进程：入口、常量、存储、IPC、窗口、托盘、AI、
 preload/    contextBridge 白名单桥接层
 renderer/   pet 宠物窗 / panel 面板窗（含应用商店 apps.js、角色应用 role-app.js）/ companion 陪伴窗（手机桌面 + 应用商城 + 手机内聊天·待办·设置 + 物品栏 + 赠送）/ cutout-editor 抠图工作台 / game 雷霆战机（Canvas 射击 + 机库 + 商店）/ api-studio 接口调试工作台 / legend 烬火纪元（单机传奇类 RPG） / shared 公共工具（原生 HTML+CSS+ESM，无构建工具）
 test/       nlp / rules / files / store / companion / api-studio（含传输层、脚本沙箱、代码生成、导入导出、WebSocket 与渲染层冒烟）等单元测试
-android/    烬火纪元安卓外壳工程（WebView + assets，无需联网权限）
+android/    烬火纪元安卓外壳工程（WebView + assets + 自动更新器）
 scripts/    打包与辅助脚本（package-zip.py、sync-android-assets.js 等）
 docs/       PRD 与架构设计（GAME.md 雷霆战机、COMPANION.md 陪伴系统、ROLE-APP.md 角色应用等）
 ```

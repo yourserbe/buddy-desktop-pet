@@ -613,6 +613,13 @@
         .map(([v, label]) => `<option value="${v}"${s.autoPotion === v ? ' selected' : ''}>${label}</option>`).join('');
       const viewOpts = [[1, '标准（近）'], [2, '广角（推荐）'], [3, '超广（看得最远）']]
         .map(([v, label]) => `<option value="${v}"${s.view === v ? ' selected' : ''}>${label}</option>`).join('');
+      // 只有安卓外壳才注入 LegendNative（版本号 + 检查更新）；桌面端没有桥，这一段整体不渲染。
+      const native = (typeof window !== 'undefined' && window.LegendNative) || null;
+      const verBlock = native
+        ? `<h3 class="sec-title">版本</h3>
+          <p class="muted">当前版本 ${native.version()}。启动时会自动检查更新，也可以手动检查；更新只下载安装包，不会动存档。</p>
+          <div class="btn-row"><button class="btn" data-act="check-update">检查更新</button></div>`
+        : '';
       return `<div class="grid-2">
         <div class="card">
           <h3 class="sec-title">挂机</h3>
@@ -636,6 +643,7 @@
           </div>
           <textarea id="save-text" placeholder="导出后在此显示存档文本；导入时把备份文本粘贴到这里再点「确认导入」" spellcheck="false"></textarea>
           <div class="btn-row"><button class="btn small" data-act="copy-save">复制文本</button><button class="btn small primary" data-act="confirm-import">确认导入</button></div>
+          ${verBlock}
         </div>
       </div>`;
     }
@@ -841,6 +849,13 @@
           return;
         }
         case 'offline-ok': $('#offline-mask').classList.add('is-hidden'); return;
+        case 'check-update': {
+          const bridge = typeof window !== 'undefined' ? window.LegendNative : null;
+          if (!bridge || typeof bridge.checkUpdate !== 'function') { toast('当前环境不支持自动更新', 'warn'); return; }
+          toast('正在检查更新…');
+          bridge.checkUpdate();
+          return;
+        }
         default:
       }
     }
