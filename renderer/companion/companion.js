@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '4.1.0';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
@@ -2314,6 +2314,9 @@ let wallpaperPreviewOpen = false;
 let wallpaperPreviewId = '';
 let wallpaperPreviewBrightness = 1;
 let wallpaperPreviewSpeed = 1;
+/* v4.1.0：壁纸声音状态（默认静音，音量 60），随设置持久化并实时下发到壁纸窗 */
+let wallpaperMuted = true;
+let wallpaperVolume = 60;
 let wallpaperBundledPath = '';
 /* v4.0.0：WE 创意工坊扫描结果（内存态，不写入资源库 localStorage） */
 let weWallpapers = [];
@@ -3257,6 +3260,9 @@ async function activateWallpaper() {
   wallpaperActiveMode = ['off', 'html', 'video'].includes(current.mode) ? current.mode : 'off';
   wallpaperActivePath = typeof current.path === 'string' ? current.path : '';
   wallpaperActive = wallpaperActiveMode !== 'off';
+  wallpaperMuted = current.muted !== false;
+  wallpaperVolume = clampWallpaperVolume(current.volume, 60);
+  renderWallpaperSound();
   loadWallpaperLibrary();
   renderWallpaperActive();
   renderWallpaperFilters();
@@ -3272,6 +3278,43 @@ async function activateWallpaper() {
 }
 
 /** 回刷「当前生效」标签与卡片描边 / 角标（局部重绘，不调 renderAll）。 */
+/** v4.1.0：音量归一化为 0-100 整数。 */
+function clampWallpaperVolume(raw, fallback) {
+  const num = Number(raw);
+  return Number.isFinite(num) ? Math.max(0, Math.min(100, Math.round(num)))
+    : (Number.isFinite(Number(fallback)) ? Number(fallback) : 60);
+}
+
+/** v4.1.0：把当前声音状态同步到壁纸页控件。 */
+function renderWallpaperSound() {
+  const toggle = $('#wallpaper-sound-toggle');
+  if (toggle) {
+    toggle.textContent = wallpaperMuted ? '取消静音' : '静音';
+    toggle.disabled = wallpaperActiveMode === 'off';
+  }
+  const bar = $('#wallpaper-sound-bar');
+  if (bar) bar.classList.toggle('is-disabled', wallpaperActiveMode === 'off');
+  const slider = $('#wallpaper-sound-volume');
+  if (slider) { slider.value = String(wallpaperVolume); slider.disabled = wallpaperActiveMode === 'off'; }
+  const label = $('#wallpaper-sound-value');
+  if (label) label.textContent = `${wallpaperVolume}%`;
+}
+
+/** v4.1.0：实时下发声音设置（不重建壁纸窗），成功后回写本地状态。 @returns {Promise<void>} */
+async function setWallpaperAudio(patch) {
+  const api = window.buddyAPI;
+  if (!api || typeof api.wallpaperAudio !== 'function') return;
+  const result = await unwrap(api.wallpaperAudio(patch));
+  if (!result.ok || (result.data && result.data.ok === false)) {
+    setAppHint('wallpaper-hint', '声音设置失败，请重试');
+    return;
+  }
+  const audio = result.data || {};
+  if (typeof audio.muted === 'boolean') wallpaperMuted = audio.muted;
+  if (audio.volume != null) wallpaperVolume = clampWallpaperVolume(audio.volume, wallpaperVolume);
+  renderWallpaperSound();
+}
+
 function renderWallpaperActive() {
   const label = $('#wallpaper-active-label');
   if (label) {
@@ -3372,6 +3415,12 @@ function openWallpaperPreview(id) {
   wallpaperPreviewOpen = true;
   wallpaperPreviewBrightness = 1;
   wallpaperPreviewSpeed = 1;
+  const previewMute = $('#wallpaper-preview-mute');
+  const previewVolume = $('#wallpaper-preview-volume');
+  const previewVolumeValue = $('#wallpaper-preview-volume-value');
+  if (previewMute) previewMute.checked = wallpaperMuted;
+  if (previewVolume) previewVolume.value = String(wallpaperVolume);
+  if (previewVolumeValue) previewVolumeValue.textContent = `${wallpaperVolume}%`;
   const title = $('#wallpaper-preview-title');
   if (title) title.textContent = item.title;
   const meta = $('#wallpaper-preview-meta');
@@ -3408,7 +3457,8 @@ function closeWallpaperPreview() {
 }
 
 /**
- * 应用到桌面：payload 严格 { mode, path }，绝不带第三键、绝不拼 path query。
+ * 应用到桌面：payload 只带 mode / path / 声音字段（v4.1.0），WE 属性另放 properties。
+ * 绝不把路径拼进 query；声音优先取预览控件当前值，让"边预览边调"所见即所得。
  * @param {string} id 资源 id
  * @returns {Promise<void>}
  */
@@ -3423,8 +3473,8 @@ async function applyWallpaper(id, useProps = false) {
     setAppHint('wallpaper-hint', '壁纸路径尚未就绪，请稍后重试');
     return;
   }
-  const payload = { mode: item.mode, path: item.path };
-  // 仅从预览浮层应用时带上当前调好的 WE 属性；普通资源库条目保持严格两键。
+  const payload = { mode: item.mode, path: item.path, muted: wallpaperMuted, volume: wallpaperVolume };
+  // 仅从预览浮层应用时带上当前调好的 WE 属性；普通资源库条目不带 properties。
   if (useProps && item.source === 'we' && wallpaperPreviewId === id && Object.keys(wePropsValues).length) {
     payload.properties = wePropsValues;
   }
@@ -3493,7 +3543,14 @@ function handleWallpaperChanged(payload) {
   wallpaperActiveMode = ['off', 'html', 'video'].includes(payload.mode) ? payload.mode : 'off';
   wallpaperActivePath = typeof payload.path === 'string' ? payload.path : '';
   wallpaperActive = payload.active !== false && wallpaperActiveMode !== 'off';
+  if (payload.audio && typeof payload.audio === 'object') {
+    if (typeof payload.audio.muted === 'boolean') wallpaperMuted = payload.audio.muted;
+    if (payload.audio.volume != null) {
+      wallpaperVolume = clampWallpaperVolume(payload.audio.volume, wallpaperVolume);
+    }
+  }
   renderWallpaperActive();
+  renderWallpaperSound();
   renderWallpaperGrid();
 }
 
@@ -3577,6 +3634,39 @@ function bindWallpaperEvents() {
       }
       setAppHint('wallpaper-hint', '预览调节，不作用于桌面');
     });
+  }
+
+  // v4.1.0：预览浮层声音控件（应用于桌面时随 payload 一起下发）
+  const previewMute = $('#wallpaper-preview-mute');
+  if (previewMute) {
+    previewMute.addEventListener('change', (event) => {
+      wallpaperMuted = Boolean(event.target.checked);
+      setAppHint('wallpaper-hint', '声音设置将在应用到桌面后生效');
+    });
+  }
+  const previewVolume = $('#wallpaper-preview-volume');
+  if (previewVolume) {
+    previewVolume.addEventListener('input', (event) => {
+      wallpaperVolume = clampWallpaperVolume(event.target.value, 60);
+      const value = $('#wallpaper-preview-volume-value');
+      if (value) value.textContent = `${wallpaperVolume}%`;
+      setAppHint('wallpaper-hint', '声音设置将在应用到桌面后生效');
+    });
+  }
+
+  // v4.1.0：资源库页快捷声音控制（实时下发到当前壁纸窗，不重建）
+  const soundToggle = $('#wallpaper-sound-toggle');
+  if (soundToggle) {
+    soundToggle.addEventListener('click', () => { setWallpaperAudio({ muted: !wallpaperMuted }); });
+  }
+  const soundVolume = $('#wallpaper-sound-volume');
+  if (soundVolume) {
+    soundVolume.addEventListener('input', (event) => {
+      wallpaperVolume = clampWallpaperVolume(event.target.value, 60);
+      const value = $('#wallpaper-sound-value');
+      if (value) value.textContent = `${wallpaperVolume}%`;
+    });
+    soundVolume.addEventListener('change', () => { setWallpaperAudio({ volume: wallpaperVolume }); });
   }
 }
 
@@ -5188,6 +5278,8 @@ window.__buddyCompanion = Object.freeze({
     previewId: wallpaperPreviewId,
     previewBrightness: wallpaperPreviewBrightness,
     previewSpeed: wallpaperPreviewSpeed,
+    muted: wallpaperMuted,
+    volume: wallpaperVolume,
     bundledPath: wallpaperBundledPath
   }),
   role: () => {

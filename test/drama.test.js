@@ -169,7 +169,7 @@ test('集成契约：商城 / 工具窗 / IPC / CSP / QA 钩子', () => {
   assert.match(constants, /DRAMA_SYNC: 'drama:sync'/);
   assert.match(preload, /DRAMA_SYNC: 'drama:sync'/);
   assert.match(preload, /dramaSync: \(payload\)/);
-  assert.equal(Object.values(require('../main/constants').IPC).length, 106);
+  assert.equal(Object.values(require('../main/constants').IPC).length, 107);
   assert.match(html, /media-src 'self' blob: data:/);
   assert.match(html, /connect-src 'none'/);
   assert.match(js, /window\.__buddyDrama/);

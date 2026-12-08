@@ -3,7 +3,7 @@
 /**
  * 桌面壁纸服务（Wallpaper Engine 风格）：
  * - off：无壁纸；html：加载用户选择的本地 HTML（完全交互，如天气壁纸）；
- *   video：加载内置播放器页循环播放本地视频（静音，object-fit: cover）。
+ *   video：加载内置播放器页循环播放本地视频（默认静音，可开关声音/调音量，object-fit: cover）。
  * - 壁纸窗：无边框、跳过任务栏、不抢焦点（showInactive + blur）、铺满主屏；
  *   就绪后通过 desktop-embed 嵌入桌面层（WorkerW，Wallpaper Engine 同款方案），
  *   位于背景之上、图标之下——图标照常显示与点击，空白区域交给壁纸交互；
@@ -58,6 +58,47 @@ function normalizeProperties(raw) {
     else if (value === null) output[key] = '';
   }
   return output;
+}
+
+/**
+ * v4.1.0：归一化壁纸声音。muted 只接受布尔，volume 截断为 0-100 整数。
+ * @param {unknown} mutedRaw 静音标志
+ * @param {unknown} volumeRaw 音量
+ * @param {object} fallback 默认值
+ * @returns {{muted: boolean, volume: number}}
+ */
+function normalizeAudio(mutedRaw, volumeRaw, fallback) {
+  const base = fallback && typeof fallback === 'object' ? fallback : { muted: true, volume: 60 };
+  const muted = typeof mutedRaw === 'boolean' ? mutedRaw : Boolean(base.muted);
+  const num = Number(volumeRaw);
+  const volume = Number.isFinite(num) ? Math.round(Math.min(100, Math.max(0, num)))
+    : (Number.isFinite(Number(base.volume)) ? Number(base.volume) : 60);
+  return { muted, volume };
+}
+
+/** HTML 壁纸的声音适配脚本：统一接管页面内现有/后续创建的 video/audio 元素。 */
+function htmlAudioScript(muted, volume) {
+  const level = clampAudioVolume(volume) / 100;
+  return `(function(){try{
+var muted=${muted ? 'true' : 'false'}, volume=${level};
+function apply(el){try{el.muted=muted;el.volume=volume;}catch(e){}}
+function all(){var list=document.querySelectorAll('video,audio');for(var i=0;i<list.length;i++)apply(list[i]);}
+all();
+if(!window.__buddyWallpaperAudioObserver){
+window.__buddyWallpaperAudioObserver=new MutationObserver(function(){all();});
+try{window.__buddyWallpaperAudioObserver.observe(document.documentElement||document,{childList:true,subtree:true});}catch(e){}
+}
+window.__buddyWallpaperAudio=function(nextMuted,nextVolume){
+if(typeof nextMuted==='boolean')muted=nextMuted;
+if(Number.isFinite(Number(nextVolume)))volume=Math.min(1,Math.max(0,Number(nextVolume)/100));
+all();
+};
+}catch(e){}})();`;
+}
+
+function clampAudioVolume(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.round(Math.min(100, Math.max(0, num))) : 60;
 }
 
 /** 把属性编码成 URL 安全的 base64（供视频播放器 query 传递）。 */
@@ -176,7 +217,9 @@ function createWallpaperService(deps = {}) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        devTools: false
+        devTools: false,
+        // v4.1.0：壁纸窗不接收用户手势（嵌入桌面层），必须允许带声音自动播放。
+        autoplayPolicy: 'no-user-gesture-required'
       }
     });
     // 壁纸页不允许导航到别处、不允许弹窗。
@@ -222,30 +265,48 @@ function createWallpaperService(deps = {}) {
     }
 
     const properties = normalizeProperties(payload.properties);
+    // v4.1.0：声音优先取本次调用显式传入，否则沿用已持久化配置；应用壁纸不改变用户音量习惯。
+    const persisted = store.getSettings().wallpaper || {};
+    const audio = normalizeAudio(
+      Object.prototype.hasOwnProperty.call(payload, 'muted') ? payload.muted : persisted.muted,
+      Object.prototype.hasOwnProperty.call(payload, 'volume') ? payload.volume : persisted.volume,
+      persisted
+    );
     const target = createWindow();
     if (mode === 'html') {
       // v4.0.0：WE 网页壁纸通过 window.wallpaperPropertyListener 接收自定义属性。
-      // 桌宠没有 WE 引擎，这里在页面就绪后模拟一次下发；CSP 拦截时仅属性不生效，壁纸照常显示。
+      // v4.1.0：同时接管页面内 video/audio 元素的声音（含后续动态创建的节点）。
       const keys = Object.keys(properties);
+      const parts = [];
       if (keys.length) {
         const weProps = {};
         for (const key of keys) weProps[key] = { value: properties[key] };
         const payloadJs = JSON.stringify(weProps);
-        const script = `(function(){try{var l=window.wallpaperPropertyListener;if(!l)return;`
+        parts.push(`(function(){try{var l=window.wallpaperPropertyListener;if(!l)return;`
           + `if(typeof l.applyUserProperties==='function')l.applyUserProperties(${payloadJs});`
-          + `else if(typeof l.applyGeneralProperties==='function')l.applyGeneralProperties(${payloadJs});}catch(e){}})();`;
-        target.webContents.once('did-finish-load', () => {
-          try {
-            const pending = target.webContents.executeJavaScript(script);
-            if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-          } catch { /* 属性下发失败不影响壁纸本体 */ }
-        });
+          + `else if(typeof l.applyGeneralProperties==='function')l.applyGeneralProperties(${payloadJs});}catch(e){}})();`);
       }
+      parts.push(htmlAudioScript(audio.muted, audio.volume));
+      // 注入桩可能没有完整的 webContents 接口；缺失时跳过下发，不影响壁纸本体。
+      try {
+        if (target.webContents && typeof target.webContents.once === 'function') {
+          target.webContents.once('did-finish-load', () => {
+            try {
+              const pending = target.webContents.executeJavaScript(parts.join('\n'));
+              if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+            } catch { /* 属性/声音下发失败不影响壁纸本体 */ }
+          });
+        }
+      } catch { /* 事件注册失败不影响壁纸本体 */ }
       // 用户 HTML 直接作为页面加载：完全保留其交互与联网能力（如天气壁纸）。
       target.loadFile(filePath);
     } else {
-      // 视频走内置播放器页（同目录 file:// 权限），query 携带视频地址与可选属性。
-      const query = { src: pathToFileURL(filePath).href };
+      // 视频走内置播放器页（同目录 file:// 权限），query 携带地址、声音与 WE 属性。
+      const query = {
+        src: pathToFileURL(filePath).href,
+        muted: audio.muted ? '1' : '0',
+        volume: String(audio.volume)
+      };
       const encoded = encodeProperties(properties);
       if (encoded) query.props = encoded;
       target.loadFile(WALLPAPER_PAGE, { query });
@@ -300,8 +361,8 @@ function createWallpaperService(deps = {}) {
       }
     });
 
-    store.setSettings({ wallpaper: { mode, path: filePath, properties } });
-    emit(IPC.WALLPAPER_CHANGED, { mode, path: filePath, active: true });
+    store.setSettings({ wallpaper: { mode, path: filePath, properties, muted: audio.muted, volume: audio.volume } });
+    emit(IPC.WALLPAPER_CHANGED, { mode, path: filePath, active: true, audio });
     // 用户主动应用壁纸：重置自动重建计数。
     rebuildCount = 0;
     // 桌面重建看门狗：壁纸窗被系统连带销毁时自动重挂。
@@ -321,7 +382,10 @@ function createWallpaperService(deps = {}) {
         store.setSettings({ wallpaper: { mode: 'off', path: '' } });
         return { restored: false, mode: 'off', path: '' };
       }
-      setWallpaper({ mode: current.mode, path: current.path, properties: current.properties });
+      setWallpaper({
+        mode: current.mode, path: current.path, properties: current.properties,
+        muted: current.muted, volume: current.volume
+      });
       return { restored: true, mode: current.mode, path: current.path };
     } catch {
       return { restored: false, mode: 'off', path: '' };
@@ -340,13 +404,53 @@ function createWallpaperService(deps = {}) {
         const current = store.getSettings().wallpaper;
         if (!current || current.mode === 'off' || !current.path) return;
         if (win && !win.isDestroyed()) return;
-        setWallpaper({ mode: current.mode, path: current.path, properties: current.properties });
+        setWallpaper({
+        mode: current.mode, path: current.path, properties: current.properties,
+        muted: current.muted, volume: current.volume
+      });
       } catch {
         /* 本轮失败下一轮重试；日志由 attach 记录。 */
       }
     }, watchdogIntervalMs);
     // 不阻止进程退出。
     if (watchdogTimer.unref) watchdogTimer.unref();
+  }
+
+  /**
+   * v4.1.0：实时切换壁纸声音（静音 / 音量），不重建壁纸窗、不切壁纸。
+   * 视频壁纸走播放器全局函数，HTML 壁纸走注入脚本；两者都带兜底遍历媒体节点。
+   * @param {{muted?: boolean, volume?: number}} payload 声音设置（可只传其中一个）
+   * @returns {{muted: boolean, volume: number}} 生效后的设置
+   */
+  function setAudio(payload = {}) {
+    const persisted = store.getSettings().wallpaper || {};
+    const audio = normalizeAudio(
+      Object.prototype.hasOwnProperty.call(payload, 'muted') ? payload.muted : persisted.muted,
+      Object.prototype.hasOwnProperty.call(payload, 'volume') ? payload.volume : persisted.volume,
+      persisted
+    );
+    store.setSettings({ wallpaper: { muted: audio.muted, volume: audio.volume } });
+
+    if (win && !win.isDestroyed() && persisted.mode && persisted.mode !== 'off') {
+      try {
+        const level = audio.volume / 100;
+        const flag = audio.muted ? 'true' : 'false';
+        const script = `(function(){try{if(typeof window.__buddyWallpaperAudio==='function'){`
+          + `window.__buddyWallpaperAudio(${flag},${level});}else{`
+          + `var list=document.querySelectorAll('video,audio');for(var i=0;i<list.length;i++){`
+          + `try{list[i].muted=${flag};list[i].volume=${level};}catch(e){}}}}catch(e){}})();`;
+        const pending = win.webContents.executeJavaScript(script);
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      } catch { /* 实时下发失败不影响持久化，下次重建自动生效 */ }
+    }
+
+    emit(IPC.WALLPAPER_CHANGED, {
+      mode: persisted.mode || 'off',
+      path: persisted.path || '',
+      active: Boolean(win && !win.isDestroyed()),
+      audio
+    });
+    return audio;
   }
 
   /** 应用退出前清理。 */
@@ -360,6 +464,7 @@ function createWallpaperService(deps = {}) {
 
   return {
     setWallpaper,
+    setAudio,
     restore,
     dispose,
     /** @returns {boolean} 壁纸窗是否存活 */

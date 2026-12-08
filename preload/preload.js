@@ -83,6 +83,8 @@ const IPC = Object.freeze({
   WALLPAPER_PICK: 'wallpaper:pick',
   WALLPAPER_SET: 'wallpaper:set',
   WALLPAPER_CHANGED: 'wallpaper:changed',
+  // v4.1.0：视频壁纸声音实时切换
+  WALLPAPER_AUDIO: 'wallpaper:audio',
   // v4.0.0（与 main/constants.js 镜像）
   WE_WALLPAPER_SCAN: 'we-wallpaper:scan',
   // —— 音乐功能增量：本地音乐库（均为请求）——
@@ -267,6 +269,8 @@ const buddyAPI = Object.freeze({
   // 壁纸：选择文件、应用壁纸、订阅变化
   wallpaperPick: (kind) => invoke(IPC.WALLPAPER_PICK, { kind }),
   wallpaperSet: (payload) => invoke(IPC.WALLPAPER_SET, payload || {}),
+  // v4.1.0：视频壁纸声音开关 / 音量（实时生效）
+  wallpaperAudio: (payload) => invoke(IPC.WALLPAPER_AUDIO, payload || {}),
   // v4.0.0：扫描本机 WE 创意工坊壁纸（只读）
   weWallpaperScan: () => invoke(IPC.WE_WALLPAPER_SCAN),
   onWallpaperChanged: (callback) => on(IPC.WALLPAPER_CHANGED, callback),

@@ -1,10 +1,11 @@
 /**
- * 内置视频壁纸播放器 v4.0.0：
- *  - 从 ?src= 读取视频地址，静音循环铺满全屏；
+ * 内置视频壁纸播放器 v4.1.0：
+ *  - 从 ?src= 读取视频地址，循环铺满全屏；从 ?muted= / ?volume= 读取声音设置；
  *  - 从 ?props= （URL 安全 base64 JSON）读取 Wallpaper Engine 壁纸的自定义属性，
- *    按属性名启发式映射为播放速度 / 对齐 / 位置 / 翻转 / 滤镜 / 主题配色等通用参数。
+ *    按属性名启发式映射为播放速度 / 对齐 / 位置 / 翻转 / 滤镜 / 主题配色 / 音量。
+ *  - 暴露 window.__buddyWallpaperAudio(muted, volume) 供主进程实时切换，不重建壁纸。
  *
- * 说明：这里只适配「通用视觉参数」。WE 场景壁纸（scene.pkg）依赖 WE 私有渲染器，
+ * 说明：这里适配 WE 视频壁纸的通用参数；WE 场景壁纸（scene.pkg）依赖私有渲染器，
  * 桌宠不解析也不模拟；其专有属性（X-Ray、粒子、图片筛选器等）无法在此生效。
  * 本页面无 CSP 限制，允许内联 style。
  */
@@ -14,6 +15,34 @@ const errorTip = document.getElementById('error-tip');
 
 const params = new URLSearchParams(window.location.search);
 const src = params.get('src') || '';
+
+/** v4.1.0：声音状态。muted=true 默认不打扰桌面；volume 为 0-100。 */
+let muted = params.get('muted') === '1';
+let volume = params.has('volume') && Number.isFinite(Number(params.get('volume')))
+  ? clamp(Number(params.get('volume')), 0, 100)
+  : 60;
+
+/** 把 0-1 比例或 0-100 数值统一成 0-100 音量。 */
+function normalizeVolume(num) {
+  if (!Number.isFinite(num)) return null;
+  return clamp(num >= 0 && num <= 1 ? num * 100 : num, 0, 100);
+}
+
+/** 应用声音到 <video>。 */
+function applyAudio() {
+  video.muted = muted;
+  video.volume = volume / 100;
+}
+
+/** 主进程实时调用：只改声音，不重设 src。 */
+window.__buddyWallpaperAudio = function (nextMuted, nextVolume) {
+  if (typeof nextMuted === 'boolean') muted = nextMuted;
+  const target = normalizeVolume(Number(nextVolume));
+  if (target != null) volume = target;
+  applyAudio();
+};
+
+applyAudio();
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -42,7 +71,18 @@ function applyProperties(props) {
     const id = key.toLowerCase();
     const num = Number(value);
     const text = String(value == null ? '' : value).toLowerCase();
-    if (id.includes('rate') || id.includes('speed')) {
+    // v4.1.0：WE 的 volume 属性（0-1 比例或 0-100 数值）直接驱动播放器音量。
+    if (id.includes('volume') || id.includes('音量') || id.includes('sound') || id.includes('声音')) {
+      if (typeof value === 'boolean') muted = !value;
+      else if (text === 'true') muted = false;
+      else if (text === 'false') muted = true;
+      else {
+        const target = normalizeVolume(num);
+        if (target != null) volume = target;
+      }
+    } else if (id.includes('mute') || id.includes('静音')) {
+      muted = value === true || value === 1 || text === 'true' || text === '1';
+    } else if (id.includes('rate') || id.includes('speed')) {
       if (Number.isFinite(num) && num > 0 && num <= 16) video.playbackRate = num;
     } else if (id.includes('flip') || id.includes('mirror')) {
       flip = value === true || value === 1 || text === 'true' || text === '1';
@@ -76,6 +116,7 @@ function applyProperties(props) {
 }
 
 applyProperties(decodeProps(params.get('props')));
+applyAudio();
 
 if (src) {
   video.src = src;

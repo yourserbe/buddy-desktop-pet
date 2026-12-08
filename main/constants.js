@@ -83,6 +83,8 @@ const IPC = Object.freeze({
   WALLPAPER_PICK: 'wallpaper:pick',
   WALLPAPER_SET: 'wallpaper:set',
   WALLPAPER_CHANGED: 'wallpaper:changed',
+  // v4.1.0：视频壁纸声音开关 / 音量（实时生效，不重建壁纸窗）
+  WALLPAPER_AUDIO: 'wallpaper:audio',
   // v4.0.0：自动扫描本机 Wallpaper Engine 创意工坊壁纸（只读，不启动 WE）
   WE_WALLPAPER_SCAN: 'we-wallpaper:scan',
   // —— 音乐功能增量：本地音乐库（均为请求；音频经 buddy://music/<id> 协议供给）——
@@ -481,7 +483,10 @@ function createDefaultSettings() {
       mode: 'off',
       path: '',
       properties: {},
-      weRoots: []
+      weRoots: [],
+      // v4.1.0：视频壁纸声音。默认静音（不打扰桌面），音量 0-100。
+      muted: true,
+      volume: 60
     },
     // 定制增量：主题配置缺省补齐（旧配置缺字段自动补默认）。
     theme: {

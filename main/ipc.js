@@ -1902,6 +1902,9 @@ function registerAll(deps = {}) {
   // 应用壁纸：wallpaper 服务负责校验、建窗、持久化与广播。
   handle(IPC.WALLPAPER_SET, (payload) => wallpaperService(deps).setWallpaper(payload || {}));
 
+  // v4.1.0：视频壁纸声音实时切换（只改当前壁纸窗，不重建、不切壁纸）。
+  handle(IPC.WALLPAPER_AUDIO, (payload) => wallpaperService(deps).setAudio(payload || {}));
+
   // v4.0.0：扫描本机 Wallpaper Engine 创意工坊壁纸（纯只读，不启动 WE、不改动 WE 文件）。
   // Steam 安装路径优先从注册表补，盘符 / libraryfolders.vdf / 用户自定义目录由服务层兜底。
   handle(IPC.WE_WALLPAPER_SCAN, () => {

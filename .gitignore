@@ -4,6 +4,7 @@ dist-*/
 win-unpacked/
 build/
 *.log
+_test_out.txt
 npm-debug.log*
 .DS_Store
 Thumbs.db
@@ -28,6 +29,7 @@ test-file-interaction-*/
 # 桌面嵌入 / 壁纸测试泄漏的临时存储目录（历史遗留：清理用裸前缀而非 mkdtemp 目录）
 test/embed-store-*/
 test/wallpaper-store-*/
+test/wallpaper-audio-store-*/
 # 其余单测泄漏：剪切板输出、游戏下载失败、工具输出、伪造 PE 样本
 test/cutout-out-*/
 test/game-dl-*/

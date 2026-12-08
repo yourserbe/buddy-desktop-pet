@@ -1259,6 +1259,15 @@ button.set-row:hover { background: #f7f7fa; }
 .app-wallpaper .wallpaper-preview-sliders { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .app-wallpaper .wallpaper-preview-sliders label { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--wg-ink); }
 .app-wallpaper .wallpaper-preview-sliders input { flex: 1; accent-color: #4fb6e6; }
+.app-wallpaper .wallpaper-preview-sliders input[type="checkbox"] { flex: 0 0 auto; }
+.app-wallpaper .wallpaper-preview-sliders .wallpaper-audio-row b { font-weight: 600; color: #2b6cb0; min-width: 32px; text-align: right; }
+/* v4.1.0：壁纸声音快捷控制条 */
+.app-wallpaper .wallpaper-sound-bar { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 6px 8px; border: 1px solid var(--wg-line); border-radius: 8px; background: #f4faff; font-size: 10px; color: #3d5368; }
+.app-wallpaper .wallpaper-sound-bar button { flex: 0 0 auto; border: 1px solid var(--wg-line); border-radius: 6px; padding: 3px 8px; background: #fff; color: #1f6f9c; font-size: 9.5px; }
+.app-wallpaper .wallpaper-sound-bar button:hover { background: #eaf6ff; }
+.app-wallpaper .wallpaper-sound-bar input[type="range"] { flex: 1; min-width: 0; accent-color: #4fb6e6; }
+.app-wallpaper .wallpaper-sound-bar span { flex: 0 0 34px; text-align: right; color: #2b6cb0; }
+.app-wallpaper .wallpaper-sound-bar.is-disabled { opacity: .5; }
 .app-wallpaper .wallpaper-preview-note { font-size: 9px; color: #b4791f; background: #fff8e8; border: 1px solid #f2e2bd; border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
 .app-wallpaper .wallpaper-apply { width: 100%; border: 0; border-radius: 8px; padding: 9px; background: linear-gradient(90deg, #7fd4f5, #4fb6e6); color: #08243a; font-size: 11px; font-weight: 700; }
 .app-wallpaper .wallpaper-actions { display: flex; gap: 6px; padding: 9px 12px; border-top: 1px solid var(--wg-line); }

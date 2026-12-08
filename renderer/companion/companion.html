@@ -488,10 +488,16 @@
               <div class="wallpaper-preview-sliders">
                 <label>亮度 <input type="range" id="wallpaper-brightness" min="0.3" max="2" step="0.05" value="1" /></label>
                 <label>速度 <input type="range" id="wallpaper-speed" min="0.25" max="4" step="0.25" value="1" /></label>
+                <label class="wallpaper-audio-row"><input type="checkbox" id="wallpaper-preview-mute" /> 静音 <input type="range" id="wallpaper-preview-volume" min="0" max="100" step="1" value="60" /><b id="wallpaper-preview-volume-value">60%</b></label>
               </div>
               <p class="wallpaper-preview-note" id="wallpaper-preview-note">预览调节，不作用于桌面</p>
               <button class="wallpaper-apply" id="wallpaper-apply" type="button">应用到桌面</button>
             </div>
+          </div>
+          <div class="wallpaper-sound-bar" id="wallpaper-sound-bar">
+            <button type="button" id="wallpaper-sound-toggle">取消静音</button>
+            <input type="range" id="wallpaper-sound-volume" min="0" max="100" step="1" value="60" title="壁纸音量" />
+            <span id="wallpaper-sound-value">60%</span>
           </div>
           <div class="wallpaper-actions">
             <button type="button" id="wallpaper-add-html">＋ 添加网页壁纸</button>

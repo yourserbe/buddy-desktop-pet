@@ -85,6 +85,22 @@ function normalizeWeRoots(raw) {
 }
 
 /**
+ * v4.1.0：归一化壁纸声音设置。muted 只接受布尔；volume 截断为 0-100 整数。
+ * @param {unknown} mutedRaw 原始静音标志
+ * @param {unknown} volumeRaw 原始音量
+ * @param {object} fallback 默认值
+ * @returns {{muted: boolean, volume: number}}
+ */
+function normalizeWallpaperAudio(mutedRaw, volumeRaw, fallback) {
+  const base = fallback && typeof fallback === 'object' ? fallback : { muted: true, volume: 60 };
+  const muted = typeof mutedRaw === 'boolean' ? mutedRaw : Boolean(base.muted);
+  const num = Number(volumeRaw);
+  const volume = Number.isFinite(num) ? Math.round(Math.min(100, Math.max(0, num)))
+    : (Number.isFinite(Number(base.volume)) ? Number(base.volume) : 60);
+  return { muted, volume };
+}
+
+/**
  * v4.0.0：归一化实时延迟悬浮条位置。只接受有限整数坐标，越界回落到默认。
  * @param {unknown} raw 原始位置
  * @param {object} fallback 默认值
@@ -364,7 +380,9 @@ function createStore(userDataDir) {
         path: typeof wallpaper.path === 'string' ? wallpaper.path : '',
         // v4.0.0：WE 壁纸属性与额外扫描目录必须随配置持久化，旧配置自动补空。
         properties: normalizeWallpaperProperties(wallpaper.properties),
-        weRoots: normalizeWeRoots(wallpaper.weRoots)
+        weRoots: normalizeWeRoots(wallpaper.weRoots),
+        // v4.1.0：视频壁纸声音（旧配置默认静音 60%）。
+        ...normalizeWallpaperAudio(wallpaper.muted, wallpaper.volume, defaults.wallpaper)
       },
       // 音乐增量：本地音乐文件夹白名单（旧配置缺段自动补空）+ 歌单（本地/在线收藏）。
       music: {
@@ -495,6 +513,19 @@ function createStore(userDataDir) {
       }
       if (Object.prototype.hasOwnProperty.call(patch.wallpaper, 'weRoots')) {
         next.wallpaper.weRoots = normalizeWeRoots(patch.wallpaper.weRoots);
+      }
+      // v4.1.0：声音字段单独归一化，避免漏字段时把当前值重置成默认。
+      if (Object.prototype.hasOwnProperty.call(patch.wallpaper, 'muted')
+        || Object.prototype.hasOwnProperty.call(patch.wallpaper, 'volume')) {
+        const audio = normalizeWallpaperAudio(
+          Object.prototype.hasOwnProperty.call(patch.wallpaper, 'muted')
+            ? patch.wallpaper.muted : current.wallpaper.muted,
+          Object.prototype.hasOwnProperty.call(patch.wallpaper, 'volume')
+            ? patch.wallpaper.volume : current.wallpaper.volume,
+          current.wallpaper
+        );
+        next.wallpaper.muted = audio.muted;
+        next.wallpaper.volume = audio.volume;
       }
     }
     // 音乐白名单合并：dirs 必须是非空字符串数组（上限 10）；playlists 全量归一化。

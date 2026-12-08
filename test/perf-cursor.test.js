@@ -399,7 +399,7 @@ test('PERF-SAFE-3 穿透判定不得新增请求通道（IPC 总量契约）', (
   // v3.7.1：新增 2 个**推送**通道（pet:passthrough-refresh、updater:event）+
   // 1 个更新请求通道（updater:action）。推送通道不在 ipc.registerAll 的 handle 注册里，
   // 因此不增加请求面；请求面只多了 1 个白名单动作通道。
-  assert.equal(Object.values(constants.IPC).length, 106, 'IPC 通道总量应为 106（v4.0.0 新增网络检测与 WE 壁纸扫描）');
+  assert.equal(Object.values(constants.IPC).length, 107, 'IPC 通道总量应为 107（v4.0.0 新增 2 通道 + v4.1.0 壁纸声音）');
   assert.ok(PET_SOURCE.includes('petMouseIgnore'), '必须复用既有 petMouseIgnore 通道');
   assert.ok(!PET_SOURCE.includes('petMousePass'), '不得新增穿透请求通道');
   // 新增的必须只是推送，不能变成渲染层可主动调用的请求。

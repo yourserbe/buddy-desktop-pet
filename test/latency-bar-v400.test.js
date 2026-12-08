@@ -221,9 +221,9 @@ test('IPC bar:* 动作只操作窗口与本地设置，未知动作走白名单�
 
 test('v4.0.0 静态契约：渲染层零 ipcRenderer / 零 fetch，两页面 CSP 关闭外连', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '4.0.0');
+  assert.equal(pkg.version, '4.1.0');
   assert.equal(pkg.author, '胡航 (Hu Hang)');
-  assert.ok(read('renderer/companion/companion.js').includes("APP_VERSION = '4.0.0'"));
+  assert.ok(read('renderer/companion/companion.js').includes("APP_VERSION = '4.1.0'"));
   const bar = read('renderer/latency-bar/latency-bar.js');
   const tool = read('renderer/network-tool/network-tool.js');
   for (const [name, source] of [['latency-bar.js', bar], ['network-tool.js', tool]]) {
