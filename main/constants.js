@@ -216,7 +216,10 @@ const DRAG_THRESHOLD = 5;
 // main/windows.js 解构拿到 undefined，setInterval(fn, undefined) 会被 Node 当成 1ms，
 // 实测以 ~99Hz（约 10ms）驱动 setPosition，比设计值快近一倍，与系统光标渲染争抢，
 // 是「拖拽时光标发飘 / 桌宠卡顿」的直接来源。导出后必须由 test/perf-cursor.test.js 把守。
-const DRAG_TICK_MS = 16;
+// v3.9.0：拖拽跟随从 16ms（≈60Hz）降到 24ms（≈42Hz）。透明置顶窗每次
+// setPosition 都会触发 Windows 桌面图层重合成；高频跟随与「鼠标发涩」
+// 正相关，降低节拍后跟手观感基本不变，系统合成压力明显下降。
+const DRAG_TICK_MS = 24;
 // 拖拽节拍的合法区间：低于 8ms 属于无效高频（历史缺陷值），高于 33ms 会明显掉帧。
 const DRAG_TICK_MIN_MS = 8;
 const DRAG_TICK_MAX_MS = 33;

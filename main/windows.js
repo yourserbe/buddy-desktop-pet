@@ -47,6 +47,15 @@ const PET_URL = 'buddy://app/pet/pet.html';
 const PANEL_URL = 'buddy://app/panel/panel.html';
 /** 加速悬浮球页面（v3.8.0）。 */
 const BOOST_BALL_URL = 'buddy://app/boost-ball/boost-ball.html';
+/**
+ * 悬浮球逻辑尺寸（DIP，与创建窗口和页面 CSS 一致）。
+ *
+ * v3.9.0：实测 150% 缩放下每次 setPosition 都会让 getBounds().width 因 DPI
+ * 取整漂移 +1 DIP，拖动几十帧后窗口宽度从 72 膨胀到 140+，贴边判定误以为
+ * 窗口很宽，于是向右拖时球体提前停在离屏幕右边一百多像素的位置。
+ * 贴边计算必须用这个固定尺寸，不能读漂移中的 getBounds()。
+ */
+const BOOST_BALL_SIZE = 72;
 /** 进程管理小窗（v3.8.1）。 */
 const TASK_MANAGER_URL = 'buddy://app/task-manager/task-manager.html';
 /** 漫剧下载进度独立小窗（v3.8.2）。 */
@@ -92,7 +101,7 @@ const INT32_MIN = -2147483648;
 const INT32_MAX = 2147483647;
 let lastSetPositionWarnAt = 0;
 
-function safeSetPosition(win, x, y, label = '') {
+function safeSetPosition(win, x, y, label = '', fixedSize = null) {
   if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return false;
   const nx = Math.round(Number(x));
   const ny = Math.round(Number(y));
@@ -107,7 +116,13 @@ function safeSetPosition(win, x, y, label = '') {
     return false;
   }
   try {
-    win.setPosition(nx, ny);
+    // 悬浮球专用：分数缩放下 setPosition 会让透明无边框窗宽度每次漂移，
+    // 用 setBounds 同帧锁死 72×72，避免「看不见的透明矩形吞点击」。
+    if (fixedSize && typeof win.setBounds === 'function') {
+      win.setBounds({ x: nx, y: ny, width: fixedSize, height: fixedSize });
+    } else {
+      win.setPosition(nx, ny);
+    }
     return true;
   } catch (error) {
     const now = Date.now();
@@ -294,6 +309,9 @@ function createWindowManager() {
       show: false,
       webPreferences: webPreferences()
     });
+    // 锁死尺寸：阻止 setPosition 在分数缩放下把透明无边框窗越撑越宽。
+    boostBallWindow.setMinimumSize(BOOST_BALL_SIZE, BOOST_BALL_SIZE);
+    boostBallWindow.setMaximumSize(BOOST_BALL_SIZE, BOOST_BALL_SIZE);
     boostBallWindow.loadURL(BOOST_BALL_URL);
     boostBallWindow.on('closed', () => {
       boostDragStop();
@@ -439,11 +457,11 @@ function createWindowManager() {
     const win = getBoostBallWindow();
     if (!win) return;
     const [x, y] = win.getPosition();
-    const bounds = win.getBounds();
     const workArea = getWorkAreaForPoint(x, y);
-    const nextX = clamp(Math.round(x + (Number(dx) || 0)), workArea.x, workArea.x + workArea.width - bounds.width);
-    const nextY = clamp(Math.round(y + (Number(dy) || 0)), workArea.y, workArea.y + workArea.height - bounds.height);
-    if (nextX !== x || nextY !== y) safeSetPosition(win, nextX, nextY, 'moveBoostBall');
+    // 固定逻辑尺寸：不读 getBounds()，避免缩放取整漂移把可移动范围越缩越小。
+    const nextX = clamp(Math.round(x + (Number(dx) || 0)), workArea.x, workArea.x + workArea.width - BOOST_BALL_SIZE);
+    const nextY = clamp(Math.round(y + (Number(dy) || 0)), workArea.y, workArea.y + workArea.height - BOOST_BALL_SIZE);
+    if (nextX !== x || nextY !== y) safeSetPosition(win, nextX, nextY, 'moveBoostBall', BOOST_BALL_SIZE);
   }
 
   /** 停止悬浮球拖拽跟随（幂等）。 */
@@ -485,12 +503,11 @@ function createWindowManager() {
       const [x, y] = ball.getPosition();
       if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
       const workArea = getWorkAreaForPoint(x, y);
-      const size = ball.getBounds();
       const nextX = clamp(Math.round(point.x - boostDragOrigin.offsetX),
-        workArea.x, workArea.x + workArea.width - size.width);
+        workArea.x, workArea.x + workArea.width - BOOST_BALL_SIZE);
       const nextY = clamp(Math.round(point.y - boostDragOrigin.offsetY),
-        workArea.y, workArea.y + workArea.height - size.height);
-      if (nextX !== x || nextY !== y) safeSetPosition(ball, nextX, nextY, 'boostDrag');
+        workArea.y, workArea.y + workArea.height - BOOST_BALL_SIZE);
+      if (nextX !== x || nextY !== y) safeSetPosition(ball, nextX, nextY, 'boostDrag', BOOST_BALL_SIZE);
     }, DRAG_TICK_SAFE_MS);
     if (typeof boostDragTimer.unref === 'function') boostDragTimer.unref();
     return { started: true };

@@ -49,8 +49,11 @@ test('PERF-DRAG-1 DRAG_TICK_MS 必须真正导出（历史缺陷：未导出导�
   assert.ok(Number.isFinite(tick), `DRAG_TICK_MS 必须是有限数值（实际 ${constants.DRAG_TICK_MS}）`);
   assert.ok(tick >= constants.DRAG_TICK_MIN_MS && tick <= constants.DRAG_TICK_MAX_MS,
     `DRAG_TICK_MS 必须在 [${constants.DRAG_TICK_MIN_MS}, ${constants.DRAG_TICK_MAX_MS}] 内（实际 ${tick}）`);
-  // 16ms ≈ 60Hz，与主流显示器刷新率对齐；不得再退回 12ms 以下的失控高频。
-  assert.equal(tick, 16, '拖拽节拍应与 60Hz 刷新率对齐（16ms）');
+  // v3.9.0：16ms（60Hz）会让透明置顶窗每帧 setPosition、反复触发桌面重合成，
+  // 实测与「鼠标发涩」正相关；降到 24ms（≈42Hz）仍跟手，但系统压力明显更低。
+  // 下限保护：不得退回 12ms 以下的失控高频；上限保护：不得慢到肉眼可感知掉帧。
+  assert.ok(tick >= 24 && tick <= 32,
+    `拖拽节拍应落在 24~32ms（约 30~42Hz），实际 ${tick}`);
 });
 
 test('PERF-DRAG-2 windows.js 拖拽定时器必须用钳制后的安全节拍，不得直接用可能为 undefined 的常量', () => {
@@ -871,3 +874,37 @@ test('PERF-DEBOUNCE-4 去抖不得吃掉正常穿透：停留足够久仍必须�
   assert.equal(h.ignoreCalls.length, settledAt, '收敛后不得继续翻转');
 });
 
+
+test('PERF-BOOST-DRAG-1 悬浮球贴边必须用固定逻辑尺寸，不得读漂移的 getBounds()', () => {
+  // v3.8.9 实测：150% 缩放下每次 setPosition 都让无边框透明窗宽度 +1 DIP，
+  // 拖动几十帧后窗口从 72 膨胀到 140+，向右拖会提前卡在离屏幕边缘很远的位置。
+  const src = WINDOWS_SOURCE;
+  assert.ok(/const BOOST_BALL_SIZE\s*=\s*72/.test(src),
+    '必须定义与页面 CSS 一致的固定逻辑尺寸 72');
+  assert.ok(/boostBallWindow\.setMinimumSize\(BOOST_BALL_SIZE, BOOST_BALL_SIZE\)/.test(src)
+    && /boostBallWindow\.setMaximumSize\(BOOST_BALL_SIZE, BOOST_BALL_SIZE\)/.test(src),
+    '悬浮球窗口必须用 min/max size 锁死尺寸');
+  assert.ok(/workArea\.x \+ workArea\.width - BOOST_BALL_SIZE/.test(src),
+    '右边界 clamp 必须使用固定尺寸，不得使用 getBounds().width');
+  assert.ok(/safeSetPosition\(ball, nextX, nextY, 'boostDrag', BOOST_BALL_SIZE\)/.test(src),
+    '拖拽每次写入位置时必须同时锁死 72×72');
+  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: fixedSize, height: fixedSize \}\)/.test(src),
+    'safeSetPosition 收到 fixedSize 时必须走 setBounds，避免 setPosition 的 DPI 取整漂移');
+});
+
+test('PERF-BOOST-DRAG-1 悬浮球贴边必须用固定逻辑尺寸，不得读漂移的 getBounds()', () => {
+  // v3.8.9 实测：150% 缩放下每次 setPosition 都让无边框透明窗宽度 +1 DIP，
+  // 拖动几十帧后窗口从 72 膨胀到 140+，向右拖会提前卡在离屏幕边缘很远的位置。
+  const src = WINDOWS_SOURCE;
+  assert.ok(/const BOOST_BALL_SIZE\s*=\s*72/.test(src),
+    '必须定义与页面 CSS 一致的固定逻辑尺寸 72');
+  assert.ok(/boostBallWindow\.setMinimumSize\(BOOST_BALL_SIZE, BOOST_BALL_SIZE\)/.test(src)
+    && /boostBallWindow\.setMaximumSize\(BOOST_BALL_SIZE, BOOST_BALL_SIZE\)/.test(src),
+    '悬浮球窗口必须用 min/max size 锁死尺寸');
+  assert.ok(/workArea\.x \+ workArea\.width - BOOST_BALL_SIZE/.test(src),
+    '右边界 clamp 必须使用固定尺寸，不得使用 getBounds().width');
+  assert.ok(/safeSetPosition\(ball, nextX, nextY, 'boostDrag', BOOST_BALL_SIZE\)/.test(src),
+    '拖拽每次写入位置时必须同时锁死 72×72');
+  assert.ok(/win\.setBounds\(\{ x: nx, y: ny, width: fixedSize, height: fixedSize \}\)/.test(src),
+    'safeSetPosition 收到 fixedSize 时必须走 setBounds，避免 setPosition 的 DPI 取整漂移');
+});

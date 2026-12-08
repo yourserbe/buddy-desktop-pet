@@ -419,7 +419,10 @@ var CVP=$('particles'), CTX=CVP.getContext('2d'), PTS=[], RAF=null, LAST_FRAME=0
 // 现在降到 12fps（粒子观感几乎无差别）并加两道闸：
 //   ① 页面不可见 / 窗口被完全遮挡时彻底停掉 rAF 循环；
 //   ② 系统开启「减少动态效果」时只画一帧静态粒子，不做持续动画。
-var FRAME_MS=1000/12;
+// v3.9.0：实测 12fps 全屏 clearRect 仍让桌面合成层持续忙（关闭壁纸后
+// GPU 进程 CPU 从约 8s/25s 降到接近 0）。改为 4fps：粒子是背景点缀，
+// 低帧率观感几乎无差别，但桌面刷新/鼠标卡顿显著减少。
+var FRAME_MS=1000/4;
 var PARTICLES_PAUSED=false;
 var REDUCED_MOTION=Boolean(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function resize(){CVP.width=innerWidth;CVP.height=innerHeight;}
