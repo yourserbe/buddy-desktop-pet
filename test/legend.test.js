@@ -71,6 +71,27 @@ test('等级与经验：需求递增、升级与满级封顶', () => {
   assert.equal(capped.stats.maxLevel, DATA.MAX_LEVEL);
 });
 
+test('敌方技能表冻结且所有 Boss 与 45 级以上普通怪配置完整', () => {
+  assert.ok(Object.isFrozen(DATA.ENEMY_SKILLS));
+  for (const sk of Object.values(DATA.ENEMY_SKILLS)) {
+    assert.ok(Object.isFrozen(sk));
+    for (const key of ['id', 'name', 'cd', 'windup', 'radius', 'power', 'color']) assert.ok(sk[key] !== undefined, `${sk.id} 缺 ${key}`);
+    assert.ok(sk.cd > 0 && sk.radius > 0 && sk.power > 0 && /^#[0-9a-f]{6}$/i.test(sk.color));
+  }
+  for (const [id, tpl] of Object.entries(DATA.MONSTERS)) {
+    const ids = tpl.skills || [];
+    if (tpl.rank === 'boss') assert.ok(ids.length >= 1, `${id} Boss 必须有技能`);
+    if (tpl.rank === 'normal' && tpl.lv >= 45) assert.ok(ids.length >= 1, `${id} 高等级普通怪必须有技能`);
+    if (tpl.rank === 'normal' && tpl.lv < 45) assert.equal(ids.length, 0, `${id} 新手普通怪保持简单机制`);
+    for (const skillId of ids) {
+      const sk = DATA.ENEMY_SKILLS[skillId];
+      assert.ok(sk, `${id} 引用了未知技能 ${skillId}`);
+      if (tpl.rank === 'boss') assert.ok(sk.windup >= 1.4 && sk.windup <= 2.2, `${id} Boss 读条应保留手机反应时间`);
+      else assert.ok(sk.windup >= 1.1 && sk.windup <= 1.6, `${id} 普通怪读条应保留手机反应时间`);
+    }
+  }
+});
+
 test('怪物数值随等级单调递增', () => {
   // 同模板倍率下等级越高越强；每张图里最高级怪的生命应高于最低级怪。
   for (const map of DATA.MAPS) {
@@ -527,9 +548,11 @@ const fakeCtx = () => new Proxy({}, {
   set: (t, k, v) => { t[k] = v; return true; }
 });
 
-function makeWorld(save, hooks = {}) {
-  const canvas = { width: 1280, height: 800, getContext: () => fakeCtx() };
-  return globalThis.LG.createWorld({ canvas, getSave: () => save, hooks });
+function makeWorld(save, hooks = {}, random, canvas) {
+  const targetCanvas = canvas || { width: 1280, height: 800, getContext: () => fakeCtx() };
+  const options = { canvas: targetCanvas, getSave: () => save, hooks };
+  if (random) options.random = random;
+  return globalThis.LG.createWorld(options);
 }
 
 function geared(cls, level) {
@@ -543,6 +566,230 @@ function geared(cls, level) {
   save.potions.mp = 20;
   return save;
 }
+
+function enemyCombatWorld(tpl = 'wolfking', canvas) {
+  loadRenderer();
+  const save = geared('warrior', 60);
+  save.settings.autoBattle = false; save.settings.autoSkill = false; save.settings.autoPotion = 0;
+  const logs = []; const announces = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), announce: (m) => announces.push(m), changed() {}, sfx() {}, toast() {} }, () => 0.5, canvas);
+  world.loadMap('activity:sword');
+  world.W.monsters = []; world.W.obstacles = [];
+  const p = world.W.player;
+  p.x = 900; p.y = 500; p.hp = p.maxHp; p.invuln = 0; p.inCamp = false; p.stats.dodge = 0;
+  const m = world.spawnMonster(tpl, p.x + 50, p.y, { isBoss: DATA.MONSTERS[tpl].rank === 'boss' });
+  m.atkTimer = 999; m.skillDelay = 0;
+  p.target = m; p.lock = m;
+  return { world, save, p, m, logs, announces };
+}
+
+test('敌方 Boss 三阶段即时公告并真实提高技能伤害、缩短冷却', () => {
+  const { world, p, m, logs, announces } = enemyCombatWorld('wolfking');
+  p.stats.def = 0; p.stats.dmgRed = 0; // 隔离防御取整，直接验证同一技能的阶段倍率。
+  const id = DATA.MONSTERS.wolfking.skills[0]; const sk = DATA.ENEMY_SKILLS[id];
+  world.update(0.01);
+  assert.equal(m.casting.id, id);
+  world.update(sk.windup);
+  const phaseOneLoss = p.maxHp - p.hp;
+  assert.ok(phaseOneLoss > 0, '一阶段技能必须真实命中');
+  m.hp = m.maxHp * 0.65; m.atkTimer = 999; world.update(0.01);
+  assert.equal(m.phase, 2); assert.equal(world.hud().boss.phaseName, '过载阶段');
+  m.hp = m.maxHp * 0.32; m.atkTimer = 999; world.update(0.01);
+  assert.equal(m.phase, 3); assert.equal(world.hud().boss.phaseName, '终末阶段');
+  p.hp = p.maxHp; m.skillCds[id] = 0; m.skillDelay = 0; m.atkTimer = 999;
+  world.update(0.01); world.update(sk.windup);
+  const phaseThreeLoss = p.maxHp - p.hp;
+  assert.ok(phaseThreeLoss > phaseOneLoss * 1.2, `三阶段倍率应真实生效：${phaseOneLoss} → ${phaseThreeLoss}`);
+  assert.ok(Math.abs(m.skillCds[id] - sk.cd * 0.72) < 0.001, '三阶段冷却倍率应真实生效');
+  assert.ok(logs.some((line) => line.includes('阶段 2/3')) && logs.some((line) => line.includes('阶段 3/3')));
+  assert.ok(announces.some((line) => line.includes('终末阶段')));
+});
+
+test('敌方读条停止普攻，结束时真实命中范围内玩家与召唤兽且不重复结算', () => {
+  const { world, p, m } = enemyCombatWorld('wolfking');
+  const sk = DATA.ENEMY_SKILLS[DATA.MONSTERS.wolfking.skills[0]];
+  world.W.summon = { x: p.x + 5, y: p.y, hp: 5000, maxHp: 5000, atk: 1, atkTimer: 999, face: 1, hit: 0 };
+  world.update(0.01);
+  assert.ok(m.casting && m.casting.duration === sk.windup);
+  const summonHp = world.W.summon.hp;
+  world.update(sk.windup * 0.5);
+  assert.equal(p.hp, p.maxHp, '读条期间不得穿插普通攻击');
+  assert.equal(world.W.summon.hp, summonHp);
+  world.update(sk.windup * 0.5 + 0.01);
+  assert.ok(p.hp < p.maxHp, '读条结束应通过 calcDamage/damagePlayer 扣血');
+  assert.ok(world.W.summon.hp < summonHp, '范围内召唤兽也应受伤');
+  assert.equal(m.casting, null);
+  const hits = world.W.texts.filter((t) => /^-\d/.test(t.text)).length;
+  world.update(0.01);
+  assert.equal(world.W.texts.filter((t) => /^-\d/.test(t.text)).length, hits, '同一次读条不能重复结算');
+});
+
+test('召唤兽读条中消散会取消旧圈并重新追击玩家，不误取消玩家目标', () => {
+  const { world, p, m } = enemyCombatWorld('wolfking');
+  const sk = DATA.ENEMY_SKILLS.packHowl;
+  world.W.summon = { x: p.x + 40, y: p.y, hp: 1, maxHp: 1, atk: 1, atkTimer: 999, face: 1, hit: 0 };
+  const killer = world.spawnMonster('rabbit', p.x + 45, p.y);
+  killer.st.atk = 100000; killer.atkTimer = 0; killer.target = world.W.summon;
+  // 反向遍历让 Boss 先对召唤兽开读条，再由另一只怪真实击杀召唤兽。
+  world.W.monsters = [killer, m];
+  world.update(0.01);
+  assert.equal(world.W.summon, null);
+  assert.equal(m.casting, null, '目标消散必须立即取消旧读条');
+  assert.equal(m.target, null);
+  m.skillDelay = 999; m.skillCds.packHowl = 999;
+  world.update(sk.windup + 0.1);
+  assert.equal(p.hp, p.maxHp, '已取消的旧圈不得在之后结算');
+  assert.equal(m.target, p, '下一帧必须重新选择存活玩家，不得保留旧对象');
+  m.atkTimer = 0;
+  world.update(0.01);
+  assert.ok(p.hp < p.maxHp, '重选后应能真实攻击玩家');
+
+  const playerTarget = enemyCombatWorld('wolfking');
+  playerTarget.world.update(0.01);
+  assert.equal(playerTarget.m.target, playerTarget.p);
+  playerTarget.world.update(0.1);
+  assert.ok(playerTarget.m.casting, '玩家目标合法时不能被新校验误取消');
+});
+
+test('Boss 自身范围圈击杀召唤兽后清除旧目标，不重放旧圈且能重选玩家', () => {
+  const { world, p, m } = enemyCombatWorld('wolfking');
+  const sk = DATA.ENEMY_SKILLS.packHowl;
+  const sum = world.W.summon = { x: p.x + 40, y: p.y, hp: 1, maxHp: 1, atk: 1, atkTimer: 999, face: 1, hit: 0 };
+  world.update(0.01);
+  assert.equal(m.target, sum);
+  const oldCast = m.casting;
+  assert.ok(oldCast);
+  world.update(sk.windup + 0.02);
+  assert.equal(world.W.summon, null, '本次真实范围伤害必须杀死召唤兽');
+  assert.equal(m.casting, null);
+  assert.equal(m.target, null, '致死清理必须同步解除 Boss 的旧目标');
+  p.hp = p.maxHp; m.skillDelay = 999; m.skillCds.packHowl = 999; m.atkTimer = 999;
+  world.update(0.01);
+  assert.equal(m.target, p, '下一帧应对照当前 W.summon 并重选存活玩家');
+  assert.equal(m.casting, null);
+  world.update(sk.windup + 0.1);
+  assert.equal(p.hp, p.maxHp, '已结束的旧圈不能因目标重选而重复结算');
+});
+
+test('预警合并系统与游戏减少动效，Node 无 matchMedia 安全且保留高对比边界', () => {
+  const arcs = [];
+  const ctx = new Proxy({}, {
+    get: (target, key) => {
+      if (key === 'arc') return (x, y, r) => arcs.push({ r, color: ctx.strokeStyle, width: ctx.lineWidth });
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (key in target) return target[key];
+      return () => {};
+    },
+    set: (target, key, value) => { target[key] = value; return true; }
+  });
+  const canvas = { width: 1280, height: 800, getContext: () => ctx };
+  const { world, m, save } = enemyCombatWorld('wolfking', canvas);
+  world.update(0.01); world.update(0.2);
+  const original = globalThis.LG.art.drawEnemyTelegraphs;
+  const mediaDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  const radius = m.casting.radius;
+  function renderedTelegraphArcs() {
+    arcs.length = 0;
+    world.render();
+    return arcs.filter((a) => a.color === DATA.ENEMY_SKILLS.packHowl.color);
+  }
+  try {
+    delete globalThis.matchMedia;
+    save.settings.reducedMotion = false;
+    assert.ok(renderedTelegraphArcs().some((a) => a.r < radius - 1), 'Node 无 matchMedia 时必须安全且保留普通收缩圈');
+    globalThis.matchMedia = () => ({ matches: false });
+    save.settings.reducedMotion = true;
+    assert.ok(!renderedTelegraphArcs().some((a) => a.r < radius - 1), '游戏内开关必须驱动 world.render 减少动效');
+    save.settings.reducedMotion = false;
+    globalThis.matchMedia = () => ({ matches: true });
+    assert.ok(!renderedTelegraphArcs().some((a) => a.r < radius - 1), '系统偏好必须独立驱动 world.render 减少动效');
+  } finally {
+    if (mediaDescriptor) Object.defineProperty(globalThis, 'matchMedia', mediaDescriptor);
+    else delete globalThis.matchMedia;
+  }
+
+  function arcsFor(reduced) {
+    arcs.length = 0;
+    original(ctx, { x: 0, y: 0, w: 5000, h: 5000 }, world.W, reduced);
+    return arcs.slice();
+  }
+  const reduced = arcsFor(true);
+  assert.ok(reduced.some((a) => a.r === radius && a.color === 'rgba(5, 10, 9, 0.92)' && a.width >= 6), '危险圈必须有深色底描边');
+  assert.ok(reduced.some((a) => a.r === radius && a.color === DATA.ENEMY_SKILLS.packHowl.color), '深色底层上仍须画技能亮色边线');
+  assert.ok(reduced.some((a) => a.r === radius && a.color === '#f4d58a'), '减少动效仍须保留真实进度弧');
+  assert.ok(!reduced.some((a) => a.r < radius - 1), '减少动效不得绘制收缩圆');
+  assert.ok(arcsFor(false).some((a) => a.r < radius - 1), '普通模式保留收缩提示');
+});
+
+test('敌方技能落点固定，读条期间走出半径可完整躲避', () => {
+  const { world, p, m } = enemyCombatWorld('firedragon');
+  const sk = DATA.ENEMY_SKILLS[DATA.MONSTERS.firedragon.skills[0]];
+  world.update(0.01);
+  const cast = { x: m.casting.x, y: m.casting.y, radius: m.casting.radius };
+  assert.equal(cast.x, p.x); assert.equal(cast.y, p.y);
+  p.x += cast.radius + 100;
+  world.update(0.2);
+  assert.equal(m.casting.x, cast.x); assert.equal(m.casting.y, cast.y, '预警不得追踪移动后的玩家');
+  world.update(sk.windup);
+  assert.equal(p.hp, p.maxHp, '离开固定范围必须无伤');
+  assert.equal(m.casting, null);
+});
+
+test('45 级以上普通怪会施法，新手普通怪仍不施法', () => {
+  const high = enemyCombatWorld('golem');
+  high.world.update(0.01);
+  assert.ok(high.m.casting, '熔岩巨像应进入真实读条');
+  assert.equal(high.world.hud().boss, null, '普通怪不能占用独立 Boss HUD');
+  assert.equal(high.world.hud().target.casting.name, DATA.ENEMY_SKILLS.moltenSlam.name);
+  high.world.render();
+  const low = enemyCombatWorld('rabbit');
+  low.world.update(2);
+  assert.equal(low.m.casting, null);
+});
+
+test('怪物死亡、脱战回巢与换图会取消读条且不再结算', () => {
+  const death = enemyCombatWorld('wolfking');
+  death.world.update(0.01);
+  death.m.hp = 1;
+  assert.equal(death.world.manualCast('w-slash'), true);
+  assert.ok(death.m.dead); assert.equal(death.m.casting, null);
+  death.world.update(3);
+  assert.equal(death.p.hp, death.p.maxHp, '死亡怪物不得延迟结算');
+
+  const leash = enemyCombatWorld('wolfking');
+  leash.world.update(0.01);
+  leash.m.homeX = leash.m.x - 600;
+  leash.world.update(0.01);
+  assert.ok(leash.m.returning); assert.equal(leash.m.casting, null);
+  leash.world.update(3);
+  assert.equal(leash.p.hp, leash.p.maxHp, '脱战回巢不得延迟结算');
+
+  const changed = enemyCombatWorld('wolfking');
+  changed.world.update(0.01); const old = changed.m;
+  changed.world.loadMap('town');
+  assert.equal(old.casting, null, '换图应清理旧实体读条引用');
+  changed.world.update(3);
+  assert.equal(changed.p.hp, changed.p.maxHp);
+});
+
+test('Boss HUD 优先锁定目标，回退交战/最近 Boss，并包含真实读条快照', () => {
+  const { world, p, m } = enemyCombatWorld('wolfking');
+  const other = world.spawnMonster('corpseking', p.x + 20, p.y, { isBoss: true });
+  other.atkTimer = 999; other.skillDelay = 999; other.target = p;
+  assert.equal(world.hud().boss.uid, m.uid, '锁定 Boss 优先');
+  p.lock = null; p.target = other;
+  assert.equal(world.hud().boss.uid, other.uid, '当前目标 Boss 其次');
+  p.target = null; m.target = null;
+  assert.equal(world.hud().boss.uid, other.uid, '无锁定时优先交战 Boss');
+  other.target = null; other.x = p.x + 250;
+  assert.equal(world.hud().boss.uid, m.uid, '均无交战时选择最近存活 Boss');
+  p.target = m; p.lock = m; world.update(0.01);
+  const boss = world.hud().boss;
+  assert.equal(boss.phase, 1); assert.equal(boss.casting.x, p.x); assert.equal(boss.casting.y, p.y);
+  assert.ok(boss.casting.remaining > 0 && boss.casting.duration >= 1.4 && boss.casting.progress >= 0 && boss.casting.progress <= 1);
+  m.dead = true; other.dead = true;
+  assert.equal(world.hud().boss, null);
+});
 
 test('世界层冒烟：载入地图、自动战斗、掉落拾取、技能、药水与渲染', () => {
   const LG = loadRenderer();

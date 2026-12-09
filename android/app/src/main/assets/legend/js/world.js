@@ -10,6 +10,8 @@
   const DATA = LG.DATA;
   const L = LG.logic;
   const ART = LG.art;
+  const LO = LG.liveops || null;
+  const LIVE = LG.LIVE || null;
 
   const NPCS = Object.freeze([
     Object.freeze({ id: 'shop', name: '药店老板', panel: 'shop', color: '#ff7a59', accent: '#ffd9c2', weapon: 'staff', dx: -180, dy: -40 }),
@@ -28,6 +30,9 @@
   const LEASH = 520;
   /** 复活后的无敌时间（秒）。 */
   const REVIVE_INVULN = 2.5;
+  const BOSS_PHASE_NAMES = Object.freeze(['封锁阶段', '过载阶段', '终末阶段']);
+  const BOSS_PHASE_CD = Object.freeze([1, 0.86, 0.72]);
+  const BOSS_PHASE_POWER = Object.freeze([1, 1.14, 1.3]);
 
   /**
    * 创建世界。
@@ -39,15 +44,19 @@
     const ctx = canvas.getContext('2d');
     const getSave = opts.getSave;
     const hooks = opts.hooks || {};
+    const clock = typeof opts.getNow === 'function' ? opts.getNow : () => Date.now();
+    const gameRandom = typeof opts.random === 'function' ? opts.random : Math.random;
     const emit = (name, a, b, c) => { if (typeof hooks[name] === 'function') hooks[name](a, b, c); };
 
     const W = {
       w: 2400, h: 1700, time: 0,
       cam: { x: 0, y: 0, w: 800, h: 600, zoom: 1, cssW: 800, cssH: 600, ratio: 1 },
       mapId: 'town', map: DATA.MAP_BY_ID.town, theme: ART.theme('town'),
-      obstacles: [], decos: [], marks: [], npcs: [],
+      obstacles: [], decos: [], marks: [], npcs: [], buildings: [],
       monsters: [], drops: [], projectiles: [], effects: [], texts: [],
-      summon: null, siege: null, siegeTimer: 0,
+      summon: null, siege: null, siegeTimer: 0, aiAlly: null, activityChallenge: null,
+      worldBossEvent: null, worldBossLeave: 0, returnMap: 'town', liveTick: 0,
+      homeId: null, homeState: null, pendingHome: null, path: [], storyTrial: null,
       cds: {}, bossTimer: 0, spawnTimer: 0, keys: {},
       player: null
     };
@@ -57,8 +66,10 @@
     function ensurePlayer() {
       const save = getSave();
       if (!save) return null;
-      if (!W.player || W.player.cls !== save.cls) {
+      const characterId = save.slotId || `${save.name}:${save.createdAt}`;
+      if (!W.player || W.player.cls !== save.cls || W.player.characterId !== characterId) {
         W.player = {
+          characterId,
           x: W.w / 2, y: W.h / 2, cls: save.cls,
           weapon: save.cls === 'mage' ? 'staff' : (save.cls === 'taoist' || save.cls === 'talisman' ? 'talisman' : 'sword'),
           face: 1, walk: 0, swing: 0, hp: 1, mp: 1, maxHp: 1, maxMp: 1, stats: null,
@@ -87,7 +98,9 @@
       p.maxMp = p.stats.mp;
       p.hp = Math.min(p.hp, p.maxHp);
       p.mp = Math.min(p.mp, p.maxMp);
-      p.range = DATA.CLASSES[save.cls].range;
+      const gun = Boolean(save.equip && save.equip.weapon && save.equip.weapon.gun);
+      p.range = gun ? 320 : DATA.CLASSES[save.cls].range;
+      p.weapon = gun ? 'gun' : save.cls === 'mage' ? 'staff' : (save.cls === 'taoist' || save.cls === 'talisman' ? 'talisman' : 'sword');
       p.reborn = save.reborn || 0;
       p.rank = L.classRank(save.cls, save.reborn).tier;
       if (W.summon) {
@@ -107,20 +120,42 @@
     function freeSpot(minDistPlayer) {
       const p = W.player;
       for (let i = 0; i < 40; i += 1) {
-        const x = 80 + Math.random() * (W.w - 160);
-        const y = 80 + Math.random() * (W.h - 160);
+        const x = 80 + gameRandom() * (W.w - 160);
+        const y = 80 + gameRandom() * (W.h - 160);
         if (minDistPlayer && p && Math.hypot(x - p.x, y - p.y) < minDistPlayer) continue;
         if (hitsObstacle(x, y, 26)) continue;
         return { x, y };
       }
-      return { x: 80 + Math.random() * (W.w - 160), y: 80 + Math.random() * (W.h - 160) };
+      return { x: 80 + gameRandom() * (W.w - 160), y: 80 + gameRandom() * (W.h - 160) };
     }
 
     function hitsObstacle(x, y, pad) {
       for (const ob of W.obstacles) {
         if (Math.hypot(x - ob.x, y - ob.y) < ob.r + pad) return true;
       }
+      for (const b of W.buildings) if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return true;
       return false;
+    }
+
+    function virtualMap(mapId) {
+      if (mapId === 'worldboss') return { id: mapId, name: '界壁异常带', minLv: 1, maxLv: 999, theme: 'abyss', mobs: [], boss: null, bossRespawn: 0, event: true, width: 1600, height: 1100, desc: '仅在真实时间窗内结算伤害。' };
+      if (mapId === 'activity:sword') return { id: mapId, name: '灭世剑封印试炼', minLv: 1, maxLv: 999, theme: 'lava', mobs: [], boss: null, bossRespawn: 0, event: true, width: 1400, height: 1000 };
+      if (mapId === 'activity:armor') return { id: mapId, name: '救世甲生息防线', minLv: 1, maxLv: 999, theme: 'cave', mobs: [], boss: null, bossRespawn: 0, event: true, width: 1400, height: 1000 };
+      if (mapId.startsWith('home:')) {
+        const id = mapId.slice(5); const home = LIVE && LIVE.HOMES.find((h) => h.id === id);
+        if (!home) return null;
+        return { id: mapId, name: home.name, minLv: 1, maxLv: 999, theme: 'town', safe: true, home: id, mobs: [], boss: null, bossRespawn: 0, width: 1100, height: 760 };
+      }
+      const trials = {
+        'story:hangar': ['西侧魔神机库', 'cave', ['zombie', 'skeleton'], 28],
+        'story:seal': ['东北石剑庭', 'swamp', ['spider', 'croc'], 46],
+        'story:house': ['住宅断路现场', 'cave', ['bat', 'zombie'], 60],
+        'story:north': ['北塔执行署', 'abyss', ['knight', 'priest'], 90],
+        'story:core': ['天穹枢核心', 'abyss', ['knight', 'demon'], 100]
+      };
+      const t = trials[mapId];
+      if (!t) return null;
+      return { id: mapId, name: t[0], minLv: 1, maxLv: 999, theme: t[1], mobs: t[2], boss: null, bossRespawn: 0, event: true, storyLevel: t[3], width: 1600, height: 1100 };
     }
 
     /**
@@ -130,14 +165,23 @@
      */
     function loadMap(mapId, o = {}) {
       const save = getSave();
-      const map = DATA.MAP_BY_ID[mapId];
+      const map = DATA.MAP_BY_ID[mapId] || virtualMap(mapId);
       if (!map) return false;
       W.mapId = mapId;
       W.map = map;
       W.theme = ART.theme(map.theme);
       if (map.siege) { W.w = 1800; W.h = 1500; }
+      else if (map.width && map.height) { W.w = map.width; W.h = map.height; }
       else if (map.safe) { W.w = 1400; W.h = 1000; }
       else { W.w = 2400; W.h = 1700; }
+      if (!o.keepChallenge && !mapId.startsWith('activity:')) W.activityChallenge = null;
+      W.homeId = map.home || null;
+      W.homeState = map.home && save ? save.housing : null;
+      W.pendingHome = null;
+      W.path = [];
+      W.worldBossLeave = 0;
+      // 旧地图的读条引用在数组清空前显式取消，外部测试或延迟回调也不能再结算。
+      for (const m of W.monsters) cancelEnemyCast(m);
       W.monsters = [];
       W.drops = [];
       W.projectiles = [];
@@ -148,6 +192,9 @@
       W.marks = [];
       W.obstacles = [];
       W.decos = [];
+      W.buildings = [];
+      W.aiAlly = null;
+      if (mapId !== 'worldboss') W.worldBossEvent = null;
       W.bossTimer = 0;
       W.spawnTimer = 0;
       const p = ensurePlayer();
@@ -157,22 +204,40 @@
         for (let i = 0; i < 36; i += 1) {
           const spot = freeSpot(0);
           if (Math.hypot(spot.x - center.x, spot.y - center.y) < 150) continue;
-          W.obstacles.push({ x: spot.x, y: spot.y, r: 20 + Math.random() * 16 });
+          W.obstacles.push({ x: spot.x, y: spot.y, r: 20 + gameRandom() * 16 });
         }
       }
       const decoCount = Math.round((W.w * W.h) / 14000);
       for (let i = 0; i < decoCount; i += 1) {
         W.decos.push({
-          x: Math.random() * W.w, y: Math.random() * W.h,
-          r: 3 + Math.random() * 7, a: 0.25 + Math.random() * 0.4,
-          k: Math.floor(Math.random() * 3), c: Math.random() < 0.3,
+          x: gameRandom() * W.w, y: gameRandom() * W.h,
+          r: 3 + gameRandom() * 7, a: 0.25 + gameRandom() * 0.4,
+          k: Math.floor(gameRandom() * 3), c: gameRandom() < 0.3,
           glow: map.theme === 'lava' || map.theme === 'abyss'
         });
       }
-      if (map.safe) {
+      if (map.safe && mapId === 'town') {
         for (const n of NPCS) {
           W.npcs.push(Object.assign({}, n, { x: center.x + n.dx, y: center.y + n.dy }));
         }
+        if (LIVE && mapId === 'town') {
+          W.buildings = LIVE.CITY_BUILDINGS.map((b) => Object.assign({}, b));
+          const extras = [
+            { id: 'story', name: '北塔世界主宰', panel: 'story', color: '#d6b56d', accent: '#f4d58a', weapon: 'staff', x: 700, y: 285 },
+            { id: 'demon', name: '西侧魔神机库', panel: 'month', arg: 'demon', color: '#65d9d0', accent: '#e8e5d8', weapon: 'sword', x: 455, y: 385 },
+            { id: 'stone', name: '东北石剑庭', panel: 'stone', color: '#d6b56d', accent: '#65d9d0', weapon: 'sword', x: 955, y: 335 },
+            { id: 'worldboss', name: '界壁观测员', panel: 'worldboss', color: '#a7b5ae', accent: '#d14f91', weapon: 'staff', x: 820, y: 590 }
+          ];
+          for (const h of LIVE.HOMES) extras.push({ id: `home-${h.id}`, name: h.name, panel: 'housing', arg: h.id, color: '#e8e5d8', accent: '#65d9d0', weapon: 'talisman', x: h.door.x, y: h.door.y });
+          if (save && save.gun && (save.gun.unlocked || save.story.completed['8'])) extras.push({ id: 'gun', name: '暗巷枪商·闻九', panel: 'gun', color: '#a7b5ae', accent: '#d6b56d', weapon: 'gun', x: 525, y: 715 });
+          W.npcs.push(...extras);
+        }
+      }
+      if (map.home) {
+        W.npcs.push(
+          { id: 'bed', name: '生息床铺', panel: 'housing', color: '#e8e5d8', accent: '#65d9d0', weapon: 'talisman', x: 270, y: 250 },
+          { id: 'rack', name: '装备与神器展示', panel: 'housing', color: '#d6b56d', accent: '#e8e5d8', weapon: 'sword', x: 810, y: 250 }
+        );
       }
       if (map.siege) {
         W.marks.push({ kind: 'flag', x: W.w / 2, y: 300 });
@@ -191,11 +256,19 @@
       if (!map.siege) W.siege = null;
       if (!o.keepSiege && save) {
         save.mapId = mapId;
+        if (LO && save.liveopsReady && !map.safe && !map.siege && mapId !== 'worldboss') LO.onMapUnlocked(save, mapId, { now: clock() });
         emit('changed');
       }
       if (!map.safe && !map.siege) {
         for (let i = 0; i < MOB_CAP; i += 1) spawnMob();
         W.bossTimer = map.bossRespawn;
+        if (LO && save && save.liveopsReady && mapId !== 'worldboss') {
+          const encounter = LO.encounterAI(save, { now: clock(), random: gameRandom });
+          if (encounter.ok) {
+            W.aiAlly = { id: encounter.actor.id, name: encounter.actor.name, x: center.x + 45, y: center.y + 20, atkTimer: 0, face: 1, color: '#65d9d0', accent: '#d6b56d', weapon: 'sword', walk: 0 };
+            emit('log', `【偶遇】本地模拟侠客 ${encounter.actor.name} 前来协战；不掉落、不分经验。`, 'system');
+          }
+        }
       }
       emit('mapChanged', mapId);
       return true;
@@ -203,13 +276,98 @@
 
     /* ───────────── 怪物 ───────────── */
 
+    function cancelEnemyCast(m) {
+      if (m && m.casting) m.casting = null;
+    }
+
+    function bossPhaseFor(m) {
+      const ratio = m.maxHp > 0 ? m.hp / m.maxHp : 0;
+      return ratio > 0.66 ? 1 : (ratio > 0.33 ? 2 : 3);
+    }
+
+    /** 共享世界 Boss 的 m.hp 已同步事件 hp，因此这里也按同一份血量即时转阶段。 */
+    function syncBossPhase(m) {
+      if (!m || m.dead || !m.st.boss) return;
+      const next = bossPhaseFor(m);
+      const previous = m.phase || 1;
+      if (next === previous) {
+        m.phaseName = BOSS_PHASE_NAMES[next - 1];
+        return;
+      }
+      const oldCd = BOSS_PHASE_CD[previous - 1];
+      const nextCd = BOSS_PHASE_CD[next - 1];
+      m.phase = next;
+      m.phaseName = BOSS_PHASE_NAMES[next - 1];
+      // 已进入冷却的技能也即时缩放；读条时长不变，阶段提升绝不取消可躲避窗口。
+      for (const id of Object.keys(m.skillCds || {})) m.skillCds[id] *= nextCd / oldCd;
+      emit('announce', `${m.st.name} · ${m.phaseName}`);
+      emit('log', `【阶段 ${next}/3】${m.st.name} 进入${m.phaseName}：技能伤害提高、冷却缩短，预警时间不变。`, 'boss');
+    }
+
+    function enemyCastSnapshot(m) {
+      const c = m && !m.dead ? m.casting : null;
+      if (!c) return null;
+      return {
+        id: c.id, name: c.name, remaining: Math.max(0, c.remaining), duration: c.duration,
+        progress: L.clamp(c.progress || 0, 0, 1), radius: c.radius, x: c.x, y: c.y, color: c.color
+      };
+    }
+
+    function startEnemyCast(m, tgt) {
+      const ids = DATA.MONSTERS[m.tpl].skills || [];
+      if (!ids.length || m.casting || m.skillDelay > 0) return false;
+      const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
+      const reach = m.st.range ? m.st.range : 34 + m.st.size * 10;
+      if (d > Math.max(260, reach + 40)) return false;
+      for (let step = 0; step < ids.length; step += 1) {
+        const index = (m.skillCursor + step) % ids.length;
+        const id = ids[index];
+        const sk = DATA.ENEMY_SKILLS[id];
+        if (!sk || (m.skillCds[id] || 0) > 0) continue;
+        m.skillCursor = (index + 1) % ids.length;
+        // 快照只在读条开始写入一次；之后目标移动，落点也绝不跟随。
+        m.casting = {
+          id, name: sk.name, remaining: sk.windup, duration: sk.windup, progress: 0,
+          radius: sk.radius, x: tgt.x, y: tgt.y, color: sk.color
+        };
+        m.atkTimer = Math.max(m.atkTimer, sk.windup);
+        if (m.st.boss) emit('log', `${m.st.name} 开始施放【${sk.name}】，离开固定预警圈可躲避。`, 'boss');
+        return true;
+      }
+      return false;
+    }
+
+    function resolveEnemyCast(m) {
+      const c = m.casting;
+      if (!c || m.dead || m.returning) return;
+      const sk = DATA.ENEMY_SKILLS[c.id];
+      // 先清除状态再造成伤害，复活或死亡引发的同步逻辑不可能让本圈重复结算。
+      m.casting = null;
+      if (!sk) return;
+      m.skillCds[c.id] = sk.cd * (m.st.boss ? BOSS_PHASE_CD[m.phase - 1] : 1);
+      const power = sk.power * (m.st.boss ? BOSS_PHASE_POWER[m.phase - 1] : 1);
+      const src = { atk: m.st.atk, crit: m.st.boss ? 8 : 4, critDmg: 150, hit: 5 };
+      const p = W.player;
+      addEffect('blast', c.x, c.y, c.radius, c.color, 0.45);
+      if (p && !p.dead && Math.hypot(p.x - c.x, p.y - c.y) <= c.radius) {
+        damagePlayer(L.calcDamage(src, p.stats, power, gameRandom), m);
+      }
+      const sum = W.summon;
+      if (sum && sum.hp > 0 && Math.hypot(sum.x - c.x, sum.y - c.y) <= c.radius) {
+        damageSummon(L.calcDamage(src, { def: 0, dmgRed: 0, dodge: 0 }, power, gameRandom));
+      }
+    }
+
     function spawnMonster(tplId, x, y, extra) {
       const st = L.monsterStats(tplId);
+      const skills = DATA.MONSTERS[tplId].skills || [];
       const m = {
         uid: L.uid('m'), tpl: tplId, st, x, y, homeX: x, homeY: y,
-        hp: st.hp, maxHp: st.hp, atkTimer: 0.5 + Math.random(),
+        hp: st.hp, maxHp: st.hp, atkTimer: 0.5 + gameRandom(),
         target: null, dead: false, deadT: 0, hit: 0, face: 1,
-        slowT: 0, dotT: 0, dotDmg: 0, returning: false
+        slowT: 0, dotT: 0, dotDmg: 0, returning: false,
+        skillCds: Object.fromEntries(skills.map((id) => [id, 0])), skillDelay: skills.length ? 0.8 : 0,
+        skillCursor: 0, casting: null, phase: 1, phaseName: BOSS_PHASE_NAMES[0]
       };
       if (extra) Object.assign(m, extra);
       W.monsters.push(m);
@@ -220,7 +378,8 @@
       const mobs = W.map.mobs;
       if (!mobs || !mobs.length) return null;
       const spot = freeSpot(340);
-      return spawnMonster(L.pick(mobs), spot.x, spot.y);
+      const extra = W.map.event ? { event: true, trial: W.mapId.startsWith('story:') } : undefined;
+      return spawnMonster(L.pick(mobs), spot.x, spot.y, extra);
     }
 
     function spawnBoss() {
@@ -262,16 +421,63 @@
       m.hit = 0.12;
       m.target = src === 'summon' && W.summon ? W.summon : p;
       if (m.target === p) m.returning = false;
-      addText(m.x + (Math.random() * 16 - 8), m.y - 22, res.crit ? `暴击 ${res.dmg}` : String(res.dmg), res.crit ? '#ffd166' : '#ffffff', res.crit ? 16 : 13);
+      addText(m.x + (gameRandom() * 16 - 8), m.y - 22, res.crit ? `暴击 ${res.dmg}` : String(res.dmg), res.crit ? '#ffd166' : '#ffffff', res.crit ? 16 : 13);
       if (src === 'player' && p.stats.lifesteal > 0 && p.hp > 0) {
         p.hp = Math.min(p.maxHp, p.hp + Math.round(res.dmg * p.stats.lifesteal / 100));
       }
-      if (m.hp <= 0) killMonster(m);
+      const save = getSave();
+      if (LO && save && save.liveopsReady && (src === 'player' || src === 'summon') && m.worldBoss) {
+        const recorded = LO.recordWorldBossDamage(save, { id: save.slotId || 'player', name: save.name }, Math.max(1, Math.round(res.dmg)), { now: clock() });
+        if (recorded.ok) {
+          m.hp = recorded.event.hp;
+          if (W.worldBossEvent) W.worldBossEvent.hp = recorded.event.hp;
+        } else {
+          m.hp = Math.max(1, m.hp + res.dmg); // 时间窗外不把战场伤害写入事件。
+        }
+      }
+      if (LO && save && save.liveopsReady && src === 'player' && !W.siege && !W.map.event && !m.dead && m.hp > 0 && save.artifacts.sword.repaired) {
+        const exec = LO.swordExecute(save, m, { now: clock(), random: gameRandom });
+        if (exec.execute) {
+          m.hp = 0;
+          addText(m.x, m.y - 42, '终止协议', '#d6b56d', 15);
+          addEffect('rune', m.x, m.y, 38, '#65d9d0', 0.45);
+        }
+      }
+      if (m.hp > 0) syncBossPhase(m);
+      if (m.hp <= 0) killMonster(m, src);
     }
 
-    function killMonster(m) {
+    function completeActivityChallenge(m) {
+      const save = getSave();
+      if (!m.activity || !W.activityChallenge || W.activityChallenge.completed) return;
+      const ch = W.activityChallenge;
+      ch.completed = true; ch.leaveIn = 1.4;
+      if (LO && save && save.liveopsReady) {
+        const result = LO.activityAction(save, ch.id, { now: clock(), noHit: ch.noHit, timed: ch.elapsed <= 45 });
+        emit('log', result.ok ? `【活动挑战】积分 ${result.points || 0}，阶段材料已自动结算；${ch.noHit ? '无伤' : '受伤'} · ${ch.elapsed.toFixed(1)} 秒。` : result.reason, 'boss');
+      }
+      emit('changed');
+    }
+
+    function killMonster(m, src = 'player', fromClear = false) {
+      cancelEnemyCast(m);
       const save = getSave();
       const p = W.player;
+      if (src === 'ai') {
+        m.dead = true; m.deadT = 0.5; m.hp = 0;
+        // AI 不产生经验、掉落或击杀任务；其协助完成的活动首领仍会结束当前挑战，避免软锁。
+        completeActivityChallenge(m);
+        return;
+      }
+      if (m.worldBoss) {
+        m.dead = true; m.deadT = 1.5; m.hp = 0;
+        if (W.worldBossEvent) { W.worldBossEvent.hp = 0; W.worldBossEvent.status = 'defeated'; }
+        if (LO && save && W.worldBossEvent) LO.settleWorldBoss(save, W.worldBossEvent.eventId, { now: clock() });
+        W.worldBossLeave = 4;
+        emit('announce', '世界 Boss 核心停止，伤害奖励已结算');
+        emit('sfx', 'boss'); emit('changed');
+        return;
+      }
       m.dead = true;
       m.deadT = m.isBoss ? 1.2 : 0.6;
       m.hp = 0;
@@ -282,6 +488,12 @@
         save.stats.bossKills = (save.stats.bossKills || 0) + 1;
         save.daily.bossKills = (save.daily.bossKills || 0) + 1;
       }
+      if (LO && save.liveopsReady && src === 'player') {
+        const liveResult = LO.onKill(save, { rank: st.rank, tpl: m.tpl, gun: Boolean(save.equip.weapon && save.equip.weapon.gun), event: Boolean(m.event || m.activity), siege: Boolean(W.siege) }, { now: clock(), random: gameRandom });
+        if (liveResult.pets && liveResult.pets.drop) {
+          emit('log', liveResult.pets.duplicate ? '重复灵宠转化为 10 灵食。' : `【灵兽园】获得 ${liveResult.pets.name}，对应坐骑已解锁。`, 'drop');
+        }
+      }
       const ups = L.gainExp(save, st.exp);
       addText(p.x, p.y - 40, `经验 +${st.exp}`, '#7fd8ff', 12);
       const drops = L.rollDrops(m.tpl, { luck: p.stats.luck, cls: save.cls });
@@ -289,11 +501,11 @@
         if (d.type === 'gold') {
           save.gold += d.amount;
           save.stats.goldEarned = (save.stats.goldEarned || 0) + d.amount;
-          addText(m.x + (Math.random() * 30 - 15), m.y - 6, `+${d.amount} 金币`, '#ffd166', 12);
+          addText(m.x + (gameRandom() * 30 - 15), m.y - 6, `+${d.amount} 金币`, '#ffd166', 12);
         } else if (d.type === 'item') {
-          W.drops.push({ type: 'item', item: d.item, x: m.x + (Math.random() * 60 - 30), y: m.y + (Math.random() * 40 - 20), t: 0 });
+          W.drops.push({ type: 'item', item: d.item, x: m.x + (gameRandom() * 60 - 30), y: m.y + (gameRandom() * 40 - 20), t: 0 });
         } else if (d.type === 'material') {
-          W.drops.push({ type: 'material', id: d.id, count: d.count, x: m.x + (Math.random() * 60 - 30), y: m.y + (Math.random() * 40 - 20), t: 0 });
+          W.drops.push({ type: 'material', id: d.id, count: d.count, x: m.x + (gameRandom() * 60 - 30), y: m.y + (gameRandom() * 40 - 20), t: 0 });
         }
       }
       if (ups > 0) {
@@ -315,6 +527,13 @@
         const ev = L.siegeOnKill(W.siege, m.tpl);
         if (ev) onSiegeEvent(ev);
       }
+      completeActivityChallenge(m);
+      if (LO && save.liveopsReady && src === 'player' && !fromClear && st.rank === 'normal' && !W.map.safe && !W.map.siege && !m.event && !m.activity && gameRandom() < 0.04 && LO.canSwordClear(save, clock())) {
+        LO.markSwordClear(save, clock());
+        const targets = W.monsters.filter((other) => !other.dead && other !== m && other.st.rank === 'normal' && !other.isBoss && !other.event && !other.activity);
+        emit('announce', `灭世剑终止协议：${targets.length} 个普通单位`);
+        for (const other of targets) killMonster(other, 'player', true);
+      }
       emit('changed');
     }
 
@@ -325,9 +544,22 @@
         addText(p.x, p.y - 26, '闪避', '#9aa3c7');
         return;
       }
+      if (W.activityChallenge) W.activityChallenge.noHit = false;
       p.hp -= res.dmg;
       addText(p.x, p.y - 26, `-${res.dmg}`, res.crit ? '#ff4d6a' : '#ff8a8a', res.crit ? 15 : 12);
       if (p.hp <= 0) {
+        const save = getSave();
+        if (LO && save.liveopsReady) {
+          const revived = LO.trySaviorRevive(save, clock());
+          if (revived.ok) {
+            p.hp = p.maxHp; p.mp = p.maxMp; p.invuln = 2.5; p.dead = false;
+            addEffect('revive', p.x, p.y, 82, '#65d9d0', 0.8);
+            emit('log', `救世甲原地展开修复场：HP/MP 全满，剩余 ${revived.charges}/3 充能。`, 'level');
+            emit('changed');
+            return;
+          }
+        }
+        if (W.activityChallenge) W.activityChallenge.noHit = false;
         p.hp = 0;
         p.dead = true;
         p.deadT = 3;
@@ -349,6 +581,7 @@
       const save = getSave();
       const sk = DATA.SKILLS[id];
       if (!sk || !save.skills[id]) return false;
+      if (W.map.safe) return false;
       if ((W.cds[id] || 0) > 0) return false;
       return W.player.mp >= sk.mp;
     }
@@ -361,7 +594,17 @@
       const power = L.skillPower(id, lv);
       p.mp -= sk.mp;
       W.cds[id] = sk.cd;
-      emit('sfx', 'skill');
+      emit('sfx', id);
+      if (save.settings.skillFx !== false) {
+        const target = p.target && !p.target.dead ? p.target : p;
+        const kinds = {
+          'w-slash': 'blade', 'w-whirl': 'whirl', 'w-guard': 'shield', 'w-rage': 'rage',
+          'm-fire': 'blast', 'm-ice': 'frost', 'm-thunder': 'rune',
+          't-talisman': 'rune', 't-poison': 'rune', 't-summon': 'summonFx', 't-heal': 'healRing',
+          'f-fire': 'squareRune', 'f-poison': 'squareRune', 'f-skeleton': 'bones', 'f-renew': 'renew'
+        };
+        if (kinds[id]) addEffect(kinds[id], target.x, target.y, sk.radius || 52, sk.color, 0.55);
+      }
       if (sk.type === 'single') {
         const m = p.target;
         if (!m || m.dead) return;
@@ -494,6 +737,80 @@
       return d - step < 2;
     }
 
+    function resolveBuildings(ent, oldX, oldY) {
+      for (const b of W.buildings) {
+        const left = b.x - 18; const right = b.x + b.w + 18; const top = b.y - 18; const bottom = b.y + b.h + 18;
+        if (ent.x <= left || ent.x >= right || ent.y <= top || ent.y >= bottom) continue;
+        if (oldX <= left) { ent.x = left; continue; }
+        if (oldX >= right) { ent.x = right; continue; }
+        if (oldY <= top) { ent.y = top; continue; }
+        if (oldY >= bottom) { ent.y = bottom; continue; }
+        const sides = [Math.abs(ent.x - left), Math.abs(right - ent.x), Math.abs(ent.y - top), Math.abs(bottom - ent.y)];
+        const min = Math.min(...sides);
+        if (min === sides[0]) ent.x = left; else if (min === sides[1]) ent.x = right; else if (min === sides[2]) ent.y = top; else ent.y = bottom;
+      }
+    }
+
+    function segmentBlocked(a, b, pad = 20) {
+      for (const box of W.buildings) {
+        const minX = box.x - pad; const maxX = box.x + box.w + pad;
+        const minY = box.y - pad; const maxY = box.y + box.h + pad;
+        let lo = 0; let hi = 1; let intersects = true;
+        for (const axis of ['x', 'y']) {
+          const start = a[axis]; const delta = b[axis] - start;
+          const min = axis === 'x' ? minX : minY; const max = axis === 'x' ? maxX : maxY;
+          if (Math.abs(delta) < 0.00001) {
+            if (start <= min || start >= max) { intersects = false; break; }
+          } else {
+            let near = (min - start) / delta; let far = (max - start) / delta;
+            if (near > far) { const tmp = near; near = far; far = tmp; }
+            lo = Math.max(lo, near); hi = Math.min(hi, far);
+            if (lo >= hi) { intersects = false; break; }
+          }
+        }
+        if (intersects && hi > 0 && lo < 1) return true;
+      }
+      return false;
+    }
+
+    /** 静态建筑可见图最短路径；只在点击时计算，不进入逐帧热循环。 */
+    function pathTo(x, y) {
+      const p = W.player; const end = { x: L.clamp(x, 30, W.w - 30), y: L.clamp(y, 30, W.h - 30) };
+      if (!p || !W.buildings.length || !segmentBlocked(p, end)) return [end];
+      const nodes = [{ x: p.x, y: p.y }, end];
+      for (const b of W.buildings) {
+        const pad = 28;
+        for (const pt of [
+          { x: b.x - pad, y: b.y - pad }, { x: b.x + b.w + pad, y: b.y - pad },
+          { x: b.x - pad, y: b.y + b.h + pad }, { x: b.x + b.w + pad, y: b.y + b.h + pad }
+        ]) {
+          if (pt.x > 25 && pt.y > 25 && pt.x < W.w - 25 && pt.y < W.h - 25 && !hitsObstacle(pt.x, pt.y, 16)) nodes.push(pt);
+        }
+      }
+      const dist = nodes.map((_, i) => i === 0 ? 0 : Infinity); const prev = nodes.map(() => -1); const used = nodes.map(() => false);
+      for (let step = 0; step < nodes.length; step += 1) {
+        let at = -1;
+        for (let i = 0; i < nodes.length; i += 1) if (!used[i] && (at < 0 || dist[i] < dist[at])) at = i;
+        if (at < 0 || !Number.isFinite(dist[at])) break;
+        used[at] = true; if (at === 1) break;
+        for (let j = 0; j < nodes.length; j += 1) {
+          if (used[j] || j === at || segmentBlocked(nodes[at], nodes[j])) continue;
+          const next = dist[at] + Math.hypot(nodes[j].x - nodes[at].x, nodes[j].y - nodes[at].y);
+          if (next < dist[j]) { dist[j] = next; prev[j] = at; }
+        }
+      }
+      if (!Number.isFinite(dist[1])) return [end];
+      const reversed = []; let at = 1;
+      while (at > 0) { reversed.push(nodes[at]); at = prev[at]; }
+      return reversed.reverse();
+    }
+
+    function setDestination(x, y) {
+      const p = W.player; if (!p) return false;
+      W.path = pathTo(x, y); p.moveTo = W.path.shift() || null;
+      return Boolean(p.moveTo);
+    }
+
     function usePotion(kind) {
       const save = getSave();
       const p = W.player;
@@ -568,6 +885,7 @@
           // 复活后周围怪物全部脱战回巢，避免在出生点被反复围殴。
           for (const m of W.monsters) {
             if (m.dead) continue;
+            cancelEnemyCast(m);
             m.target = null;
             m.returning = true;
           }
@@ -600,7 +918,8 @@
       }
       autoPotion();
 
-      const speed = DATA.CLASSES[save.cls].speed * (1 + (p.stats.mspd || 0) / 100);
+      const speed = DATA.CLASSES[save.cls].speed * (1 + (p.stats.mspd || 0) / 100) * (LO && save.liveopsReady ? LO.mountSpeed(save) : 1);
+      const oldX = p.x; const oldY = p.y;
       // 键盘移动优先
       let kx = 0;
       let ky = 0;
@@ -615,9 +934,10 @@
         p.face = kx > 0 ? 1 : (kx < 0 ? -1 : p.face);
         p.walk += dt;
         p.moveTo = null;
+        W.path = [];
         p.manualT = 1.2;
       } else if (p.moveTo) {
-        if (moveToward(p, p.moveTo.x, p.moveTo.y, speed, dt)) p.moveTo = null;
+        if (moveToward(p, p.moveTo.x, p.moveTo.y, speed, dt)) p.moveTo = W.path.shift() || null;
         p.walk += dt;
         p.manualT = 0.4;
       }
@@ -646,15 +966,17 @@
             if (!tryAutoSkill() && p.atkTimer <= 0) {
               p.atkTimer = L.attackInterval(p.stats);
               p.swing = 1;
-              if (save.cls === 'warrior') {
+              const gun = Boolean(save.equip.weapon && save.equip.weapon.gun);
+              if (save.cls === 'warrior' && !gun) {
                 addEffect('slash', t.x, t.y, 26, '#ffffff', 0.22);
                 damageMonster(t, L.calcDamage(p.stats, t, 1), 'player');
                 emit('sfx', 'hit');
               } else {
                 W.projectiles.push({
-                  x: p.x, y: p.y - 10, tx: t.x, ty: t.y, target: t, speed: 480,
-                  color: DATA.CLASSES[save.cls].accent, size: save.cls === 'talisman' ? 5 : 4,
-                  onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, 1), 'player')
+                  x: p.x, y: p.y - 10, tx: t.x, ty: t.y, target: t, speed: gun ? 720 : 480,
+                  color: gun ? '#f4d58a' : DATA.CLASSES[save.cls].accent, size: gun ? 6 : save.cls === 'talisman' ? 5 : 4,
+                  gun, single: true, pierce: false, kind: gun ? 'gun' : 'basic',
+                  onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, gun ? 1.25 : 1), 'player')
                 });
                 emit('sfx', 'shoot');
               }
@@ -680,6 +1002,13 @@
         if (d < min && d > 0.001) {
           p.x = ob.x + (dx / d) * min;
           p.y = ob.y + (dy / d) * min;
+        }
+      }
+      resolveBuildings(p, oldX, oldY);
+      if (W.pendingHome && W.mapId === 'town') {
+        const home = LIVE.HOMES.find((h) => h.id === W.pendingHome);
+        if (home && Math.hypot(p.x - home.door.x, p.y - home.door.y) < 62) {
+          const id = W.pendingHome; W.pendingHome = null; enterHome(id);
         }
       }
       // 拾取
@@ -747,16 +1076,19 @@
 
     function updateMonsters(dt) {
       const p = W.player;
-      const sum = W.summon;
       for (let i = W.monsters.length - 1; i >= 0; i -= 1) {
         const m = W.monsters[i];
         if (m.dead) {
+          cancelEnemyCast(m);
           m.deadT -= dt;
           if (m.deadT <= 0) W.monsters.splice(i, 1);
           continue;
         }
+        syncBossPhase(m);
         m.hit = Math.max(0, m.hit - dt);
         m.atkTimer = Math.max(0, m.atkTimer - dt);
+        m.skillDelay = Math.max(0, (m.skillDelay || 0) - dt);
+        for (const id of Object.keys(m.skillCds || {})) m.skillCds[id] = Math.max(0, m.skillCds[id] - dt);
         if (m.slowT > 0) m.slowT -= dt;
         if (m.dotT > 0) {
           m.dotT -= dt;
@@ -767,30 +1099,52 @@
             if (m.dead) continue;
           }
         }
-        // 选取目标：优先召唤兽（若更近），否则玩家。
+        // 选取目标：优先召唤兽（若更近），否则玩家。每个怪物都读取当前 W.summon，
+        // 避免同帧前一次范围伤害已令全局召唤兽置空后仍使用帧首旧引用。
+        const sum = W.summon;
         let tgt = m.target;
-        if (tgt === sum && (!sum || sum.hp <= 0)) tgt = null;
+        if (tgt && tgt !== p && (tgt !== W.summon || tgt.hp <= 0)) {
+          cancelEnemyCast(m);
+          tgt = null;
+          m.target = null;
+        }
         if (!tgt && !m.returning) {
           const dp = p.dead ? Infinity : Math.hypot(p.x - m.x, p.y - m.y);
           const ds = sum && sum.hp > 0 ? Math.hypot(sum.x - m.x, sum.y - m.y) : Infinity;
-          if (p.inCamp) { m.target = null; continue; }
+          if (p.inCamp) { cancelEnemyCast(m); m.target = null; continue; }
           if (Math.min(dp, ds) < AGGRO_RADIUS) tgt = ds < dp ? sum : p;
           m.target = tgt;
         }
         if (m.returning) {
+          cancelEnemyCast(m);
           const arrived = moveToward(m, m.homeX, m.homeY, m.st.speed * 1.3, dt);
           m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.2 * dt);
           if (arrived) { m.returning = false; m.target = null; }
           continue;
         }
-        if (!tgt) continue;
+        if (tgt === p && p.inCamp) {
+          cancelEnemyCast(m);
+          m.target = null;
+          m.returning = true;
+          continue;
+        }
+        if (!tgt) { cancelEnemyCast(m); continue; }
         const dHome = Math.hypot(m.x - m.homeX, m.y - m.homeY);
         if (dHome > LEASH || (tgt === p && p.dead)) {
+          cancelEnemyCast(m);
           m.returning = true;
           m.target = null;
           continue;
         }
+        // 读条期间不移动、不普攻；结束后只结算开始时的固定落点。
+        if (m.casting) {
+          m.casting.remaining -= dt;
+          m.casting.progress = L.clamp(1 - m.casting.remaining / m.casting.duration, 0, 1);
+          if (m.casting.remaining <= 0) resolveEnemyCast(m);
+          continue;
+        }
         const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
+        if (startEnemyCast(m, tgt)) continue;
         const reach = m.st.range ? m.st.range : 34 + m.st.size * 10;
         if (d > reach) {
           const sp = m.st.speed * (m.slowT > 0 ? 0.5 : 1);
@@ -824,6 +1178,12 @@
       s.hp -= res.dmg;
       s.hit = 0.12;
       if (s.hp <= 0) {
+        // 主动解除所有怪物对旧召唤兽的引用；范围伤害、弹道和普攻共用此清理。
+        for (const m of W.monsters) {
+          if (m.target !== s) continue;
+          cancelEnemyCast(m);
+          m.target = null;
+        }
         W.summon = null;
         emit('log', '战魂消散了。', 'system');
       }
@@ -855,6 +1215,30 @@
       } else if (Math.hypot(p.x - s.x, p.y - s.y) > 90) {
         moveToward(s, p.x, p.y, 170, dt);
       }
+    }
+
+    /* ───────────── 本地 AI 偶遇协战 ───────────── */
+    function updateAIAlly(dt) {
+      const a = W.aiAlly; const p = W.player;
+      if (!a || !p || p.dead) return;
+      a.atkTimer = Math.max(0, a.atkTimer - dt); a.walk += dt;
+      let target = p.target && !p.target.dead ? p.target : null;
+      if (!target) {
+        let distance = 280;
+        for (const m of W.monsters) {
+          if (m.dead || m.worldBoss) continue;
+          const d = Math.hypot(m.x - a.x, m.y - a.y);
+          if (d < distance) { target = m; distance = d; }
+        }
+      }
+      if (target) {
+        const d = Math.hypot(target.x - a.x, target.y - a.y);
+        if (d > 55) moveToward(a, target.x, target.y, 145, dt);
+        else if (a.atkTimer <= 0) {
+          a.atkTimer = 1.2;
+          damageMonster(target, L.calcDamage({ atk: Math.max(1, Math.round(p.stats.atk * 0.15)), crit: 0, critDmg: 150, hit: 10 }, target, 1), 'ai');
+        }
+      } else if (Math.hypot(a.x - p.x, a.y - p.y) > 80) moveToward(a, p.x + 35, p.y + 20, 155, dt);
     }
 
     /* ───────────── 攻城战 ───────────── */
@@ -894,7 +1278,7 @@
         if (!gate) return;
         const need = DATA.SIEGE.gateGuards - aliveCount((m) => m.tpl === 'sguard');
         for (let i = 0; i < need; i += 1) {
-          spawnMonster('sguard', gate.x + (Math.random() * 240 - 120), gate.y + (Math.random() * 60 - 30));
+          spawnMonster('sguard', gate.x + (gameRandom() * 240 - 120), gate.y + (gameRandom() * 60 - 30));
         }
       } else if (s.phase === 'general') {
         if (aliveCount((m) => m.tpl === 'sgeneral') === 0) {
@@ -905,7 +1289,7 @@
       } else if (s.phase === 'defend') {
         const need = DATA.SIEGE.waveSize - aliveCount((m) => m.tpl === 'srebel');
         for (let i = 0; i < Math.min(need, 2); i += 1) {
-          spawnMonster('srebel', W.w / 2 + (Math.random() * 400 - 200), 120 + Math.random() * 80);
+          spawnMonster('srebel', W.w / 2 + (gameRandom() * 400 - 200), 120 + gameRandom() * 80);
         }
       }
     }
@@ -933,7 +1317,7 @@
         save.gold += reward.gold;
         save.stats.goldEarned = (save.stats.goldEarned || 0) + reward.gold;
         save.stats.siegeWins = (save.stats.siegeWins || 0) + 1;
-        const chest = L.makeItem(Math.min(200, save.level + 3), { quality: Math.random() < 0.4 ? 5 : 4, cls: save.cls });
+        const chest = L.makeItem(Math.min(200, save.level + 3), { quality: gameRandom() < 0.4 ? 5 : 4, cls: save.cls });
         L.addItem(save, chest);
         emit('announce', '攻城胜利！你已是王城霸主');
         emit('log', `【攻城】胜利！获得元宝 ${reward.gems}、金币 ${reward.gold} 与 ${chest.name}。`, 'boss');
@@ -948,6 +1332,148 @@
       }
     }
 
+    /* ───────────── 月度战场、住宅与主线 ───────────── */
+
+    function enterWorldBoss() {
+      const save = getSave(); if (!save || !LO) return { ok: false, reason: '世界事件尚未就绪' };
+      const tick = LO.tickWorldBoss(save, { now: clock() }); const event = tick.current;
+      if (!event || event.status !== 'active') return { ok: false, reason: '世界 Boss 只在 11:30–12:00、16:30–17:00 开放' };
+      if (W.mapId === 'worldboss' && W.worldBossEvent && W.worldBossEvent.eventId === event.eventId) return { ok: true, already: true };
+      W.returnMap = W.mapId === 'worldboss' ? 'town' : W.mapId;
+      loadMap('worldboss'); W.worldBossEvent = event;
+      const p = W.player; const m = spawnMonster('worldTitan', p.x + 260, p.y, { isBoss: true, worldBoss: true, event: true });
+      m.hp = event.hp; m.maxHp = event.maxHp; m.homeX = m.x; m.homeY = m.y;
+      syncBossPhase(m);
+      p.target = m; p.lock = m; p.manualT = 0;
+      emit('announce', `界壁吞光者 · ${event.eventId}`);
+      emit('log', '仅当前 active 时间窗内的玩家真实伤害计入排行；到点自动结算。', 'boss');
+      emit('changed'); return { ok: true, event };
+    }
+
+    function startActivityChallenge(id) {
+      const save = getSave();
+      if (!save || !LO || !['sword', 'armor'].includes(id)) return { ok: false, reason: '该活动不需要进入战场' };
+      if (W.activityChallenge) return { ok: false, reason: '已有一场活动挑战正在进行' };
+      const available = LO.activityActionAvailable(save, id, { now: clock() });
+      if (!available.ok) return available;
+      const returnMap = W.mapId.startsWith('activity:') ? 'town' : W.mapId;
+      loadMap(`activity:${id}`);
+      const p = W.player; const tpl = id === 'sword' ? 'swordPhantom' : 'houseBreaker';
+      const m = spawnMonster(tpl, p.x + 230, p.y, { isBoss: true, activity: true, event: true });
+      W.activityChallenge = { id, elapsed: 0, noHit: true, completed: false, leaveIn: 0, returnMap, monster: m };
+      p.target = m; p.lock = m; p.manualT = 0;
+      emit('announce', id === 'sword' ? '封印试炼：击败执剑幻影' : '生息防线：击败住宅断路兽');
+      emit('log', '无伤与限时只读取本场实际受伤和耗时；失败不会预发积分。', 'boss');
+      emit('changed'); return { ok: true, challenge: W.activityChallenge };
+    }
+
+    function enterHome(id) {
+      const save = getSave(); const home = LIVE && LIVE.HOMES.find((h) => h.id === id);
+      if (!save || !home) return { ok: false, reason: '住宅不存在' };
+      if (!save.housing.owned[id]) return { ok: false, reason: '请先购买住宅' };
+      if (W.homeId === id) return { ok: true, already: true };
+      if (W.mapId !== 'town') loadMap('town');
+      const p = W.player;
+      if (Math.hypot(p.x - home.door.x, p.y - home.door.y) > 72) {
+        W.pendingHome = id; setDestination(home.door.x, home.door.y); p.manualT = 1.2;
+        emit('log', `正在沿主通道前往 ${home.name} 门外入口。`, 'system');
+        return { ok: true, travelling: true };
+      }
+      const entered = LO.enterHome(save, id, Object.assign({}, home.door));
+      if (!entered.ok) return entered;
+      loadMap(`home:${id}`, { keepChallenge: false });
+      emit('announce', `${home.name} · 房内禁止开火`);
+      emit('changed'); return { ok: true, entered: true };
+    }
+
+    function leaveHome() {
+      const save = getSave(); if (!save || !W.homeId) return { ok: false, reason: '当前不在住宅内' };
+      const left = LO.leaveHome(save); const door = left.door;
+      loadMap('town');
+      if (door) { W.player.x = door.x; W.player.y = door.y + 42; }
+      emit('changed'); return { ok: true, door };
+    }
+
+    const STORY_LOCATIONS = Object.freeze({
+      enterCity: { x: 700, y: 285 }, enterHangar: { x: 455, y: 385 }, closeAssembly: { x: 455, y: 385 },
+      enterSeal: { x: 955, y: 335 }, refusePower: { x: 955, y: 335 }, enterAlley: { x: 525, y: 715 },
+      enterNorth: { x: 700, y: 285 }, rewrite: { x: 700, y: 285 }
+    });
+
+    function storyAction(action) {
+      const save = getSave(); if (!save || !LO) return { ok: false, reason: '主线尚未就绪' };
+      if (action === 'enterHome') return { ok: false, reason: '请购买并从住宅门外真实进入' };
+      if (action === 'saviorRevive') return { ok: false, reason: '必须在战斗中由救世甲真实复活' };
+      if (action === 'activateAnchor' || action === 'preserveAnchor') {
+        if (!W.homeId) return { ok: false, reason: '必须位于已购买的住宅内' };
+      } else {
+        const at = STORY_LOCATIONS[action];
+        if (!at) return { ok: false, reason: '该行动需要在对应地点执行' };
+        if (W.mapId !== 'town' || Math.hypot(W.player.x - at.x, W.player.y - at.y) > 125) return { ok: false, reason: '请先点击“前往”，抵达对应城市地点' };
+      }
+      const res = LO.storyAction(save, action);
+      if (res.ok) { emit('log', `【主线】${save.story.chapter} 章行动完成：${action}`, 'level'); emit('changed'); }
+      return res;
+    }
+
+    function spawnStoryBoss(ch) {
+      const key = Object.keys(ch.kills || {}).find((id) => !['normal', 'defense', 'drone', 'statue', 'breaker', 'gunKills'].includes(id));
+      if (!key || !DATA.MONSTERS[key]) return null;
+      const alive = W.monsters.find((m) => !m.dead && m.tpl === key);
+      if (alive) return alive;
+      const p = W.player; return spawnMonster(key, Math.min(W.w - 100, p.x + 280), Math.max(100, p.y - 80), { isBoss: true, story: true, event: true, trial: true });
+    }
+
+    function goStoryTarget() {
+      const save = getSave(); const status = LO && LO.storyStatus(save);
+      if (!status || status.complete) return { ok: false, reason: '十章主线已完成' };
+      const ch = status.chapter;
+      const pendingAction = (ch.actions || []).find((a) => !save.story.actions[a]);
+      if (pendingAction) {
+        if (pendingAction === 'saviorRevive') {
+          loadMap('story:house'); spawnStoryBoss({ kills: { houseBreaker: 1 } });
+          emit('log', '在断路现场承受致命冲击；救世甲会原地复起，普通复活不计。', 'boss');
+          return { ok: true, trial: true };
+        }
+        if (pendingAction === 'enterHome' || pendingAction === 'activateAnchor' || pendingAction === 'preserveAnchor') {
+          if (W.homeId) return { ok: true, home: W.homeId };
+          if (W.mapId !== 'town') loadMap('town');
+          const owned = LIVE.HOMES.find((h) => save.housing.owned[h.id]);
+          if (owned) { W.pendingHome = owned.id; setDestination(owned.door.x, owned.door.y); }
+          else { const h = LIVE.HOMES[0]; setDestination(h.door.x, h.door.y); emit('openPanel', 'housing'); }
+          return { ok: true, home: owned ? owned.id : null };
+        }
+        const at = STORY_LOCATIONS[pendingAction];
+        if (at) {
+          if (W.mapId !== 'town') loadMap('town');
+          if (Math.hypot(W.player.x - at.x, W.player.y - at.y) <= 125) return storyAction(pendingAction);
+          setDestination(at.x, at.y); W.player.manualT = 1.2;
+          emit('log', '正在前往主线地点，抵达后再次执行该行动。', 'system');
+          return { ok: true, travelling: true };
+        }
+      }
+      const mapId = ({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core' })[ch.id] || 'village';
+      loadMap(mapId); W.storyTrial = ch.id;
+      const boss = spawnStoryBoss(ch); if (boss) { W.player.target = boss; W.player.lock = boss; }
+      emit('log', `【主线 ${ch.id}/10】已进入 ${W.map.name}，战斗目标由真实击杀推进。`, 'boss');
+      return { ok: true, mapId, chapter: ch.id };
+    }
+
+    function updateLiveMaps(dt) {
+      if (W.mapId === 'worldboss' && W.worldBossEvent) {
+        const e = W.worldBossEvent; const now = clock();
+        if (now >= e.endAt && e.status !== 'settled') {
+          e.status = 'expired'; LO.tickWorldBoss(getSave(), { now });
+          for (const m of W.monsters) if (m.worldBoss && !m.dead) { cancelEnemyCast(m); m.dead = true; m.deadT = 1; }
+          W.worldBossLeave = 4; emit('announce', '世界 Boss 时间窗结束，已按已存伤害结算'); emit('changed');
+        }
+        if (W.worldBossLeave > 0) {
+          W.worldBossLeave -= dt;
+          if (W.worldBossLeave <= 0) loadMap(W.returnMap && (DATA.MAP_BY_ID[W.returnMap] || virtualMap(W.returnMap)) ? W.returnMap : 'town');
+        }
+      }
+    }
+
     /* ───────────── 帧循环 ───────────── */
 
     function update(dt) {
@@ -958,7 +1484,21 @@
       updatePlayer(dt);
       updateMonsters(dt);
       updateSummon(dt);
+      updateAIAlly(dt);
+      if (W.activityChallenge) {
+        W.activityChallenge.elapsed += dt;
+        if (W.activityChallenge.completed) {
+          W.activityChallenge.leaveIn -= dt;
+          if (W.activityChallenge.leaveIn <= 0) { const to = W.activityChallenge.returnMap; W.activityChallenge = null; loadMap(to || 'town'); }
+        }
+      }
+      W.liveTick += dt;
+      if (LO && save.liveopsReady && W.liveTick >= 1) {
+        W.liveTick = 0;
+        LO.rechargeSavior(save, clock()); LO.tickWorldBoss(save, { now: clock() }); LO.updateAI(save, { now: clock() });
+      }
       if (W.siege) updateSiege(dt);
+      updateLiveMaps(dt);
       // 野外刷怪
       if (!W.map.safe && !W.map.siege) {
         W.spawnTimer -= dt;
@@ -1020,6 +1560,11 @@
       ctx.save();
       ART.drawGround(ctx, cam, W, th);
       ART.drawDeco(ctx, cam, W, th);
+      if (W.mapId === 'town' && ART.drawCity) ART.drawCity(ctx, cam, W);
+      if (W.mapId.startsWith('home:') && ART.drawHome) ART.drawHome(ctx, cam, W);
+      const activeSave = getSave();
+      const systemReducedMotion = typeof root.matchMedia === 'function' && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      ART.drawEnemyTelegraphs(ctx, cam, W, Boolean(activeSave && activeSave.settings.reducedMotion || systemReducedMotion));
       drawMarks();
       drawRings();
       for (const d of W.drops) ART.drawDrop(ctx, d, cam, W.time);
@@ -1028,6 +1573,7 @@
       for (const m of W.monsters) list.push({ y: m.y, kind: 'mob', ref: m });
       for (const n of W.npcs) list.push({ y: n.y, kind: 'npc', ref: n });
       if (W.summon) list.push({ y: W.summon.y, kind: 'sum', ref: W.summon });
+      if (W.aiAlly) list.push({ y: W.aiAlly.y, kind: 'ai', ref: W.aiAlly });
       if (W.player) list.push({ y: W.player.y, kind: 'pl', ref: W.player });
       list.sort((a, b) => a.y - b.y);
       for (const it of list) {
@@ -1037,14 +1583,19 @@
           if (m.dead) ctx.globalAlpha = Math.max(0, m.deadT / 0.6);
           ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0 });
           ctx.globalAlpha = 1;
-          if (!m.dead) ART.drawMonsterBar(ctx, m, cam);
+          if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
         else if (it.kind === 'sum') ART.drawSummon(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
-        else ART.drawPlayer(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
+        else if (it.kind === 'ai') {
+          const a = it.ref;
+          ART.drawHumanoid(ctx, { x: a.x - cam.x, y: a.y - cam.y, color: a.color, accent: a.accent, weapon: a.weapon, walk: a.walk, face: a.face });
+          ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#65d9d0';
+          ctx.fillText(`${a.name} · 本地协战`, a.x - cam.x, a.y - cam.y - 36);
+        } else ART.drawPlayer(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
       }
       // 玩家名字
       const p = W.player;
-      const save = getSave();
+      const save = activeSave;
       if (p && save) {
         ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
@@ -1175,6 +1726,7 @@
           p.lock = m;
           p.target = m;
           p.moveTo = null;
+          W.path = [];
           p.manualT = 0;
           return 'monster';
         }
@@ -1193,10 +1745,10 @@
       }
       if (save.settings.autoBattle) {
         // 自动战斗中点击地面：临时接管移动。
-        p.moveTo = { x: L.clamp(pt.x, 24, W.w - 24), y: L.clamp(pt.y, 24, W.h - 24) };
+        setDestination(pt.x, pt.y);
         p.manualT = 0.8;
       } else {
-        p.moveTo = { x: L.clamp(pt.x, 24, W.w - 24), y: L.clamp(pt.y, 24, W.h - 24) };
+        setDestination(pt.x, pt.y);
       }
       return 'ground';
     }
@@ -1291,20 +1843,49 @@
       resize(W.cam.cssW, W.cam.cssH, W.cam.ratio);
     }
 
+    function selectHudBoss() {
+      const p = W.player;
+      const aliveBoss = (m) => m && !m.dead && m.hp > 0 && m.st.boss;
+      if (aliveBoss(p.lock)) return p.lock;
+      if (aliveBoss(p.target)) return p.target;
+      let engaged = null; let engagedD = Infinity;
+      let nearest = null; let nearestD = Infinity;
+      for (const m of W.monsters) {
+        if (!aliveBoss(m)) continue;
+        const d = Math.hypot(m.x - p.x, m.y - p.y);
+        if (d < nearestD) { nearest = m; nearestD = d; }
+        if (m.target && !m.returning && d < engagedD) { engaged = m; engagedD = d; }
+      }
+      return engaged || nearest;
+    }
+
+    function bossHudSnapshot(m) {
+      if (!m) return null;
+      const phase = bossPhaseFor(m);
+      return {
+        uid: m.uid, name: m.st.name, hp: Math.max(0, m.hp), maxHp: m.maxHp,
+        phase, phaseName: BOSS_PHASE_NAMES[phase - 1], casting: enemyCastSnapshot(m)
+      };
+    }
+
     /** HUD 快照（供界面层轮询渲染）。 */
     function hud() {
       const p = W.player;
       const save = getSave();
       if (!p || !save) return null;
+      const target = p.target && !p.target.dead ? p.target : null;
       return {
         hp: Math.max(0, Math.round(p.hp)), maxHp: p.maxHp,
         mp: Math.max(0, Math.round(p.mp)), maxMp: p.maxMp,
         cds: W.cds, buffs: Object.keys(p.buffs).map((k) => ({ id: k, left: p.buffs[k], ...DATA.BUFFS[k] })),
         siege: W.siege ? Object.assign({}, W.siege) : null,
         mapName: W.map.name, safe: Boolean(W.map.safe),
-        target: p.target && !p.target.dead ? { name: p.target.st.name, hp: p.target.hp, maxHp: p.target.maxHp, boss: p.target.st.boss } : null,
+        target: target ? { name: target.st.name, hp: target.hp, maxHp: target.maxHp, boss: target.st.boss, casting: enemyCastSnapshot(target) } : null,
+        boss: bossHudSnapshot(selectHudBoss()),
         dead: p.dead, summon: W.summon ? { hp: W.summon.hp, maxHp: W.summon.maxHp } : null,
-        monsters: W.monsters.filter((m) => !m.dead).length
+        monsters: W.monsters.filter((m) => !m.dead).length,
+        home: W.homeId, activity: W.activityChallenge ? { id: W.activityChallenge.id, elapsed: W.activityChallenge.elapsed, noHit: W.activityChallenge.noHit } : null,
+        worldBoss: W.worldBossEvent ? { eventId: W.worldBossEvent.eventId, hp: W.worldBossEvent.hp, status: W.worldBossEvent.status } : null
       };
     }
 
@@ -1323,7 +1904,8 @@
     return {
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
       usePotion, startSiege, leaveSiege, collect, spawnMonster, cast, manualCast,
-      routeTarget, routeNearest, routeSiege
+      routeTarget, routeNearest, routeSiege, setDestination,
+      enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget
     };
   }
 

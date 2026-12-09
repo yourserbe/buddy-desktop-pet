@@ -44,7 +44,20 @@
     boots: '<path d="M7 3h7v10l4 4h3v4H4v-6l3-4V3Z"/>',
     charm: '<path d="m12 2 8 5v10l-8 5-8-5V7l8-5Z"/><path d="m12 7 3 5-3 5-3-5 3-5Z"/>',
     medal: '<circle cx="12" cy="14" r="7"/><path d="m8 9-4-7h5l3 6 3-6h5l-4 7M12 10v8M8 14h8"/>',
-    flag: '<path d="M5 22V3M5 4h13l-3 5 3 5H5"/>'
+    flag: '<path d="M5 22V3M5 4h13l-3 5 3 5H5"/>',
+    diamond: '<path d="m12 2 8 7-8 13L4 9l8-7ZM4 9h16M8 4l4 5 4-5M8 9l4 13 4-13"/>',
+    voucher: '<path d="M3 6h18v12H3V6Z"/><path d="M7 6v12M11 9h6M11 13h6"/>',
+    artifact: '<path d="m12 2 7 5-2 11-5 4-5-4L5 7l7-5Z"/><path d="m12 6 3 5-3 7-3-7 3-5Z"/>',
+    month: '<path d="M4 5h16v16H4V5ZM8 3v4M16 3v4M4 10h16"/><path d="m12 12 1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2Z"/>',
+    mount: '<path d="M4 16c2-5 5-7 9-6l3-5 3 2-2 5c2 2 2 5 1 8h-3v-4H9v4H6v-4H4Z"/><path d="M6 10 3 7M9 8 8 4"/>',
+    gun: '<path d="M3 8h14l4 3-4 3h-7l-2 7H4l2-7H3V8Z"/><path d="M13 14v4M17 8V5h3"/>',
+    seven: '<path d="M5 4h12l-7 16H6l7-12H5V4Z"/>',
+    worldboss: '<circle cx="12" cy="12" r="9"/><path d="m12 3 2 6 6 3-6 2-2 7-2-7-6-2 6-3 2-6Z"/>',
+    rank: '<path d="M5 21V11h4v10H5Zm5 0V3h4v18h-4Zm5 0v-7h4v7h-4Z"/>',
+    ai: '<rect x="5" y="6" width="14" height="13" rx="3"/><path d="M12 2v4M8 11h1M15 11h1M9 15h6"/>',
+    housing: '<path d="m3 11 9-8 9 8M5 9v12h14V9M9 21v-7h6v7"/>',
+    story: '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4V4Z"/><path d="M8 4v16M11 8h5M11 12h5"/>',
+    servers: '<rect x="3" y="3" width="18" height="6" rx="1"/><rect x="3" y="15" width="18" height="6" rx="1"/><path d="M7 6h1M7 18h1M12 9v6"/>'
   });
   const SKILL_ICONS = Object.freeze({
     'w-slash': 'sword', 'w-whirl': 'whirl', 'w-guard': 'shield', 'w-rage': 'fire',

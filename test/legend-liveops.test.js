@@ -1,0 +1,353 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const DATA = require('../renderer/legend/js/data.js');
+const L = require('../renderer/legend/js/logic.js');
+const LIVE = require('../renderer/legend/js/liveops-data.js');
+const LO = require('../renderer/legend/js/liveops.js');
+const Store = require('../renderer/legend/js/liveops-store.js');
+
+const ts = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min, 0, 0).getTime();
+const hero = (now = ts(2026, 1, 2)) => {
+  const s = L.newSave('测试者', 'warrior');
+  s.slotId = 'player';
+  LO.ensureSave(s, { now });
+  LO.dailyLogin(s, { now });
+  return s;
+};
+const memStorage = () => {
+  const map = new Map();
+  return { getItem: (k) => map.has(k) ? map.get(k) : null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k), map };
+};
+
+test('v2 技能：30 级归一化不按等级裁剪，职业升级 cap 为 10/20/30/30/30', () => {
+  assert.equal(DATA.SAVE_VERSION, 2);
+  assert.equal(DATA.MAX_SKILL_LEVEL, 30);
+  for (const cls of DATA.CLASS_IDS) {
+    const raw = L.newSave('技能', cls);
+    raw.level = 1;
+    DATA.CLASSES[cls].skills.forEach((id, i) => { raw.skills[id] = 27 + i; });
+    const fixed = L.normalizeSave(raw);
+    DATA.CLASSES[cls].skills.forEach((id, i) => assert.equal(fixed.skills[id], 27 + i));
+    for (let i = 0; i < 4; i += 1) {
+      const s = hero(); s.cls = cls; s.level = 100; s.gold = 1e12; s.mats.page = 1e6;
+      const id = DATA.CLASSES[cls].skills[i]; s.skills[id] = DATA.SKILL_CAPS[i];
+      assert.equal(L.upgradeSkill(s, id).ok, false, `${cls} ${id} cap`);
+    }
+  }
+});
+
+test('转生与读档绝不清技能，新转生增加真实特殊任务', () => {
+  const s = hero();
+  for (const id of DATA.CLASSES.warrior.skills) s.skills[id] = id === 'w-slash' ? 10 : id === 'w-whirl' ? 20 : 30;
+  const before = { ...s.skills };
+  s.level = 100; s.mats.pill = 99; s.gold = 1e9;
+  assert.equal(L.canReborn(s).taskRequired, true);
+  LO.taskEvent(s, 'map', 1);
+  assert.equal(LO.rebornTask(s).done, true);
+  assert.equal(L.doReborn(s).ok, true);
+  assert.equal(s.level, 1);
+  assert.deepEqual(s.skills, before);
+  assert.deepEqual(L.normalizeSave(JSON.parse(JSON.stringify(s))).skills, before);
+});
+
+test('v1 无损迁移：v2 回读后保留旧 key，三区服十二槽隔离且不覆盖占用槽', () => {
+  const storage = memStorage(); let now = ts(2026, 2, 1);
+  const old = L.newSave('旧角色', 'mage'); old.level = 73; old.gold = 456789;
+  old.skills['m-thunder'] = 23;
+  storage.setItem(LIVE.LEGACY_KEY, JSON.stringify(old));
+  const store = Store.createStore(storage, () => now);
+  const loaded = store.load();
+  assert.equal(store.wasMigrated(), true);
+  assert.equal(loaded.level, 73); assert.equal(loaded.gold, 456789); assert.equal(loaded.skills['m-thunder'], 23);
+  assert.ok(storage.getItem(LIVE.SAVE_KEY)); assert.ok(storage.getItem(LIVE.LEGACY_KEY));
+  assert.equal(store.createHero('不可覆盖', 'warrior', 0, 0).ok, false);
+  const second = store.createHero('二区角色', 'taoist', 1, 2);
+  assert.equal(second.ok, true);
+  second.save.gems = 999; store.writeActive(second.save);
+  assert.equal(store.select(0, 0).save.gems, old.gems);
+  assert.equal(store.select(1, 2).save.gems, 999);
+  const reloaded = Store.createStore(storage, () => now); reloaded.load();
+  assert.equal(reloaded.profile().servers.length, 3);
+  assert.equal(reloaded.profile().servers[1].slots[2].name, '二区角色');
+});
+
+test('删除角色需要名字、七天等待、可撤销与到期再次确认', () => {
+  const storage = memStorage(); let now = ts(2026, 1, 1);
+  const store = Store.createStore(storage, () => now);
+  store.createHero('删除目标', 'warrior', 0, 0);
+  assert.equal(store.requestDelete('错误').ok, false);
+  assert.equal(store.requestDelete('删除目标').ok, true);
+  assert.equal(store.finalizeDelete('删除目标').ok, false);
+  assert.equal(store.undoDelete().ok, true);
+  store.requestDelete('删除目标'); now += Store.DELETE_WAIT;
+  assert.equal(store.finalizeDelete('错误').ok, false);
+  assert.equal(store.finalizeDelete('删除目标').ok, true);
+  assert.equal(store.activeSave(), null);
+});
+
+test('订单连点共用 pending、确认幂等、全额代金券仍激活首充', () => {
+  const s = hero(); s.voucherCents = 600;
+  const a = LO.createOrder(s, 'recharge6', { now: ts(2026, 1, 2), orderId: 'same-order' });
+  const b = LO.createOrder(s, 'recharge6', { now: ts(2026, 1, 2), orderId: 'other' });
+  assert.equal(a.order.orderId, b.order.orderId);
+  const first = LO.confirmOrder(s, 'same-order', { now: ts(2026, 1, 2) });
+  assert.equal(first.ok, true); assert.equal(first.order.voucherUsed, 600); assert.equal(first.order.simulatedCents, 0);
+  assert.equal(s.diamonds, 60); assert.equal(s.voucherCents, 0); assert.equal(s.gems, 130, '含首日登录 10 元宝与首充 120 元宝');
+  assert.equal(s.gold, 200 + 2000 + 100000); assert.equal(s.mats.stone, 2 + 3 + 30); assert.equal(s.mats.page, 20); assert.equal(s.mats.pill, 2);
+  assert.ok(s.bag.some((it) => it.slot === 'weapon' && it.quality === 4));
+  const snapshot = JSON.stringify(s);
+  const again = LO.confirmOrder(s, 'same-order', { now: ts(2026, 1, 2) });
+  assert.equal(again.duplicate, true); assert.equal(JSON.stringify(s), snapshot);
+  const restored = L.normalizeSave(JSON.parse(snapshot));
+  const pending = LO.createOrder(restored, 'recharge30', { now: ts(2026, 1, 2), orderId: 'restart-pending' });
+  const raw = JSON.stringify(restored); const reboot = L.normalizeSave(JSON.parse(raw));
+  assert.equal(LO.confirmOrder(reboot, 'restart-pending', { now: ts(2026, 1, 2) }).ok, true);
+  assert.equal(LO.confirmOrder(reboot, 'restart-pending', { now: ts(2026, 1, 2) }).duplicate, true);
+  assert.equal(reboot.diamonds, 60 + 330);
+  assert.equal(LO.cancelOrder(reboot, pending.order.orderId).ok, false, '完成单不能取消');
+});
+
+test('取消订单不扣券，活动礼包每窗限购且发真实次数与材料', () => {
+  const now = ts(2026, 1, 3); const s = hero(now); s.voucherCents = 300;
+  LO.createOrder(s, 'pack6', { now, orderId: 'pack-order' });
+  assert.equal(LO.cancelOrder(s, 'pack-order').ok, true); assert.equal(s.voucherCents, 300); assert.equal(s.diamonds, 0);
+  const again = LO.createOrder(s, 'pack6', { now, orderId: 'pack-order-2' });
+  assert.equal(LO.confirmOrder(s, again.order.orderId, { now }).ok, true);
+  assert.equal(s.diamonds, 60); assert.equal(s.activities.paid.merchant, 3);
+  assert.equal(LO.createOrder(s, 'pack6', { now }).ok, false);
+});
+
+test('会员续期从 max(now,expires) 加 30 天、预存封顶 90 天、每日礼不补领', () => {
+  let now = ts(2026, 1, 1); const s = hero(now);
+  const buy = (id) => { LO.createOrder(s, 'member30', { now, orderId: id }); return LO.confirmOrder(s, id, { now }); };
+  assert.equal(buy('m1').ok, true);
+  const first = s.membership.expiresAt; assert.equal(first, now + 30 * 86400000);
+  now += 10 * 86400000; assert.equal(buy('m2').ok, true); assert.equal(s.membership.expiresAt, first + 30 * 86400000);
+  assert.equal(buy('m3').ok, true); assert.equal(s.membership.expiresAt, first + 60 * 86400000);
+  now += 10 * 86400000; assert.equal(buy('m4').ok, true); assert.equal(s.membership.expiresAt, now + 90 * 86400000);
+  assert.equal(buy('m5').ok, false);
+  s.diamonds = 0; s.gems = 0;
+  assert.equal(LO.claimMembership(s, { now }).ok, true); assert.equal(s.diamonds, 15); assert.equal(s.gems, 10);
+  assert.equal(LO.claimMembership(s, { now }).ok, false);
+  now += 86400000; assert.equal(LO.claimMembership(s, { now }).ok, true);
+});
+
+test('七日按累计自然登录日，非连续不永失；第七天发 600 代金券与巡航', () => {
+  const s = L.newSave('七日', 'warrior'); LO.ensureSave(s, { now: ts(2026, 1, 1) });
+  const days = [1, 3, 7, 12, 18, 25, 31];
+  for (const d of days) LO.dailyLogin(s, { now: ts(2026, 1, d) });
+  assert.equal(s.newcomer.loginDays.length, 7); assert.equal(s.voucherCents, 600); assert.equal(s.newcomer.cruise, true);
+  assert.equal(s.newcomer.tickets >= 7, true);
+  const after = s.voucherCents; LO.dailyLogin(s, { now: ts(2026, 2, 2) }); assert.equal(s.voucherCents, after);
+});
+
+test('七日 24 抽保底星轨灵驹、足迹兑换与 Boss 积分票防重', () => {
+  const now = ts(2026, 1, 1); const s = hero(now); s.newcomer.tickets = 0;
+  for (let i = 0; i < 23; i += 1) { s.newcomer.tickets += 1; assert.equal(LO.drawNewcomer(s, { now, random: () => 0.99 }).ok, true); }
+  assert.equal(s.pets.owned['star-foal'], undefined);
+  s.newcomer.tickets += 1; const guaranteed = LO.drawNewcomer(s, { now, random: () => 0.99 });
+  assert.equal(guaranteed.pet, 'star-foal'); assert.equal(s.pets.owned['star-foal'].level, 1);
+  s.newcomer.footprints = 10; s.newcomer.tickets = 0; assert.equal(LO.drawNewcomer(s, { now, random: () => 0.99 }).ok, true); assert.equal(s.newcomer.footprints, 0);
+  for (let i = 0; i < 9; i += 1) LO.onKill(s, { rank: 'boss', tpl: 'wolfking', event: true }, { now, random: () => 0.99 });
+  assert.equal(s.newcomer.tickets, 3);
+});
+
+test('跨月保留神器材料魔神保底和付费次数，重置免费、任务、积分与限购', () => {
+  const jan = ts(2026, 1, 10); const s = hero(jan);
+  s.artifacts.pieces['demon-0'] = true; s.activities.materials.activity = 88; s.activities.materials.demonShard = 80;
+  s.activities.demonPity = 177; s.activities.paid.demon = 42; s.activities.free.demon = 9;
+  s.activities.task.kills = 800; s.activities.points.sword = 300; s.activities.packs['demon:pack6'] = 1;
+  assert.equal(LO.ensureMonth(s, ts(2026, 2, 1)), true);
+  assert.equal(s.artifacts.pieces['demon-0'], true); assert.equal(s.activities.materials.activity, 88); assert.equal(s.activities.demonPity, 177); assert.equal(s.activities.paid.demon, 42);
+  assert.equal(s.activities.free.demon, 0); assert.equal(s.activities.task.kills, 0); assert.equal(s.activities.points.sword, 0); assert.deepEqual(s.activities.packs, {});
+});
+
+test('奇遇 20% 两侧与第 7 次保底，返场不重置兑换库存', () => {
+  const now = ts(2026, 1, 1); const s = hero(now); s.activities.paid.merchant = 100;
+  for (let i = 0; i < 6; i += 1) assert.equal(LO.activityAction(s, 'merchant', { now, random: () => 0.2 }).found, false);
+  assert.equal(LO.activityAction(s, 'merchant', { now, random: () => 0.99 }).found, true);
+  assert.equal(LO.activityAction(s, 'merchant', { now: ts(2026, 2, 1), random: () => 0.199 }).found, true);
+  s.activities.materials.activity = 500;
+  assert.equal(LO.exchangeMerchant(s, 'stone', { now }).ok, true);
+  assert.equal(LO.exchangeMerchant(s, 'stone', { now }).ok, true);
+  assert.equal(LO.exchangeMerchant(s, 'stone', { now: ts(2026, 1, 30) }).ok, false);
+});
+
+test('魔神总概率严格 0.1%，201 保底未拥有，自然命中清零，重复转 20 铸片', () => {
+  const now = ts(2026, 1, 8); const s = hero(now);
+  s.activities.paid.demon = 500;
+  let r = LO.activityAction(s, 'demon', { now, random: () => 0.001 }); assert.equal(r.hit, false);
+  r = LO.activityAction(s, 'demon', { now, random: (() => { const a = [0.0009, 0.2]; let i = 0; return () => a[i++]; })() });
+  assert.equal(r.hit, true); assert.equal(r.id, 'demon-1'); assert.equal(s.activities.demonPity, 0);
+  s.activities.demonPity = 200;
+  r = LO.activityAction(s, 'demon', { now, random: () => 0.99 }); assert.equal(r.hit, true); assert.equal(s.artifacts.pieces[r.id], true); assert.equal(r.id, 'demon-0');
+  const shards = s.activities.materials.demonShard;
+  r = LO.activityAction(s, 'demon', { now, random: (() => { const a = [0, 0.2]; let i = 0; return () => a[i++]; })() });
+  assert.equal(r.duplicate, true); assert.equal(s.activities.materials.demonShard, shards + 20);
+  s.activities.demonPity = 99; s.activities.materials.demonShard = 80;
+  const missing = Object.keys(LIVE.ARTIFACTS).find((id) => id.startsWith('demon-') && !s.artifacts.pieces[id]);
+  const slot = Number(missing.slice(-1)); assert.equal(LO.exchangeDemon(s, slot).ok, true); assert.equal(s.activities.demonPity, 99, '兑换不清保底');
+});
+
+test('灭世剑与救世甲 50/150/300 积分阶段奖励、120 材料确定修复', () => {
+  const nowSword = ts(2026, 1, 15); const s = hero(nowSword);
+  s.activities.paid.sword = 100; s.activities.paid.armor = 100;
+  s.story.stoneSwordEligible = true; LO.pullStoneSword(s);
+  for (let i = 0; i < 30; i += 1) LO.activityAction(s, 'sword', { now: nowSword, random: () => 0.5 });
+  assert.equal(s.activities.points.sword, 300); assert.equal(s.activities.materials.swordDust, 30);
+  s.activities.materials.swordDust = 120; assert.equal(LO.repairArtifact(s, 'sword').ok, true); assert.equal(s.artifacts.sword.repaired, true);
+  const nowArmor = ts(2026, 1, 22);
+  for (let i = 0; i < 30; i += 1) LO.activityAction(s, 'armor', { now: nowArmor, random: () => 0.5 });
+  assert.equal(s.activities.materials.armorPlate, 30); s.activities.materials.armorPlate = 120;
+  assert.equal(LO.repairArtifact(s, 'armor').ok, true); assert.equal(s.artifacts.savior.charges, 3);
+});
+
+test('救世甲每 60 秒恢复且保留余数，满 3 清锚点，致死立即复起扣 1', () => {
+  let now = ts(2026, 1, 22); const s = hero(now); s.artifacts.savior.repaired = true; s.artifacts.savior.charges = 3;
+  assert.equal(LO.trySaviorRevive(s, now).ok, true); assert.equal(s.artifacts.savior.charges, 2); assert.equal(s.artifacts.savior.anchorAt, now);
+  now += 90000; assert.equal(LO.rechargeSavior(s, now), 1); assert.equal(s.artifacts.savior.charges, 3); assert.equal(s.artifacts.savior.anchorAt, 0);
+  // 用独立锚点验证 90 秒只恢复一份，并把 30 秒余数留到下一轮。
+  s.artifacts.savior.charges = 0; s.artifacts.savior.anchorAt = now;
+  now += 90000; assert.equal(LO.rechargeSavior(s, now), 1); assert.equal(s.artifacts.savior.charges, 1); assert.equal(s.artifacts.savior.anchorAt, now - 30000);
+  now += 30000; assert.equal(LO.rechargeSavior(s, now), 1); assert.equal(s.artifacts.savior.charges, 2);
+  now += 120000; LO.rechargeSavior(s, now); assert.equal(s.artifacts.savior.charges, 3); assert.equal(s.artifacts.savior.anchorAt, 0);
+});
+
+test('世界 Boss 真实时间边界、同伤害排序、奖励防重与无人参战无奖励', () => {
+  let now = ts(2026, 1, 2, 11, 29); const s = hero(now);
+  const scheduled = LO.tickWorldBoss(s, { now });
+  assert.equal(scheduled.current, null); assert.equal(scheduled.upcoming.status, 'scheduled'); assert.equal(scheduled.upcoming.eventId, '20260102-1130');
+  assert.equal(LO.recordWorldBossDamage(s, { id: 'player', name: '玩家' }, 10, { now }).ok, false);
+  now = ts(2026, 1, 2, 11, 30);
+  LO.recordWorldBossDamage(s, { id: 'player', name: '玩家' }, 100, { now });
+  LO.recordWorldBossDamage(s, { id: 'b', name: '乙' }, 100, { now: now + 1000 });
+  LO.recordWorldBossDamage(s, { id: 'a', name: '甲' }, 100, { now: now + 1000 });
+  const ranking = LO.rankWorldBoss(LO.tickWorldBoss(s, { now: now + 2000 }).current);
+  assert.deepEqual(ranking.map((r) => r.participantId), ['player', 'a', 'b']);
+  now = ts(2026, 1, 2, 12, 0); const result = LO.tickWorldBoss(s, { now });
+  assert.ok(result.settled.includes('20260102-1130')); assert.equal(s.voucherCents, 600); assert.equal(s.gems, 310);
+  const snapshot = JSON.stringify(s); LO.settleWorldBoss(s, '20260102-1130', { now }); assert.equal(JSON.stringify(s), snapshot);
+  now = ts(2026, 1, 2, 16, 30); LO.tickWorldBoss(s, { now });
+  now = ts(2026, 1, 2, 17, 0); LO.tickWorldBoss(s, { now }); assert.equal(s.worldBoss.events['20260102-1630'].status, 'settled'); assert.equal(s.gems, 310);
+});
+
+test('AI 单调成长不被回游压低，whale 永远战力榜一，对话与偶遇冷却真实', () => {
+  let now = ts(2026, 1, 1); const s = hero(now); s.level = 100; s.reborn = 5;
+  LO.updateAI(s, { now }); now += 10 * 3600000;
+  const old = LO.updateAI(s, { now }).map((a) => a.power);
+  s.level = 1; s.reborn = 0; const next = LO.updateAI(s, { now: now + 3600000 });
+  next.slice(0, 12).forEach((a, i) => assert.ok(a.power >= old[i]));
+  const rank = LO.aiRankings(s, 'power', { now: now + 3600000 }); assert.equal(rank[0].id, 'whale');
+  assert.equal(LO.talkAI(s, 'ai-1', 'map', { now }).ok, true); assert.equal(LO.talkAI(s, 'ai-2', 'map', { now }).ok, false);
+  assert.equal(LO.encounterAI(s, { now: now + 100000, random: () => 0.17 }).ok, true);
+  assert.equal(LO.encounterAI(s, { now: now + 200000, random: () => 0 }).ok, false);
+});
+
+test('灵宠三档概率两侧、第 600 有效击杀必得首个未拥有，重复转 10 灵食与移速封顶', () => {
+  const now = ts(2026, 1, 1); const s = hero(now);
+  let r = LO.rollPet(s, 'boss', { now, random: () => 0.03 }); assert.equal(r.drop, false);
+  s.pets.dry = 0; r = LO.rollPet(s, 'elite', { now, random: (() => { const a = [0.0049, 0.3]; let i = 0; return () => a[i++]; })() }); assert.equal(r.drop, true); assert.equal(r.pet, 'ember-fox');
+  s.pets.dry = 599; r = LO.rollPet(s, 'normal', { now, random: () => 0.99 }); assert.equal(r.drop, true); assert.equal(r.pet, 'star-foal'); assert.equal(s.pets.dry, 0);
+  r = LO.rollPet(s, 'normal', { now, random: () => 0 }); assert.equal(r.food, 10);
+  s.pets.owned['star-foal'].level = 5; assert.equal(LO.mountSpeed(s), 1.18);
+  for (const p of LIVE.PETS) s.pets.owned[p.id] = { level: 5 }; assert.equal(LO.mountSpeed(s), 1.18);
+});
+
+test('神器与套装真实计入 computeStats，主线部件只在指定章节发且防重', () => {
+  const s = hero(); const bare = L.computeStats(s).power;
+  s.artifacts.pieces['overlord-crown'] = true; assert.ok(L.computeStats(s).power > bare);
+  const one = L.computeStats(s).power; s.artifacts.pieces['overlord-armor'] = true; assert.ok(L.computeStats(s).power > one);
+  for (const id of Object.keys(LIVE.ARTIFACTS)) if (id.startsWith('demon-')) s.artifacts.pieces[id] = true;
+  assert.ok(L.computeStats(s).power > one);
+  s.artifacts.pieces = {};
+  s.story.chapter = 1; s.story.actions.enterCity = true; s.story.kills.normal = 30; s.story.kills.wolfking = 1;
+  assert.equal(LO.completeStory(s).ok, true); assert.equal(s.artifacts.pieces['overlord-crown'], true); assert.equal(s.story.chapter, 2);
+  assert.equal(s.artifacts.pieces['overlord-armor'], undefined, '第二章不能提前发第三章神器');
+});
+
+test('石中剑资格只读主线，付费随机不可绕且只拔一次', () => {
+  const s = hero(); s.diamonds = 1e6;
+  assert.equal(LO.pullStoneSword(s).ok, false);
+  s.story.stoneSwordEligible = true; assert.equal(LO.pullStoneSword(s).ok, true); assert.equal(LO.pullStoneSword(s).ok, false);
+  assert.equal(s.diamonds, 1e6);
+});
+
+test('灭世剑斩杀阈值、失败目标锁、世界/活动/攻城/试炼免疫与 180 秒清图冷却', () => {
+  let now = ts(2026, 1, 15); const s = hero(now); s.artifacts.sword.repaired = true;
+  const normal = { uid: 'n', hp: 15, maxHp: 100, rank: 'normal' };
+  assert.equal(LO.swordExecute(s, normal, { now, random: () => 0.89 }).execute, true);
+  normal.hp = 50; assert.equal(LO.swordExecute(s, normal, { now, random: () => 0 }).ok, false);
+  normal.hp = 15; assert.equal(LO.swordExecute(s, normal, { now, random: () => 0.99 }).failed, true);
+  assert.equal(LO.swordExecute(s, normal, { now: now + 999, random: () => 0 }).locked, true);
+  const boss = { uid: 'b', hp: 8, maxHp: 100, rank: 'boss', isBoss: true };
+  assert.equal(LO.swordExecute(s, boss, { now: now + 2000, random: () => 0.19 }).execute, true);
+  boss.hp = 9; assert.equal(LO.swordExecute(s, boss, { now: now + 2000, random: () => 0 }).ok, false);
+  assert.equal(LO.swordExecute(s, { ...normal, worldBoss: true }, { now, random: () => 0 }).immune, true);
+  assert.equal(LO.canSwordClear(s, now), true); LO.markSwordClear(s, now); assert.equal(LO.canSwordClear(s, now + 179999), false); assert.equal(LO.canSwordClear(s, now + 180000), true);
+});
+
+test('三住宅购买、进入、十分钟休息与展示引用，枪需主线资格且属性真实', () => {
+  let now = ts(2026, 1, 1); const s = hero(now); s.gold = 200000; s.gems = 10000;
+  for (const h of LIVE.HOMES) { assert.equal(LO.buyHome(s, h.id).ok, true); assert.equal(LO.enterHome(s, h.id, h.door).ok, true); }
+  assert.equal(LO.restHome(s, { now }).ok, true); assert.equal(LO.restHome(s, { now: now + 599999 }).ok, false); assert.equal(LO.restHome(s, { now: now + 600000 }).ok, true);
+  const item = s.equip.weapon; assert.equal(LO.placeDisplay(s, 'racks', 'villa', 0, 'item', item.id).ok, true); assert.equal(item.locked, true); assert.ok(s.equip.weapon === item, '展示只锁引用不销毁');
+  assert.equal(LO.buyGun(s).ok, false);
+  s.gun.unlocked = true; s.gold = 36000; const gun = LO.buyGun(s); assert.equal(gun.ok, true); assert.equal(gun.item.range, 320); assert.equal(gun.item.damagePower, 1.25);
+  const fixed = L.normalizeSave(JSON.parse(JSON.stringify(s))); assert.equal(fixed.bag.find((it) => it.id === gun.item.id).gun, true);
+});
+
+test('首充传说武器背包不可交付时整单不扣券不发货，释放空间后原订单可恢复', () => {
+  const now = ts(2026, 1, 2); const s = hero(now); s.voucherCents = 600;
+  s.bag = Array.from({ length: DATA.BAG_SIZE }, () => Object.assign(L.makeItem(10, { quality: 0 }), { locked: true }));
+  const created = LO.createOrder(s, 'recharge6', { now, orderId: 'full-bag-first' });
+  const failed = LO.confirmOrder(s, created.order.orderId, { now });
+  assert.equal(failed.ok, false); assert.equal(s.voucherCents, 600); assert.equal(s.diamonds, 0); assert.equal(s.firstChargeAt, 0);
+  assert.equal(created.order.status, 'pending'); assert.equal(created.order.applied, false);
+  s.bag[0].locked = false;
+  const done = LO.confirmOrder(s, created.order.orderId, { now });
+  assert.equal(done.ok, true); assert.equal(s.voucherCents, 0); assert.equal(s.diamonds, 60); assert.ok(s.firstChargeAt > 0);
+  assert.ok(s.bag.some((it) => it.slot === 'weapon' && it.quality === 4));
+});
+
+test('奇遇传说箱交付失败回滚材料与限购，展示类型和所有展位均受约束', () => {
+  const now = ts(2026, 1, 2); const s = hero(now); s.activities.materials.activity = 100;
+  s.bag = Array.from({ length: DATA.BAG_SIZE }, () => Object.assign(L.makeItem(10, { quality: 0 }), { locked: true }));
+  const failed = LO.exchangeMerchant(s, 'chest', { now });
+  assert.equal(failed.ok, false); assert.equal(s.activities.materials.activity, 100); assert.equal(s.activities.exchanges.chest || 0, 0);
+  s.gold = 100000; assert.equal(LO.buyHome(s, 'apartment').ok, true);
+  s.artifacts.pieces['overlord-crown'] = true;
+  assert.equal(LO.placeDisplay(s, 'racks', 'apartment', 0, 'artifact', 'overlord-crown').ok, false);
+  assert.equal(LO.placeDisplay(s, 'displays', 'apartment', 0, 'item', s.equip.weapon.id).ok, false);
+  for (let i = 0; i < 2; i += 1) assert.equal(LO.placeDisplay(s, 'racks', 'apartment', i, 'item', s.equip.weapon.id).ok, true);
+  assert.equal(LO.placeDisplay(s, 'displays', 'apartment', 0, 'artifact', 'overlord-crown').ok, true);
+  assert.equal(LO.placeDisplay(s, 'displays', 'apartment', 1, 'artifact', 'overlord-crown').ok, false, '超出公寓展台容量');
+  LO.removeDisplay(s, 'racks', 'apartment', 0); assert.equal(s.equip.weapon.locked, true);
+  LO.removeDisplay(s, 'racks', 'apartment', 1); assert.equal(s.equip.weapon.displayLocked, false);
+});
+
+test('发现暗巷只推进第八章行动，完成章节才发枪购买权限与采购额度', () => {
+  const s = hero(); s.story.chapter = 8; s.gold = 0;
+  assert.equal(LO.storyAction(s, 'enterAlley').ok, true); assert.equal(s.gun.unlocked, false); assert.equal(LO.buyGun(s).ok, false);
+  s.story.kills.gunKills = 30; s.story.kills.abyssLord = 1;
+  assert.equal(LO.completeStory(s).ok, true); assert.equal(s.gun.unlocked, true); assert.equal(s.gold, 36000);
+  const gun = LO.buyGun(s); assert.equal(gun.ok, true); assert.equal(s.gold, 0);
+});
+
+test('每日首次免费行动每活动每窗最多 7 次，返场只消耗共享次数且不刷新库存', () => {
+  const s = hero(ts(2026, 1, 1));
+  for (let day = 1; day <= 7; day += 1) {
+    const now = ts(2026, 1, day);
+    const available = LO.activityActionAvailable(s, 'merchant', { now });
+    assert.equal(available.source, 'daily');
+    assert.equal(LO.activityAction(s, 'merchant', { now, random: () => 0.99 }).ok, true);
+  }
+  assert.equal(LO.dailyActionCount(s.activities, 'merchant'), 7);
+  const returning = ts(2026, 1, 29);
+  assert.equal(LO.activityActionAvailable(s, 'merchant', { now: returning }).ok, false);
+  s.activities.free.merchant = 1; s.activities.exchanges.stone = 2;
+  assert.equal(LO.activityAction(s, 'merchant', { now: returning, random: () => 0.99 }).ok, true);
+  assert.equal(s.activities.free.merchant, 0); assert.equal(LO.dailyActionCount(s.activities, 'merchant'), 7);
+  assert.equal(s.activities.exchanges.stone, 2, '返场不重置兑换库存');
+});

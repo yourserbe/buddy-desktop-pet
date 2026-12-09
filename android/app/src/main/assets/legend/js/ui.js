@@ -9,10 +9,10 @@
   const DATA = LG.DATA;
   const L = LG.logic;
 
-  const PANEL_TITLES = Object.freeze({
+  const PANEL_TITLES = Object.freeze(Object.assign({
     role: '角色', bag: '背包', skill: '技能', enhance: '强化与祝福', reborn: '天穹转生',
     map: '世界地图', shop: '商城', siege: '王城攻城', daily: '每日任务', ach: '成就与称号', settings: '设置', more: '更多功能'
-  });
+  }, LG.LIVE_PANEL_TITLES || {}));
   const icon = (name) => LG.icons ? LG.icons.svg(name) : '';
   const skillIcon = (id) => LG.icons ? LG.icons.skill(id) : '';
   const POTION_MAP = Object.freeze({ potionHp: 'hp', potionMp: 'mp', potionHpBig: 'hpBig', potionMpBig: 'mpBig' });
@@ -29,6 +29,7 @@
     let bannerTimer = 0;
     let toastTimer = 0;
     let reasonTimer = 0;
+    let live = null;
 
     function applyMotion() {
       const save = getSave();
@@ -122,6 +123,8 @@
       $('#tb-level').textContent = String(save.level);
       $('#tb-gold').textContent = L.fmt(save.gold);
       $('#tb-gems').textContent = L.fmt(save.gems);
+      if ($('#tb-diamonds')) $('#tb-diamonds').textContent = L.fmt(save.diamonds || 0);
+      if ($('#tb-voucher')) $('#tb-voucher').textContent = ((save.voucherCents || 0) / 100).toFixed(2);
       $('#tb-map').textContent = world.W.map.name;
       const need = L.expForLevel(save.level);
       const full = save.level >= DATA.MAX_LEVEL;
@@ -206,6 +209,29 @@
         $('#tg-name').textContent = `${h.target.name}${h.target.boss ? '（首领）' : ''}`;
         $('#tg-hp').style.width = `${(h.target.hp / h.target.maxHp) * 100}%`;
         $('#tg-hp-text').textContent = `${Math.max(0, Math.round(h.target.hp))} / ${h.target.maxHp}`;
+      }
+      // 独立首领 HUD：不使用 aria-live，避免每帧进度被读屏软件重复朗读。
+      const bossBox = $('#boss-hud');
+      if (bossBox) {
+        bossBox.classList.toggle('is-hidden', !h.boss);
+        bossBox.classList.toggle('with-siege', Boolean(h.siege));
+        if (h.boss) {
+          const boss = h.boss;
+          bossBox.dataset.phase = String(boss.phase);
+          $('#boss-name').textContent = boss.name;
+          $('#boss-phase').textContent = `阶段 ${boss.phase}/3 · ${boss.phaseName}`;
+          $('#boss-hp-fill').style.width = `${boss.maxHp ? Math.max(0, Math.min(100, boss.hp / boss.maxHp * 100)) : 0}%`;
+          $('#boss-hp-text').textContent = `${Math.max(0, Math.round(boss.hp))} / ${Math.round(boss.maxHp)}`;
+          const castBox = $('#boss-casting');
+          castBox.classList.toggle('is-hidden', !boss.casting);
+          if (boss.casting) {
+            const c = boss.casting;
+            $('#boss-cast-name').textContent = c.name;
+            $('#boss-cast-time').textContent = `${c.remaining.toFixed(1)}s`;
+            $('#boss-cast-fill').style.width = `${Math.round(c.progress * 100)}%`;
+            $('#boss-cast-progress').setAttribute('aria-valuenow', String(Math.round(c.progress * 100)));
+          }
+        }
       }
       // 攻城
       const sb = $('#siege-bar');
@@ -381,10 +407,10 @@
     function render() {
       if (!state.panel) return;
       const body = $('#panel-body');
-      const builders = {
+      const builders = Object.assign({
         role: panelRole, bag: panelBag, skill: panelSkill, enhance: panelEnhance, reborn: panelReborn,
         map: panelMap, shop: panelShop, siege: panelSiege, daily: panelDaily, ach: panelAch, settings: panelSettings, more: panelMore
-      };
+      }, live ? live.panels() : {});
       const html = builders[state.panel]();
       body.innerHTML = html.replace(/<button([^>]*?) disabled>/g, '<button$1 aria-disabled="true" data-reason="当前条件未满足；请查看该行说明">');
       body.scrollTop = state.scroll[state.panel] || 0;
@@ -406,7 +432,7 @@
       const cls = DATA.CLASSES[save.cls];
       const slots = DATA.SLOTS.map((s) => slotCell(save.equip[s.id], {
         slotId: s.id,
-        attr: `data-act="unequip" data-arg="${s.id}"`
+        attr: `data-act="live-equip-open" data-arg="${s.id}"`
       })).join('');
       const rows = Object.keys(DATA.STAT_META).map((key) => {
         const meta = DATA.STAT_META[key];
@@ -420,7 +446,7 @@
       const bonusText = Object.keys(bonus).map((k) => statText(k, bonus[k])).join(' · ') || '无属性加成';
       return `<div class="grid-2">
         <div>
-          <h3 class="sec-title">装备（点击卸下）</h3>
+          <h3 class="sec-title">装备（点击查看详情）</h3>
           <div class="equip-grid">${slots}</div>
           <div class="btn-row">
             <button class="btn" data-act="equip-best">一键装备最强</button>
@@ -500,26 +526,27 @@
     function panelSkill() {
       const save = getSave();
       const ids = DATA.CLASSES[save.cls].skills;
-      return ids.map((id) => {
+      return ids.map((id, skillIndex) => {
         const sk = DATA.SKILLS[id];
         const displayName = L.skillName(id, save.reborn);
         const lv = save.skills[id] || 0;
         const locked = lv === 0;
         const cost = locked ? { page: 0, gold: 500 } : L.skillCost(id, lv);
-        const maxed = lv >= DATA.MAX_SKILL_LEVEL;
+        const cap = DATA.SKILL_CAPS[skillIndex] || DATA.MAX_SKILL_LEVEL;
+        const maxed = lv >= cap;
         const power = locked ? sk.power : L.skillPower(id, lv);
         const can = !maxed && (locked ? save.level >= sk.unlock : ((save.mats.page || 0) >= cost.page && save.gold >= cost.gold));
         const label = maxed ? '已满级' : (locked ? `学习（${sk.unlock} 级）` : '升级');
         return `<div class="skill-card">
           <div class="sc-icon">${skillIcon(id)}</div>
           <div class="sc-main">
-            <div class="sc-name">${esc(displayName)} ${locked ? '<span class="tag warn">未学习</span>' : `<span class="tag ok">Lv.${lv}/${DATA.MAX_SKILL_LEVEL}</span>`}</div>
+            <div class="sc-name">${esc(displayName)} ${locked ? '<span class="tag warn">未学习</span>' : `<span class="tag ok">Lv.${lv}/${cap}</span>`}</div>
             <div class="sc-desc">${esc(sk.desc)}${sk.power ? ` 当前倍率 ${Math.round(power * 100)}%。` : ''}</div>
             <div class="sc-desc">冷却 ${sk.cd} 秒 · 耗魔 ${sk.mp}${maxed ? '' : ` · 消耗 ${cost.page ? `残页 ${cost.page} · ` : ''}金币 ${L.fmt(cost.gold)}`}</div>
           </div>
           <button class="btn${can ? ' primary' : ''}" data-act="skill-up" data-arg="${id}"${can ? '' : ' disabled'}>${label}</button>
         </div>`;
-      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，满级 ${DATA.MAX_SKILL_LEVEL} 级。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；转生只进阶同源名称与表现，不改变技能 id 和倍率。</p>`;
+      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，四技能上限依次为 10/20/30/30/30（按职业技能数取前四项）。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；转生只进阶同源名称与表现，不改变技能 id 和倍率。</p>`;
     }
 
     function allItems() {
@@ -597,6 +624,8 @@
         <div><b>${c.name}</b><span>${c.value}</span><small>${c.pass ? '条件已满足' : esc(c.next)}</small></div>
         ${c.pass ? '<span class="tag ok">通过</span>' : `<button class="btn small" data-act="${c.action}">前往</button>`}
       </div>`).join('');
+      const special = save.liveopsReady && LG.liveops ? LG.liveops.rebornTask(save) : null;
+      const specialBlock = special ? `<div class="card reborn-special"><div class="row"><span>第 ${special.reborn} 转特殊任务 · ${esc(special.name)}</span><b>${special.value}/${special.target}</b></div><p class="muted">${esc(special.desc)} · ${special.done ? '已完成' : '未完成'}</p>${special.done ? '<span class="tag ok">通过</span>' : `<button class="btn small" data-act="${special.type === 'activity' || special.type === 'noHit' || special.type === 'timed' ? 'open-month' : special.type === 'worldBoss' ? 'open-worldboss' : special.type === 'story' ? 'open-story' : special.type === 'boss' || special.type === 'gun' || special.type === 'map' ? 'track-farm' : 'open-enhance'}">前往</button>`}</div>` : '';
       return `<div class="ascension-shell">
         <div class="ascension-hero">
           <div class="tier-sigil" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
@@ -605,6 +634,7 @@
         </div>
         <div class="ascension-progress" aria-label="转生条件进度"><i data-width="${Math.round(passed / 3 * 100)}"></i></div>
         <div class="reborn-conditions">${rows}</div>
+        ${specialBlock}
         <div class="grid-2 reborn-summary">
           <div class="card"><h3 class="sec-title">保留</h3><p class="muted">装备、技能等级、材料与全部成就保留。技能随 ${rank.tier} 阶同源进阶，技能 id 与倍率不变。</p></div>
           <div class="card"><h3 class="sec-title">重置与解锁</h3><p class="muted">等级回到 1 级；达到一转后开放深渊魔域与王城攻城。100 级、10 转规则不变。</p></div>
@@ -761,14 +791,21 @@
           ${sw('autoPick', '自动拾取掉落')}
           <div class="switch-row"><span>自动回收品质</span><select id="set-recycle">${recycleOpts}</select></div>
           <div class="switch-row"><span>自动喝药</span><select id="set-potion">${potionOpts}</select></div>
-          ${sw('sound', '音效')}
+          ${sw('sound', '音效（兼容旧设置）')}
+          ${sw('music', '原创音乐《烬火行军》')}
+          <div class="switch-row"><span>音乐音量</span><input id="set-music-volume" type="range" min="0" max="100" value="${s.musicVolume}"></div>
+          ${sw('sfx', '独立音效')}
+          <div class="switch-row"><span>音效音量</span><input id="set-sfx-volume" type="range" min="0" max="100" value="${s.sfxVolume}"></div>
+          ${sw('skillFx', '技能特效')}
+          <p class="muted">音乐 120 BPM · D Dorian · 32 小节；探索、战斗与 Boss 只切换层级。手势启用，页面隐藏暂停，减少动效不会静音。</p>
         </div>
         <div class="card">
           <h3 class="sec-title">画面</h3>
           <div class="switch-row"><span>视野范围</span><select id="set-view">${viewOpts}</select></div>
           ${sw('reducedMotion', '减少界面动效')}
           <p class="muted">拉远后同一屏能看到更多怪物与掉落。减少动效会关闭界面循环动画与位移动效；系统“减少动态效果”设置也会生效。</p>
-          <h3 class="sec-title">存档</h3>
+          <h3 class="sec-title">区服角色与存档</h3>
+          <div class="btn-row"><button class="btn" data-open="servers">区服与角色</button><button class="btn" data-open="story">天穹主线</button></div>
           <p class="muted">存档只保存在本机浏览器存储中。导出的文本可复制备份；导入会覆盖当前进度。</p>
           <div class="btn-row">
             <button class="btn" data-act="export">导出存档</button>
@@ -811,11 +848,15 @@
     function handle(act, arg) {
       const save = getSave();
       if (!save) return;
+      if (live && live.handle(act, arg)) return;
       switch (act) {
         case 'close': close(); return;
         case 'open-daily': open('daily'); return;
         case 'open-reborn': open('reborn'); return;
         case 'open-shop': open('shop'); return;
+        case 'open-month': open('month'); return;
+        case 'open-worldboss': open('worldboss'); return;
+        case 'open-story': open('story'); return;
         case 'open-enhance': open('enhance'); return;
         case 'track-target':
           if (world.routeTarget && world.routeTarget()) toast('已锁定目标，正在接近');
@@ -971,7 +1012,9 @@
         }
         case 'toggle': {
           save.settings[arg] = !save.settings[arg];
-          if (arg === 'sound') emit('soundToggle', save.settings.sound);
+          if (arg === 'sound') { save.settings.sfx = save.settings.sound; emit('soundToggle', save.settings.sound); }
+          if (arg === 'sfx') save.settings.sound = save.settings.sfx;
+          if (arg === 'music' || arg === 'sfx') emit('audioSync');
           afterChange(); return;
         }
         case 'export': {
@@ -1062,6 +1105,10 @@
           save.settings.view = Number(e.target.value);
           emit('viewChange', save.settings.view);
           afterChange();
+        } else if (e.target.id === 'set-music-volume' || e.target.id === 'set-sfx-volume') {
+          save.settings[e.target.id === 'set-music-volume' ? 'musicVolume' : 'sfxVolume'] = Number(e.target.value);
+          emit('audioSync');
+          afterChange();
         }
       });
       const menu = $('#menu');
@@ -1117,6 +1164,14 @@
       for (const name of ['pointerup', 'pointercancel', 'pointerleave']) {
         document.addEventListener(name, () => clearTimeout(reasonTimer));
       }
+    }
+
+    if (LG.createLivePanels) {
+      live = LG.createLivePanels({
+        getSave, world, hooks, state, store: opts.store, getNow: opts.getNow,
+        baseTitles: PANEL_TITLES, esc, icon, itemTitle, itemLines,
+        open, close, closeAll, render, afterChange, toast, log
+      });
     }
 
     return {

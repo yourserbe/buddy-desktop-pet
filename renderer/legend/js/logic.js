@@ -8,16 +8,22 @@
  */
 (function (root, factory) {
   let data;
-  if (typeof module === 'object' && module.exports) data = require('./data.js');
-  else data = root.LG.DATA;
-  const api = factory(data);
+  let liveData;
+  if (typeof module === 'object' && module.exports) {
+    data = require('./data.js');
+    liveData = require('./liveops-data.js');
+  } else {
+    data = root.LG.DATA;
+    liveData = root.LG.LIVE || null;
+  }
+  const api = factory(data, liveData, root);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else { root.LG = root.LG || {}; root.LG.logic = api; }
-}(typeof self !== 'undefined' ? self : this, function (DATA) {
+}(typeof self !== 'undefined' ? self : this, function (DATA, LIVE, root) {
   const {
     QUALITIES, SLOTS, SLOT_IDS, TIERS, AFFIXES, AFFIX_BY_ID, STAT_META, CLASSES, CLASS_IDS,
     SKILLS, MAPS, MAP_BY_ID, MONSTERS, MATERIAL_IDS, TITLES, ACHIEVEMENTS, DAILY, SIEGE,
-    MAX_LEVEL, MAX_REBORN, MAX_ENHANCE, BAG_SIZE, MAX_SKILL_LEVEL, OFFLINE_CAP, SAVE_VERSION
+    MAX_LEVEL, MAX_REBORN, MAX_ENHANCE, BAG_SIZE, MAX_SKILL_LEVEL, SKILL_CAPS, OFFLINE_CAP, SAVE_VERSION
   } = DATA;
 
   /* ───────────────────────── 基础工具 ───────────────────────── */
@@ -172,6 +178,21 @@
     }
     const title = TITLES[save.title];
     if (title && title.bonus) add(title.bonus);
+    // 主线与活动神器是独立六部位，不占用传统装备格，也不复制为背包物品。
+    if (LIVE && save.artifacts && save.artifacts.pieces) {
+      const counts = { overlord: 0, demon: 0 };
+      for (const id of Object.keys(LIVE.ARTIFACTS)) {
+        if (!save.artifacts.pieces[id]) continue;
+        const artifact = LIVE.ARTIFACTS[id];
+        add(artifact.stats || {});
+        counts[artifact.set] += 1;
+      }
+      for (const set of Object.keys(counts)) {
+        for (const bonus of LIVE.ARTIFACT_SET_BONUS[set] || []) if (counts[set] >= bonus.count) add(bonus.stats);
+      }
+      if (save.artifacts.sword && save.artifacts.sword.repaired) add({ atk: 420, crit: 6, hit: 6 });
+      if (save.artifacts.savior && save.artifacts.savior.repaired) add({ hp: 3600, def: 180, dmgRed: 5 });
+    }
     // 百分比加成（来自增益）。
     if (extra) {
       for (const key of Object.keys(extra)) {
@@ -425,7 +446,7 @@
       save.skills[skillId] = 1;
       return { ok: true };
     }
-    if (lv >= MAX_SKILL_LEVEL) return { ok: false, reason: '已满级' };
+    if (lv >= SKILL_CAPS[Math.max(0, CLASSES[save.cls].skills.indexOf(skillId))]) return { ok: false, reason: '已达当前技能上限' };
     const cost = skillCost(skillId, lv);
     if ((save.mats.page || 0) < cost.page) return { ok: false, reason: '技能残页不足' };
     if (save.gold < cost.gold) return { ok: false, reason: '金币不足' };
@@ -448,6 +469,9 @@
     const cost = rebornCost(save.reborn);
     if ((save.mats.pill || 0) < cost.pill) return { ok: false, reason: '转生丹不足' };
     if (save.gold < cost.gold) return { ok: false, reason: '金币不足' };
+    if (save.liveopsReady && save.rebornTasks && !save.rebornTasks[String(save.reborn + 1)]) {
+      return { ok: false, reason: '特殊转生任务尚未完成', cost, taskRequired: true };
+    }
     return { ok: true, cost };
   }
 
@@ -799,6 +823,8 @@
       reborn: 0,
       gold: 200,
       gems: 0,
+      diamonds: 0,
+      voucherCents: 0,
       bag: [],
       equip: Object.fromEntries(SLOT_IDS.map((s) => [s, null])),
       mats: { stone: 2, oil: 0, page: 0, pill: 0 },
@@ -806,11 +832,11 @@
       skills: Object.fromEntries(c.skills.map((id, i) => [id, i === 0 ? 1 : 0])),
       mapId: 'village',
       title: 'newbie',
-      stats: { kills: 0, bossKills: 0, goldEarned: 0, enhanceMax: 0, reborn: 0, siegeWins: 0, mythCount: 0, maxLevel: 1, enhances: 0 },
+      stats: { kills: 0, bossKills: 0, goldEarned: 0, enhanceMax: 0, reborn: 0, siegeWins: 0, mythCount: 0, maxLevel: 1, enhances: 0, storyDone: 0 },
       achievements: {},
       daily: { date: dayKey(), kills: 0, bossKills: 0, enhances: 0, online: 0, claimed: {} },
       siege: { date: '', used: 0 },
-      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, autoReborn: false, view: 2, reducedMotion: false },
+      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 65, music: true, musicVolume: 30, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
       lastOnline: Date.now()
     };
     // 开局送一把优秀武器与一件衣服，直接能打。
@@ -831,6 +857,7 @@
       return clamp(Math.floor(n), lo, hi);
     };
     save.createdAt = num(raw.createdAt, 0, Number.MAX_SAFE_INTEGER, base.createdAt);
+    save.slotId = String(raw.slotId || '').slice(0, 20);
     save.name = String(raw.name || base.name).trim().slice(0, 12) || base.name;
     save.level = num(raw.level, 1, MAX_LEVEL, 1);
     save.exp = num(raw.exp, 0, expForLevel(save.level), 0);
@@ -860,7 +887,14 @@
           .filter((a) => a && AFFIX_BY_ID[a.stat])
           .slice(0, 5)
           .map((a) => ({ stat: a.stat, value: num(a.value, 1, 1e7, 1) })),
-        locked: Boolean(it.locked)
+        locked: Boolean(it.locked),
+        displayLocked: Boolean(it.displayLocked),
+        displayWasLocked: Boolean(it.displayWasLocked),
+        gun: Boolean(it.gun),
+        range: it.gun ? 320 : undefined,
+        projectileSpeed: it.gun ? 720 : undefined,
+        radius: it.gun ? 6 : undefined,
+        damagePower: it.gun ? 1.25 : undefined
       };
     };
     save.bag = (Array.isArray(raw.bag) ? raw.bag : []).map(fixItem).filter(Boolean).slice(0, BAG_SIZE);
@@ -870,7 +904,8 @@
     const skills = {};
     for (const id of CLASSES[save.cls].skills) {
       const lv = num(raw.skills && raw.skills[id], 0, MAX_SKILL_LEVEL, 0);
-      skills[id] = SKILLS[id].unlock <= save.level ? lv : 0;
+      // 已学技能只校验 id 与 0..30；转生回 1 级或旧档低等级都不得向下裁剪。
+      skills[id] = lv;
     }
     if (!Object.values(skills).some((v) => v > 0)) skills[CLASSES[save.cls].skills[0]] = 1;
     save.skills = skills;
@@ -901,7 +936,14 @@
     }
     // 视野档位：1 标准 / 2 广角 / 3 超广，越界一律回落到广角。
     save.settings.view = [1, 2, 3].indexOf(save.settings.view) >= 0 ? save.settings.view : 2;
+    // 旧 sound 永久映射为音效开关；新存档可分别控制音乐、音效与技能特效。
+    if (raw.settings && typeof raw.settings.sound === 'boolean' && typeof raw.settings.sfx !== 'boolean') save.settings.sfx = raw.settings.sound;
     save.lastOnline = num(raw.lastOnline, 0, Number.MAX_SAFE_INTEGER, Date.now());
+    let live = null;
+    if (typeof module === 'object' && module.exports) {
+      try { live = require('./liveops.js'); } catch { live = null; }
+    } else if (root.LG && root.LG.liveops) live = root.LG.liveops;
+    if (live) live.normalizeInto(save, raw, Date.now());
     return save;
   }
 

@@ -1,0 +1,154 @@
+'use strict';
+
+/** 《烬火纪元》月度玩法的原创静态数据；无网络、第三方素材或运行时依赖。 */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else { root.LG = root.LG || {}; root.LG.LIVE = api; }
+}(typeof self !== 'undefined' ? self : this, function () {
+  const SAVE_KEY = 'buddy.legend.save.v2';
+  const LEGACY_KEY = 'buddy.legend.save.v1';
+  const SERVER_NAMES = ['烬火一区', '烬火二区', '烬火三区'];
+  const CURRENCIES = Object.freeze([
+    { id: 'gold', name: '金币' }, { id: 'gems', name: '元宝' },
+    { id: 'diamonds', name: '钻石' }, { id: 'voucherCents', name: '代金券' }
+  ]);
+  const RECHARGES = Object.freeze([
+    { id: 'recharge6', name: '6 元模拟充值', originalCents: 600, diamonds: 60 },
+    { id: 'recharge30', name: '30 元模拟充值', originalCents: 3000, diamonds: 330 },
+    { id: 'recharge68', name: '68 元模拟充值', originalCents: 6800, diamonds: 760 },
+    { id: 'recharge128', name: '128 元模拟充值', originalCents: 12800, diamonds: 1460 },
+    { id: 'recharge328', name: '328 元模拟充值', originalCents: 32800, diamonds: 3800 },
+    { id: 'recharge648', name: '648 元模拟充值', originalCents: 64800, diamonds: 7580 }
+  ]);
+  const PACKS = Object.freeze([
+    { id: 'pack6', name: '当期 6 元礼包', originalCents: 600, diamonds: 60, actions: 3, materials: 0 },
+    { id: 'pack30', name: '当期 30 元礼包', originalCents: 3000, diamonds: 300, actions: 12, materials: 14 },
+    { id: 'pack68', name: '当期 68 元礼包', originalCents: 6800, diamonds: 680, actions: 25, materials: 35 }
+  ]);
+  const PRODUCTS = Object.freeze(RECHARGES.concat(PACKS, [
+    { id: 'member30', name: '30 天本地会员', originalCents: 3000, diamonds: 300, membership: true }
+  ]));
+  const ACTIVITIES = Object.freeze([
+    { id: 'merchant', name: '奇遇商人', start: 1, end: 7, material: 'activity', color: '#f4d58a', desc: '探索寻找行商，连续 6 次未遇，第 7 次必出。' },
+    { id: 'demon', name: '魔神机库', start: 8, end: 14, material: 'demonShard', color: '#65d9d0', desc: '任意魔神部件总概率 0.1%，第 201 抽保底未拥有部位。' },
+    { id: 'sword', name: '灭世剑封印', start: 15, end: 21, material: 'swordDust', color: '#d6b56d', desc: '每次挑战累计积分，120 剑尘确定修复灭世剑。' },
+    { id: 'armor', name: '救世甲防线', start: 22, end: 28, material: 'armorPlate', color: '#e8e5d8', desc: '守住生息锚点，120 甲片确定修复救世者铠甲。' }
+  ]);
+  const MONTH_TASKS = Object.freeze([
+    { id: 'login', name: '登录 3 天', target: 3 },
+    { id: 'kills', name: '击杀 800 普通怪', target: 800 },
+    { id: 'bosses', name: '击败 6 首领', target: 6 },
+    { id: 'challenges', name: '完成 7 次活动挑战', target: 7 },
+    { id: 'worldBoss', name: '参与 1 次世界 Boss', target: 1 }
+  ]);
+  const MERCHANT_EXCHANGES = Object.freeze([
+    { id: 'stone', name: '强化石 ×10', cost: 20, limit: 2, give: { stone: 10 } },
+    { id: 'page', name: '技能残页 ×5', cost: 30, limit: 2, give: { page: 5 } },
+    { id: 'pill', name: '转生丹 ×1', cost: 50, limit: 1, give: { pill: 1 } },
+    { id: 'chest', name: '当前等级传说箱', cost: 70, limit: 1, chest: true }
+  ]);
+  const ARTIFACTS = Object.freeze({
+    'overlord-crown': { set: 'overlord', slot: 0, name: '天环冠', stats: { hp: 1600, def: 90, hit: 5 }, story: '冠识别被档案漏掉的人，不是王冠，而是城市管理钥匙之一。' },
+    'overlord-armor': { set: 'overlord', slot: 1, name: '巡界甲', stats: { hp: 2400, def: 150, dmgRed: 4 }, story: '甲护卫居民，保存巡界协议与防卫职责。' },
+    'overlord-blade': { set: 'overlord', slot: 2, name: '执律刃', stats: { atk: 260, crit: 4 }, story: '刃执行终止，但必须接受其余五份权力制约。' },
+    'overlord-boots': { set: 'overlord', slot: 3, name: '星枢靴', stats: { def: 70, mspd: 8, dodge: 4 }, story: '靴抵达每一处仍有人等待的街区。' },
+    'overlord-bracelet': { set: 'overlord', slot: 4, name: '守望镯', stats: { hp: 1200, atk: 130, luck: 5 }, story: '镯联络各区，让管理权不再封闭于北塔。' },
+    'overlord-core': { set: 'overlord', slot: 5, name: '主宰核', stats: { hp: 3000, atk: 300, def: 180 }, story: '核授权各区共同监督城市，而非授予私有王权。' },
+    'demon-0': { set: 'demon', slot: 0, name: '魔神·迎击冠', stats: { atk: 150, crit: 3 } },
+    'demon-1': { set: 'demon', slot: 1, name: '魔神·护卫甲', stats: { hp: 1800, def: 100 } },
+    'demon-2': { set: 'demon', slot: 2, name: '魔神·巡航刃', stats: { atk: 190, hit: 4 } },
+    'demon-3': { set: 'demon', slot: 3, name: '魔神·承压靴', stats: { hp: 900, def: 75, mspd: 4 } },
+    'demon-4': { set: 'demon', slot: 4, name: '魔神·供能镯', stats: { atk: 110, hp: 900, aspd: 5 } },
+    'demon-5': { set: 'demon', slot: 5, name: '魔神·驾驶核', stats: { atk: 210, def: 90, critDmg: 12 } }
+  });
+  const ARTIFACT_SET_BONUS = Object.freeze({
+    overlord: Object.freeze([
+      { count: 2, stats: { atk: 120, hp: 1000 } },
+      { count: 4, stats: { def: 150, dmgRed: 5 } },
+      { count: 6, stats: { atk: 300, hp: 2500, crit: 5 } }
+    ]),
+    demon: Object.freeze([
+      { count: 2, stats: { atk: 100, crit: 2 } },
+      { count: 4, stats: { hp: 1800, def: 100, aspd: 6 } },
+      { count: 6, stats: { atk: 320, critDmg: 20, dmgRed: 4 } }
+    ])
+  });
+  const RELIC_STORIES = Object.freeze({
+    sword: [
+      { title: '铸钥人', text: '陆沉不是剑师，而是终止协议工程师。他把自己的权限铸成钥匙：剑锋落下时向空壳机兵发送“停止执行”，而非放大杀意，这就是清图来源；独立核心首领不会被同一条指令抹除。' },
+      { title: '石封', text: '上次城变，上级要求陆沉先终止居民区保住北塔。他拒绝签字，把剑插入封印庭并删掉自己的资格。拔剑只剩三项：看见被档案漏掉的人、拒绝拿居民供能、承担本可转嫁的代价。洛遥担心后来者只会使用终止、不会理解拒绝，因此没有拔剑。' },
+      { title: '十六分之一', text: '剑身读取结构完整度。普通单位低于16%时，终止码有极高概率关闭核心；首领核心多层隔离，世界 Boss 完全隔离。广域终止需180秒散去过载。玩家第一次挥剑后，看见机兵胸腔里滚出居民名牌，才明白钥匙能终止战争，却不能替人决定谁该消失。' }
+    ],
+    armor: [
+      { title: '三份生息', text: '祁澜把医疗舱完整生息记录压进铠甲，做成三份独立镜像。致命伤出现时，铠甲原地展开修复场，以最近记录覆盖创口，因此是立即拉回“仍能行动的自己”。' },
+      { title: '六十秒', text: '每份镜像由城市电网重写，60秒补一份，离线锚点仍工作。三次用尽只能退回普通应急传送。测试时祁澜把自己的三份镜像让给首批居民，从此自己无法被这副甲修复。' },
+      { title: '最后一件展品', text: '住宅断路那晚，玩家把最后充能留给守门居民，祁澜因此交出核心：救世甲认的不是战绩，而是锚点里仍有人等候。公寓展架永远留一格：“留给下一位愿意回来的人。”' }
+    ],
+    demon: [{ title: '未归队者', text: '魔神不是恶神，而是机库防卫甲。六部件保存迎击、护卫、巡航、承压、供能与驾驶记录；霍岚离舱后仍等待未归队者。活动修复的是被遗忘的城市职责。' }],
+    overlord: [{ title: '六份制约', text: '“主宰”是旧协议对六枚管理钥匙的误译。冠识别、甲护卫、刃终止、靴抵达、镯联络、核授权；六份权力必须相互制约，最终成为各区共同监督城市的凭证，而非玩家私有的王权。' }]
+  });
+  const PROLOGUE = '很久以前，天穹枢落入荒原。它没有赐予谁王冠，只持续执行一份上古城市协议：供能、警戒、庇护居民。人们沿它的光环铺设道路，又把道路叠成高楼；机库、住宅与北塔，都是这座城写给协议的回信。百年前天穹枢突然封闭，上一任执行者随之消失，城市只能靠残存指令运转。失控机兵把活人识别为障碍，庇护场也开始吞食它本应保护的街区。玩家在入城事故中放弃独自撤离，救下一名没有城市档案的孩子。天穹系统因此重新开放选择：不是选择最强的兵器，而是选择一个在命令之外仍愿意救人的人。玩家由此成为新任执行者候选人，每一次战斗，都是城市协议向世界重新核对“谁值得被保护”。';
+  const STORY_CHAPTERS = Object.freeze([
+    { id: 1, title: '天环下的陌生人', text: '玩家带孩子穿过入城天环，守卫只认旧档案。药店老板担保，转生使者发现新邀请。', quote: '档案可以补办，人命不能。你先带他去亮着灯的地方。', kills: { normal: 30, wolfking: 1 }, actions: ['enterCity'], actionNames: { enterCity: '带孩子穿过入城天环' }, reward: '天环冠、一转试炼与追踪', artifact: 'overlord-crown' },
+    { id: 2, title: '机库仍在执行命令', text: '魔神巨甲袭击运输队，却只把居民推向不存在的集合点。铁匠：“别先砸它的核心。听听看，它还在等谁归队。”', quote: '别先砸它的核心。听听看，它还在等谁归队。', kills: { defense: 40, hangarGuard: 1 }, actions: ['enterHangar'], actionNames: { enterHangar: '进入西侧机库' }, reward: '二转、魔神入口' },
+    { id: 3, title: '防卫甲的名字', text: '找到驾驶员霍岚记录，关闭集合命令而非摧毁巨甲。录音：“若我未回来，别让它用一生等一句归队。”', quote: '若我未回来，别让它用一生等一句归队。', kills: { drone: 60, prototype: 1 }, actions: ['closeAssembly'], actionNames: { closeAssembly: '关闭集合命令' }, reward: '巡界甲、三转、六部位修复权限', artifact: 'overlord-armor' },
+    { id: 4, title: '石剑不问血统', text: '石剑拒绝玩家，却为同行孩子让路；资格不看血脉战力，而看是否把终止协议用于活人。守记录者：“剑没有选中你。它只是在等你做出可被选中的事。”', quote: '剑没有选中你。它只是在等你做出可被选中的事。', kills: { statue: 50, serpent: 1 }, actions: ['enterSeal'], actionNames: { enterSeal: '进入东北石剑庭' }, reward: '四转与资格任务' },
+    { id: 5, title: '终止协议的钥匙', text: '系统要求抽取居民能源，玩家拒绝并切断自己的装备供能。系统：“候选指令已否决。记录：执行者把代价留给了自己。”', quote: '候选指令已否决。记录：执行者把代价留给了自己。', kills: { swordPhantom: 1 }, reborn: 4, actions: ['refusePower'], actionNames: { refusePower: '拒绝居民供能并切断自身供能' }, reward: '石中剑资格、执律刃、五转、灭世修复入口', artifact: 'overlord-blade' },
+    { id: 6, title: '万家灯火与一副甲', text: '住宅区停电，祁澜用救世甲撑住修复场，把空公寓交给玩家作为生息锚点。祁澜：“房子先给人住，再谈防线。没有灯火，我们守的只是空城。”', quote: '房子先给人住，再谈防线。没有灯火，我们守的只是空城。', kills: { houseBreaker: 1 }, actions: ['enterHome', 'activateAnchor'], actionNames: { enterHome: '进入任意住宅', activateAnchor: '激活生息锚点' }, reward: '公寓凭证、六转、救世甲入口与试炼镜像' },
+    { id: 7, title: '原地归来的人', text: '祁澜交出最后充能核心，玩家承受致命冲击原地复起并救回她。祁澜：“它救的不是一个英雄，是下一次还能伸手的人。”', quote: '它救的不是一个英雄，是下一次还能伸手的人。', kills: { breaker: 80 }, actions: ['saviorRevive', 'preserveAnchor'], actionNames: { saviorRevive: '承受致命冲击并原地复起', preserveAnchor: '保留居民锚点' }, reward: '星枢靴、七转、三充能权限', artifact: 'overlord-boots' },
+    { id: 8, title: '暗巷里的旧答案', text: '北塔屏蔽法术识别，闻九提供不依赖天穹协议的燧星铳。闻九：“大人，时代变了。可不管哪一代，枪口都该知道避开谁。”', quote: '大人，时代变了。可不管哪一代，枪口都该知道避开谁。', kills: { gunKills: 30, abyssLord: 1 }, actions: ['enterAlley'], actionNames: { enterAlley: '发现西南暗巷枪商' }, reward: '枪购买权限、36000金币采购额度、八转' },
+    { id: 9, title: '北塔之上的旧宿主', text: '洛遥发现协议只有终止城市或永远失控，带走权限等待第三种答案。留言：“若系统只给两条错路，别选。把第三条路做出来。”', quote: '若系统只给两条错路，别选。把第三条路做出来。', kills: { towerExecutor: 1 }, reborn: 8, actions: ['enterNorth'], actionNames: { enterNorth: '进入北塔' }, reward: '守望镯、九转、核心改写权限', artifact: 'overlord-bracelet' },
+    { id: 10, title: '天穹重新选择', text: '魔神拖住兵潮，救世甲守住锚点，灭世剑切开协议锁。玩家把六部件权限拆回各区。孩子：“这次它没有问你赢了没有。它问，大家都回来了吗？”', quote: '这次它没有问你赢了没有。它问，大家都回来了吗？', kills: { skyExecutioner: 1 }, reborn: 9, actions: ['rewrite'], actionNames: { rewrite: '改写协议并把权限分回各区' }, reward: '主宰核、十转与协约守望者称号；另一座熄灯城市发来短讯。', artifact: 'overlord-core' }
+  ]);
+  const REBORN_TASKS = Object.freeze([
+    { reborn: 1, name: '足迹校准', desc: '解锁并前往一张野外地图', type: 'map', target: 1 },
+    { reborn: 2, name: '首领核验', desc: '击败 1 名普通图首领', type: 'boss', target: 1 },
+    { reborn: 3, name: '材料共鸣', desc: '累计获得 20 强化石', type: 'stone', target: 20 },
+    { reborn: 4, name: '无伤挑战', desc: '完成一次活动无伤挑战', type: 'noHit', target: 1 },
+    { reborn: 5, name: '限时挑战', desc: '完成一次活动限时挑战', type: 'timed', target: 1 },
+    { reborn: 6, name: '机库协作', desc: '完成 3 次活动挑战', type: 'activity', target: 3 },
+    { reborn: 7, name: '守望核心', desc: '击败 3 名普通图首领', type: 'boss', target: 3 },
+    { reborn: 8, name: '燧星试射', desc: '用燧星铳击杀 10 个目标', type: 'gun', target: 10 },
+    { reborn: 9, name: '共同防线', desc: '参与 1 次世界 Boss', type: 'worldBoss', target: 1 },
+    { reborn: 10, name: '协约守望', desc: '完成主线第十章', type: 'story', target: 1 }
+  ]);
+  const HOMES = Object.freeze([
+    { id: 'apartment', name: '栖光公寓', currency: 'gold', price: 80000, racks: 2, displays: 1, rooms: '整洁单开间、床铺、装备架与神器展台', door: { x: 940, y: 690 } },
+    { id: 'mansion', name: '云上大宅', currency: 'gems', price: 1200, racks: 4, displays: 3, rooms: '客餐厅、卧室、展示墙与独立生息锚点', door: { x: 1080, y: 690 } },
+    { id: 'villa', name: '天穹别院', currency: 'gems', price: 3600, racks: 8, displays: 6, rooms: '玄关、大厅、内庭、卧室与展示廊', door: { x: 1220, y: 690 } }
+  ]);
+  const CITY_BUILDINGS = Object.freeze([
+    { id: 'north-a', name: '北塔·天穹枢', x: 510, y: 40, w: 130, h: 190, z: 250, kind: 'blade' },
+    { id: 'north-b', name: '北塔·执行署', x: 770, y: 55, w: 150, h: 165, z: 205, kind: 'step' },
+    { id: 'west-a', name: '西侧魔神机库', x: 45, y: 170, w: 220, h: 190, z: 150, kind: 'twin' },
+    { id: 'west-b', name: '西侧巡航塔', x: 300, y: 80, w: 120, h: 210, z: 190, kind: 'step' },
+    { id: 'east-a', name: '东北石剑庭', x: 1000, y: 95, w: 170, h: 160, z: 130, kind: 'blade' },
+    { id: 'east-b', name: '天环档案塔', x: 1210, y: 50, w: 120, h: 230, z: 220, kind: 'twin' },
+    { id: 'sw-a', name: '西南暗巷', x: 50, y: 720, w: 240, h: 180, z: 120, kind: 'step' },
+    { id: 'sw-b', name: '旧协议铸坊', x: 340, y: 790, w: 140, h: 140, z: 150, kind: 'blade' },
+    { id: 'se-a', name: '栖光公寓', x: 970, y: 760, w: 110, h: 160, z: 170, kind: 'step' },
+    { id: 'se-b', name: '云上大宅', x: 1110, y: 740, w: 110, h: 180, z: 195, kind: 'twin' },
+    { id: 'se-c', name: '天穹别院', x: 1250, y: 710, w: 105, h: 210, z: 225, kind: 'blade' }
+  ]);
+  const AI_NAMES = ['祁澜', '洛遥', '闻九', '霍岚', '陆沉', '叶灯', '沈桥', '顾川', '林汐', '唐枢', '苏原', '白衡'];
+  const PETS = Object.freeze([
+    { id: 'star-foal', name: '星轨灵驹', color: '#65d9d0' },
+    { id: 'ember-fox', name: '烬尾狐', color: '#d6b56d' },
+    { id: 'jade-deer', name: '墨玉鹿', color: '#65d9a0' },
+    { id: 'sky-wolf', name: '巡天狼', color: '#a7b5ae' }
+  ]);
+  const AI_DIALOGUES = Object.freeze({
+    map: ['这条路通向仍亮着灯的街区。', '天穹枢今晚的扫描比平常安静。'],
+    story: ['别只消灭故障，也听听它还在执行谁的命令。', '如果两条路都不对，就做出第三条。'],
+    housing: ['房子先给人住，再谈防线。', '锚点里有人等候，才值得回来。'],
+    boss: ['世界 Boss 的核心隔离了终止协议，注意时间窗。', '伤害相同也会按先后排序，别拖到最后。'],
+    equip: ['装备是工具，资格来自你怎样使用它。', '强化不会改变一件装备该守护谁。']
+  });
+  return Object.freeze({
+    SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
+    ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
+    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, HOMES, CITY_BUILDINGS,
+    AI_NAMES, PETS, AI_DIALOGUES
+  });
+}));

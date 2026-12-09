@@ -16,6 +16,7 @@ const CDP_PORT = 9334;
 const results = [];
 const errors = [];
 const requests = [];
+const RUN_ID = new Date().toISOString().replace(/[:.]/g, '-');
 let client;
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
@@ -94,9 +95,10 @@ async function navigate() {
   await delay(180);
 }
 async function shot(name) {
+  await wait('document.querySelector("#studio-boot").classList.contains("is-hidden")', 3500);
   await delay(300);
   const out = await client.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-  fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(out.data, 'base64'));
+  fs.writeFileSync(path.join(SHOTS, `${RUN_ID}-${name}.png`), Buffer.from(out.data, 'base64'));
 }
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
@@ -300,7 +302,7 @@ function rectHelper(selectors) {
       await viewport(1440, 900);
       for (const cls of ['warrior', 'mage', 'taoist']) {
         const raw = await evaluate(`(()=>{const s=LG.logic.newSave('旧档${cls}','${cls}');s.level=66;s.reborn=2;s.lastOnline=Date.now();for(const id of LG.DATA.CLASSES['${cls}'].skills)s.skills[id]=2;return JSON.stringify(s);})()`);
-        const injected = await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('buddy.legend.save.v1', ${JSON.stringify(raw)});` });
+        const injected = await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.removeItem('buddy.legend.save.v2');localStorage.setItem('buddy.legend.save.v1', ${JSON.stringify(raw)});` });
         await navigate();
         await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: injected.identifier });
         await wait(`LG.world.W.player && LG.world.W.player.cls === '${cls}'`);
@@ -308,6 +310,244 @@ function rectHelper(selectors) {
         assert.ok((await evaluate('document.querySelector("#tb-name").textContent')).includes('旧档'));
       }
       await shot('integration-old-save-taoist');
+    });
+
+    await test('本地模拟订单、全额券首充与完成订单防重真实入账', async () => {
+      await importHero('mage', 40);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.voucherCents=600;s.diamonds=0;s.firstChargeAt=0;LG.ui.open('shop');LG.ui.handle('live-shop-tab','charge');LG.ui.handle('live-product','recharge6');})()`);
+      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('本地模拟支付，无真实扣款'));
+      await click('[data-act="live-pay-confirm"]');
+      const paid = await evaluate(`(()=>{const s=LG.debug.getSave(),o=s.orders[s.orders.length-1];return {diamonds:s.diamonds,voucher:s.voucherCents,first:s.firstChargeAt,status:o.status,applied:o.applied,id:o.orderId,weapon:s.bag.some(it=>it.slot==='weapon'&&it.quality===4),stored:localStorage.getItem('buddy.legend.save.v2').includes(o.orderId)}})()`);
+      assert.equal(paid.diamonds, 60); assert.equal(paid.voucher, 0);
+      assert.ok(paid.first > 0 && paid.status === 'completed' && paid.applied && paid.weapon && paid.stored);
+      const duplicate = await evaluate(`(()=>{const s=LG.debug.getSave(),id=s.orders[s.orders.length-1].orderId,before=s.diamonds,r=LG.liveops.confirmOrder(s,id,{now:LG.debug.now()});return {ok:r.ok,duplicate:r.duplicate,before,after:s.diamonds}})()`);
+      assert.ok(duplicate.ok && duplicate.duplicate); assert.equal(duplicate.before, duplicate.after);
+      await shot('live-order-first-charge');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('十四个新增面板均有真实数据与操作入口', async () => {
+      for (const name of ['more', 'seven', 'month', 'artifacts', 'mounts', 'worldboss', 'rank', 'ai', 'housing', 'story', 'gun', 'stone', 'servers', 'shop']) {
+        await evaluate(`LG.ui.open('${name}')`);
+        assert.equal(await evaluate('document.querySelector("#panel-title").textContent.length > 0 && document.querySelector("#panel-body").textContent.trim().length > 20'), true, name);
+      }
+      await shot('live-panels-shop');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('灭世剑与救世甲由真实战场击杀结算无伤和限时任务', async () => {
+      await importHero('mage', 100);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=3;s.equip.weapon.main.value=900000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.world.refreshStats();LG.debug.setNow(new Date(2026,10,16,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','sword');})()`);
+      await click('[data-act="live-activity-action"][data-arg="sword"]');
+      await wait('LG.world.W.activityChallenge && LG.world.W.activityChallenge.id === "sword"');
+      await evaluate(`(()=>{const w=LG.world,m=w.W.activityChallenge.monster;m.hp=1000;m.atkTimer=30;m.skillDelay=30;w.W.player.atkTimer=0;})()`);
+      await wait('LG.debug.getSave().activities.points.sword >= 10', 8000);
+      assert.equal(await evaluate('LG.debug.getSave().rebornTasks["4"]'), true);
+      await wait('!LG.world.W.activityChallenge', 5000);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=4;LG.debug.setNow(new Date(2026,10,23,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','armor');})()`);
+      await click('[data-act="live-activity-action"][data-arg="armor"]');
+      await wait('LG.world.W.activityChallenge && LG.world.W.activityChallenge.id === "armor"');
+      await evaluate(`(()=>{const w=LG.world,m=w.W.activityChallenge.monster;m.hp=1000;m.atkTimer=30;m.skillDelay=30;w.W.player.atkTimer=0;})()`);
+      await wait('LG.debug.getSave().activities.points.armor >= 10', 8000);
+      assert.equal(await evaluate('LG.debug.getSave().rebornTasks["5"]'), true);
+      assert.equal(await evaluate('LG.debug.getSave().activities.dailyActions["2026-11-16:sword"]'), 1);
+      assert.equal(await evaluate('LG.debug.getSave().activities.dailyActions["2026-11-23:armor"]'), 1);
+      await wait('!LG.world.W.activityChallenge', 5000);
+      await shot('live-activity-real-combat');
+    });
+
+    await test('世界 Boss 真实伤害、第一名奖励、回执防重与结算返图', async () => {
+      await importHero('warrior', 100);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=9;s.voucherCents=0;s.gems=0;s.equip.weapon.main.value=1000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.world.refreshStats();LG.debug.setNow(new Date(2026,10,30,11,30,0).getTime());LG.ui.open('worldboss');})()`);
+      await click('[data-act="live-worldboss-enter"]');
+      await wait('LG.world.W.mapId === "worldboss" && LG.world.W.monsters.some(m=>m.worldBoss)');
+      const eventId = await evaluate('LG.world.W.worldBossEvent.eventId');
+      await evaluate('LG.world.W.monsters.find(m=>m.worldBoss).atkTimer=30;LG.world.W.player.atkTimer=0');
+      await wait(`(LG.debug.getSave().worldBoss.events[${JSON.stringify(eventId)}].participants[LG.debug.getSave().slotId]||{damage:0}).damage > 0`, 8000);
+      await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world,e=w.W.worldBossEvent,m=w.W.monsters.find(x=>x.worldBoss);s.equip.weapon.main.value=900000;e.hp=1;m.hp=1;m.atkTimer=30;w.refreshStats();w.W.player.atkTimer=0;})()`);
+      await wait(`LG.debug.getSave().worldBoss.events[${JSON.stringify(eventId)}].status === "settled"`, 8000);
+      const rewarded = await evaluate(`(()=>{const s=LG.debug.getSave(),id=${JSON.stringify(eventId)};return {v:s.voucherCents,g:s.gems,receipt:s.worldBoss.receipts[id],duplicate:LG.liveops.settleWorldBoss(s,id,{now:LG.debug.now()}),afterV:s.voucherCents,afterG:s.gems}})()`);
+      assert.equal(rewarded.v, 600); assert.equal(rewarded.g, 300); assert.equal(rewarded.receipt, true);
+      assert.equal(rewarded.afterV, 600); assert.equal(rewarded.afterG, 300);
+      await shot('live-worldboss-settled');
+      await wait('LG.world.W.mapId !== "worldboss"', 7000);
+    });
+
+    await test('独立 Boss HUD 与固定预警可躲，390/360/320 普通及双通道减少动效无遮挡', async () => {
+      await importHero('warrior', 70);
+      await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world;s.settings.autoBattle=false;s.settings.autoSkill=false;s.settings.autoPotion=0;s.settings.reducedMotion=false;LG.ui.refreshTop();w.loadMap('activity:sword');w.W.monsters=[];w.W.obstacles=[];const p=w.W.player;p.x=900;p.y=500;p.hp=p.maxHp;p.invuln=0;const m=w.spawnMonster('firedragon',p.x+50,p.y,{isBoss:true,event:true});m.atkTimer=999;m.skillDelay=0;p.target=m;p.lock=m;window.__phaseBoss=m;})()`);
+      await wait('window.__phaseBoss.casting && window.__phaseBoss.casting.progress > 0.05');
+      await evaluate('LG.ui.tickHud()');
+      const desktop = await evaluate(`(()=>{const w=LG.world,m=window.__phaseBoss,h=w.hud(),b=document.querySelector('#boss-hud'),t=document.querySelector('#target-box');return {boss:h.boss.name,casting:h.boss.casting.name,x:m.casting.x,y:m.casting.y,r:m.casting.radius,px:w.W.player.x,py:w.W.player.y,bossVisible:!b.classList.contains('is-hidden'),targetVisible:!t.classList.contains('is-hidden'),aria:b.getAttribute('aria-live'),pointer:getComputedStyle(b).pointerEvents,text:b.textContent}})()`);
+      assert.equal(desktop.boss, '炎龙王'); assert.ok(desktop.casting && desktop.bossVisible && desktop.targetVisible);
+      assert.equal(desktop.aria, null); assert.equal(desktop.pointer, 'none'); assert.match(desktop.text, /阶段 1\/3/);
+      const desktopRects = await evaluate(rectHelper(['#boss-hud', '#target-box', '.vitals', '#skills']));
+      const br = desktopRects['#boss-hud']; const tr = desktopRects['#target-box'];
+      assert.ok(br.r <= tr.l || br.l >= tr.r || br.b <= tr.t || br.t >= tr.b, '桌面 Boss HUD 不得遮挡原目标框');
+      await shot('live-boss-telegraph-desktop');
+      await evaluate('LG.world.W.player.x += window.__phaseBoss.casting.radius + 100');
+      const fixed = await evaluate('({x:window.__phaseBoss.casting.x,y:window.__phaseBoss.casting.y,r:window.__phaseBoss.casting.r})');
+      await wait('!window.__phaseBoss.casting');
+      const dodged = await evaluate(`(()=>{const p=LG.world.W.player;return {casting:window.__phaseBoss.casting,hp:p.hp,maxHp:p.maxHp}})()`);
+      assert.equal(dodged.casting, null); assert.equal(dodged.hp, dodged.maxHp, '走出固定预警圈必须无伤');
+      assert.ok(Math.abs(fixed.x - desktop.px) < 1 && Math.abs(fixed.y - desktop.py) < 1);
+
+      // 每次通过真实换图取消旧读条，再生成三阶段 Boss；不直接伪造 casting 对象。
+      await evaluate(`(()=>{window.__resetBossTelegraph=()=>{const w=LG.world;w.loadMap('activity:sword');w.W.monsters=[];w.W.obstacles=[];const p=w.W.player;p.x=900;p.y=500;p.hp=p.maxHp;p.mp=p.maxMp;p.dead=false;p.invuln=0;const m=w.spawnMonster('firedragon',p.x+50,p.y,{isBoss:true,event:true});m.hp=m.maxHp*.32;m.atkTimer=999;m.skillDelay=0;p.target=m;p.lock=m;window.__phaseBoss=m;};})()`);
+      await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+
+      async function verifyBossViewport(width, height, mode, reduced) {
+        await viewport(width, height, true);
+        await evaluate('window.__resetBossTelegraph()');
+        await wait('window.__phaseBoss.casting && window.__phaseBoss.casting.progress > 0.08 && document.querySelector("#boss-phase").textContent.includes("阶段 3/3") && !document.querySelector("#banner").classList.contains("is-hidden")');
+        await evaluate('LG.ui.tickHud()');
+        await noOverflow(`boss ${mode} ${width}x${height}`);
+        const r = await evaluate(rectHelper(['#boss-hud', '#target-box', '#skills', '.vitals', '#mobile-tabs', '#banner']));
+        const boss = r['#boss-hud']; const announcement = r['#banner'];
+        assert.ok(boss.l >= 0 && boss.r <= width + 1 && boss.h > 55, JSON.stringify(r));
+        assert.ok(announcement.visible && announcement.h > 0, `${mode} ${width} 阶段公告必须可见`);
+        assert.ok(boss.r <= announcement.l || boss.l >= announcement.r || boss.b <= announcement.t || boss.t >= announcement.b, `${mode} ${width} 阶段公告不得遮挡 Boss HP/读条`);
+        const touchSizes = await evaluate(`[...document.querySelectorAll('#skills .skill,.potions .pot,.potions .auto')].map(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height}})`);
+        assert.ok(touchSizes.every(r => r.w >= 44 && r.h >= 44), `${mode} ${width} 触控区不得小于 44px: ${JSON.stringify(touchSizes)}`);
+        for (const sel of ['#skills', '.vitals', '#mobile-tabs', '#target-box']) {
+          const other = r[sel];
+          assert.ok(boss.r <= other.l || boss.l >= other.r || boss.b <= other.t || boss.t >= other.b, `${mode} ${width} Boss HUD 遮挡 ${sel}: ${JSON.stringify(r)}`);
+        }
+        const geometry = await evaluate(`(()=>{const w=LG.world,c=window.__phaseBoss.casting,canvas=document.querySelector('#world'),cr=canvas.getBoundingClientRect(),z=w.W.cam.zoom||1,cx=cr.left+(c.x-w.W.cam.x)*z,cy=cr.top+(c.y-w.W.cam.y)*z,r=c.radius*z;const points={center:{x:cx,y:cy},right:{x:cx+r,y:cy},bottom:{x:cx,y:cy+r}};if(${width}<=380){points.top={x:cx,y:cy-r};points.left={x:cx-r,y:cy}}const selectors=['#boss-hud','#target-box','#banner','#tracker','#minimap-wrap','#skills','.vitals','.potions','#mobile-tabs'];const blocked=[];for(const [name,pt] of Object.entries(points)){if(pt.x<0||pt.x>innerWidth||pt.y<0||pt.y>innerHeight)blocked.push(name+':viewport');for(const sel of selectors){const e=document.querySelector(sel);if(!e||getComputedStyle(e).display==='none')continue;const r=e.getBoundingClientRect();if(pt.x>=r.left&&pt.x<=r.right&&pt.y>=r.top&&pt.y<=r.bottom)blocked.push(name+':'+sel);}}return {blocked,points}})()`);
+        assert.deepEqual(geometry.blocked, [], `${mode} ${width} 角色/圈心与撤离边界被遮挡：${JSON.stringify(geometry)}`);
+        const canvasProbe = await evaluate(`(()=>{const c=window.__phaseBoss.casting,arcs=[],rendered=[];const proto=CanvasRenderingContext2D.prototype,originalArc=proto.arc;proto.arc=function(){if(this.strokeStyle===c.color)rendered.push(arguments[2]);return originalArc.apply(this,arguments)};let renderReduced;try{LG.world.render();renderReduced=!rendered.some(r=>r<c.radius-1)}finally{proto.arc=originalArc}const ctx={save(){},restore(){},beginPath(){},fill(){},stroke(){},moveTo(){},lineTo(){},arc(x,y,r){arcs.push(r)}};LG.art.drawEnemyTelegraphs(ctx,{x:0,y:0,w:5000,h:5000},LG.world.W,${reduced});return {outer:arcs.filter(r=>Math.abs(r-c.radius)<.001).length,contracting:arcs.some(r=>r<c.radius-1),renderReduced,game:LG.debug.getSave().settings.reducedMotion,system:matchMedia('(prefers-reduced-motion: reduce)').matches}})()`);
+        assert.ok(canvasProbe.outer >= 2, '深色与亮色固定外边界及进度弧必须保留');
+        assert.equal(canvasProbe.contracting, !reduced, `${mode} 的 Canvas 收缩分支错误`);
+        assert.equal(canvasProbe.renderReduced, reduced, `${mode} 的 world.render 未合并系统/游戏减少动效`);
+        assert.equal(canvasProbe.system, mode === 'system-reduced');
+        assert.equal(canvasProbe.game, mode === 'game-reduced');
+        await shot(`live-boss-mobile-${width}-${mode}`);
+      }
+
+      for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) await verifyBossViewport(width, height, 'normal', false);
+      await evaluate('LG.ui.handle("toggle","reducedMotion");LG.ui.refreshTop()');
+      assert.ok(await evaluate('LG.debug.getSave().settings.reducedMotion && document.documentElement.classList.contains("reduce-motion")'));
+      for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) await verifyBossViewport(width, height, 'game-reduced', true);
+      await evaluate('LG.ui.handle("toggle","reducedMotion");LG.ui.refreshTop()');
+      await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await wait('matchMedia("(prefers-reduced-motion: reduce)").matches && !LG.debug.getSave().settings.reducedMotion');
+      for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) await verifyBossViewport(width, height, 'system-reduced', true);
+      await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+      await evaluate('LG.world.loadMap("town");LG.ui.tickHud()');
+      assert.ok(await evaluate('document.querySelector("#boss-hud").classList.contains("is-hidden")'));
+    });
+
+    await test('AI 离线成长不被回游压低且 whale 始终战力榜一', async () => {
+      const rank = await evaluate(`(()=>{const s=LG.debug.getSave(),LO=LG.liveops;s.level=100;s.reborn=9;s.equip.weapon.main.value=900000;LG.world.refreshStats();LO.updateAI(s,{now:LG.debug.now()+3600000});const old=s.ai.actors[0].power;s.level=1;s.reborn=0;s.equip.weapon.main.value=1;LG.world.refreshStats();LO.updateAI(s,{now:LG.debug.now()+7200000});const power=LG.world.W.player.stats.power,r=LO.aiRankings(s,'power');return {old,kept:s.ai.actors[0].power,player:power,first:r[0].id,whale:s.ai.actors.find(a=>a.id==='whale').power,maxNormal:Math.max(...s.ai.actors.filter(a=>!a.whale).map(a=>a.power)),sorted:r.every((v,i,a)=>!i||a[i-1].power>=v.power)}})()`);
+      assert.ok(rank.kept >= rank.old && rank.kept > rank.player);
+      assert.equal(rank.first, 'whale'); assert.ok(rank.whale > rank.maxNormal && rank.sorted);
+      await evaluate('LG.ui.open("ai");LG.ui.handle("live-ai-talk","ai-1:map")');
+      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('本地模拟侠客'));
+      await shot('live-ai-local-ranking');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('三住宅真实购买、路径入门、休息、全容量展示与重载恢复', async () => {
+      await importHero('warrior', 100);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.gold=1000000;s.gems=10000;s.artifacts.pieces['overlord-crown']=true;s.settings.autoBattle=false;})()`);
+      for (const id of ['apartment', 'mansion', 'villa']) {
+        await evaluate(`LG.ui.open('housing');LG.ui.handle('live-home-buy','${id}');LG.ui.handle('live-home-enter','${id}')`);
+        await wait(`LG.world.W.homeId === '${id}'`, 15000);
+        assert.equal(await evaluate('LG.debug.getSave().housing.current'), id);
+        assert.equal(await evaluate('LG.world.W.map.safe'), true);
+        const caps = await evaluate(`(()=>{const h=LG.LIVE.HOMES.find(x=>x.id==='${id}');LG.ui.open('housing');return {expected:h.racks+h.displays,actual:document.querySelectorAll('[data-act="live-home-display"]').length}})()`);
+        assert.equal(caps.actual, caps.expected);
+        await evaluate('LG.debug.advance(600001);LG.world.W.player.hp=1;LG.world.W.player.mp=1');
+        await click('[data-act="live-home-rest"]');
+        const rested = await evaluate(`(()=>{const s=LG.debug.getSave(),p=LG.world.W.player;return {hp:p.hp,maxHp:p.maxHp,mp:p.mp,maxMp:p.maxMp,last:s.housing.lastRestAt,now:LG.debug.now(),toast:document.querySelector('#toast').textContent}})()`);
+        assert.ok(rested.hp === rested.maxHp && rested.mp === rested.maxMp, JSON.stringify(rested));
+        if (id === 'apartment') {
+          await evaluate(`(()=>{const s=LG.debug.getSave(),id=s.equip.weapon.id;document.querySelector('#home-display-ref').value='item:'+id;LG.ui.handle('live-home-display','racks:0');LG.ui.handle('live-home-display','racks:1');document.querySelector('#home-display-ref').value='artifact:overlord-crown';LG.ui.handle('live-home-display','displays:0');window.__displayItem=id;})()`);
+          const shown = await evaluate(`(()=>{const s=LG.debug.getSave(),it=s.equip.weapon;return {r0:s.housing.racks.apartment[0].id,r1:s.housing.racks.apartment[1].id,a:s.housing.displays.apartment[0].id,equipped:s.equip.weapon.id===window.__displayItem,locked:it.locked,display:it.displayLocked}})()`);
+          assert.equal(shown.r0, shown.r1); assert.equal(shown.a, 'overlord-crown'); assert.ok(shown.equipped && shown.locked && shown.display);
+          await evaluate(`LG.ui.handle('live-home-remove','racks:0')`);
+          assert.equal(await evaluate('LG.debug.getSave().equip.weapon.locked'), true, '另一展示引用仍应保留锁');
+          await evaluate(`LG.ui.handle('live-home-remove','racks:1')`);
+          assert.equal(await evaluate('LG.debug.getSave().equip.weapon.displayLocked'), false);
+          await shot('live-home-apartment-display');
+        }
+        if (id === 'villa') await shot('live-home-villa');
+        await evaluate('LG.ui.handle("live-home-leave")');
+        assert.equal(await evaluate('LG.world.W.mapId'), 'town');
+        assert.equal(await evaluate('LG.debug.getSave().housing.current'), null);
+      }
+      await evaluate(`LG.ui.open('housing');LG.ui.handle('live-home-enter','villa');LG.debug.flush()`);
+      await wait('LG.world.W.homeId === "villa"', 15000);
+      await evaluate('LG.debug.flush()');
+      await navigate();
+      await wait('LG.world.W.homeId === "villa" && LG.debug.getSave().housing.current === "villa"');
+      assert.equal(await evaluate('LG.debug.getSave().housing.displays.apartment[0].id'), 'overlord-crown');
+      await evaluate('LG.ui.open("housing");LG.ui.handle("live-home-leave");LG.ui.closeAll()');
+    });
+
+    await test('主线真实击杀发奖、石剑资格防重与第十章分权行动', async () => {
+      await importHero('warrior', 100);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=9;s.equip.weapon.main.value=900000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.world.refreshStats();LG.world.loadMap('town');LG.world.W.player.x=700;LG.world.W.player.y=285;window.__storyAction=LG.world.storyAction('enterCity');})()`);
+      assert.equal(await evaluate('window.__storyAction.ok'), true);
+      await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world;s.story.kills.normal=30;w.loadMap('village');w.W.monsters.forEach(m=>m.dead=true);const p=w.W.player,m=w.spawnMonster('wolfking',p.x+40,p.y,{isBoss:true,event:true,trial:true});m.hp=100;m.atkTimer=30;p.target=m;p.lock=m;p.atkTimer=0;})()`);
+      await wait('LG.debug.getSave().story.kills.wolfking >= 1', 8000);
+      await evaluate('LG.ui.open("story");LG.ui.handle("live-story-complete")');
+      assert.equal(await evaluate('LG.debug.getSave().story.chapter'), 2);
+      assert.equal(await evaluate('LG.debug.getSave().artifacts.pieces["overlord-crown"]'), true);
+      await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world;s.story.chapter=5;s.reborn=4;s.story.kills.swordPhantom=1;s.story.actions.refusePower=false;w.loadMap('town');w.W.player.x=955;w.W.player.y=335;window.__storyAction=w.storyAction('refusePower');LG.ui.open('story');LG.ui.handle('live-story-complete');})()`);
+      assert.equal(await evaluate('window.__storyAction.ok'), true);
+      assert.equal(await evaluate('LG.debug.getSave().story.stoneSwordEligible'), true);
+      await evaluate('LG.ui.open("stone")');
+      await click('[data-act="live-pull-sword"]');
+      assert.equal(await evaluate('LG.debug.getSave().story.stoneSwordPulled'), true);
+      const secondPull = await evaluate('LG.liveops.pullStoneSword(LG.debug.getSave())');
+      assert.equal(secondPull.ok, false);
+      await shot('live-stone-sword-qualified');
+      await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world;s.story.chapter=10;s.reborn=9;s.story.kills.skyExecutioner=1;s.story.actions.rewrite=false;w.loadMap('town');w.W.player.x=700;w.W.player.y=285;window.__storyAction=w.storyAction('rewrite');LG.ui.open('story');LG.ui.handle('live-story-complete');})()`);
+      assert.equal(await evaluate('window.__storyAction.ok'), true);
+      const final = await evaluate(`(()=>{const s=LG.debug.getSave();return {chapter:s.story.chapter,title:s.title,core:s.artifacts.pieces['overlord-core'],done:s.story.completed['10']}})()`);
+      assert.equal(final.chapter, 11); assert.equal(final.title, 'covenant'); assert.ok(final.core && final.done);
+      await shot('live-story-complete');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('救世甲由真实致死攻击原地复活并保留 60 秒恢复余数', async () => {
+      await importHero('mage', 100);
+      const before = await evaluate(`(()=>{const s=LG.debug.getSave(),w=LG.world;s.story.chapter=7;s.artifacts.savior.repaired=true;s.artifacts.savior.charges=1;s.artifacts.savior.anchorAt=0;s.settings.autoBattle=false;w.loadMap('village');w.W.monsters.forEach(m=>m.dead=true);w.W.obstacles=[];const p=w.W.player;p.x=900;p.y=800;p.inCamp=false;p.hp=1;p.invuln=0;const m=w.spawnMonster('sguard',p.x+5,p.y);m.st.atk=10000000;m.atkTimer=0;window.__revivePos={x:p.x,y:p.y};return {now:LG.debug.now()}})()`);
+      await wait('LG.debug.getSave().artifacts.savior.charges === 0 && !LG.world.W.player.dead && LG.world.W.player.hp === LG.world.W.player.maxHp', 5000);
+      const revived = await evaluate(`(()=>{const s=LG.debug.getSave(),p=LG.world.W.player;return {action:s.story.actions.saviorRevive,invuln:p.invuln,x:p.x,y:p.y,anchor:s.artifacts.savior.anchorAt}})()`);
+      assert.ok(revived.action && revived.invuln > 0);
+      const revivePos = await evaluate('window.__revivePos');
+      assert.ok(Math.abs(revived.x - revivePos.x) < 1 && Math.abs(revived.y - revivePos.y) < 1, JSON.stringify({ revived, revivePos }));
+      await evaluate('LG.debug.advance(60500)');
+      await wait('LG.debug.getSave().artifacts.savior.charges === 1', 4000);
+      assert.equal(await evaluate('LG.debug.getSave().artifacts.savior.anchorAt'), revived.anchor + 60000);
+      await shot('live-savior-real-revive');
+    });
+
+    await test('四职业燧星铳均为真实单体弹道、命中和击杀', async () => {
+      for (const cls of ['warrior', 'mage', 'taoist', 'talisman']) {
+        await importHero(cls, 100);
+        await evaluate(`(()=>{const s=LG.debug.getSave();s.gun.unlocked=true;s.gold=100000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.ui.open('gun');LG.ui.handle('live-buy-gun');const gun=s.bag.find(it=>it.gun);LG.ui.handle('equip',gun.id);s.equip.weapon.main.value=5000;LG.world.refreshStats();})()`);
+        const weapon = await evaluate(`(()=>{const s=LG.debug.getSave(),w=s.equip.weapon;return {gun:w.gun,range:LG.world.W.player.range,speed:w.projectileSpeed,radius:w.radius,power:w.damagePower}})()`);
+        assert.ok(weapon.gun && weapon.range === 320 && weapon.speed === 720 && weapon.radius === 6 && weapon.power === 1.25);
+        await evaluate(`(()=>{const w=LG.world,p=w.W.player;w.loadMap('village');w.W.monsters.forEach(m=>m.dead=true);const m=w.spawnMonster('sguard',p.x+300,p.y);m.hp=m.maxHp=100000;m.atkTimer=30;p.target=m;p.lock=m;p.atkTimer=0;p.manualT=0;window.__gunMob=m;window.__gunKills=LG.debug.getSave().gun.kills;})()`);
+        await wait('LG.world.W.projectiles.some(p=>p.gun)', 5000);
+        const projectile = await evaluate(`(()=>{const p=LG.world.W.projectiles.find(p=>p.gun);return {single:p.single,pierce:p.pierce,speed:p.speed,size:p.size}})()`);
+        assert.ok(projectile.single && !projectile.pierce && projectile.speed === 720 && projectile.size === 6);
+        await wait('window.__gunMob.hp < window.__gunMob.maxHp', 5000);
+        await evaluate('window.__gunMob.hp=100;LG.world.W.player.atkTimer=0');
+        await wait('LG.debug.getSave().gun.kills > window.__gunKills', 6000);
+        if (cls === 'warrior') await shot('live-gun-four-classes');
+      }
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('科技主城出生点、四旧 NPC 与新地点均可沿短路径抵达', async () => {
+      await importHero('warrior', 100);
+      const paths = await evaluate(`(()=>{const w=LG.world;w.loadMap('town');const targets=w.W.npcs.slice(0,4).map(n=>({id:n.id,x:n.x,y:n.y})).concat([{id:'north',x:700,y:285},{id:'hangar',x:455,y:385},{id:'stone',x:955,y:335},{id:'alley',x:525,y:715}].concat(LG.LIVE.HOMES.map(h=>({id:h.id,x:h.door.x,y:h.door.y-55}))));const out=[];for(const t of targets){const p=w.W.player;p.x=700;p.y=500;p.moveTo=null;w.W.path=[];w.W.pendingHome=null;w.setDestination(t.x,t.y);let steps=0;while(p.moveTo&&steps<2000){w.update(.05);steps++}out.push({id:t.id,steps,d:Math.hypot(p.x-t.x,p.y-t.y),inside:w.W.buildings.some(b=>p.x>b.x&&p.x<b.x+b.w&&p.y>b.y&&p.y<b.y+b.h)})}return out})()`);
+      for (const p of paths) assert.ok(p.d < 4 && !p.inside, JSON.stringify(p));
+      await shot('live-tech-city-paths');
     });
 
     await test('检查更新只调用原生桥且不产生网页请求', async () => {
@@ -321,9 +561,47 @@ function rectHelper(selectors) {
       await evaluate('LG.ui.closeAll()');
     });
 
-    await test('1920 桌面与全部断点无横向溢出、无未捕获异常', async () => {
-      await viewport(1920, 1080);
-      await noOverflow('1920'); await shot('integration-pc-1920');
+    await test('原创音频单上下文、场景续播、独立静音、隐藏暂停与切角色不叠播', async () => {
+      await importHero('talisman', 60);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.settings.music=true;s.settings.sfx=true;s.settings.musicVolume=30;s.settings.sfxVolume=65;s.settings.autoBattle=false;LG.debug.unlockAudio();})()`);
+      await wait('LG.debug.audio() && LG.debug.audio().contextState === "running" && LG.debug.audio().scheduling', 5000);
+      const initial = await evaluate('LG.debug.audio()');
+      assert.equal(initial.contextsCreated, 1); assert.equal(initial.bpm, 120); assert.equal(initial.bars, 32); assert.equal(initial.seconds, 64);
+      await evaluate(`(()=>{const w=LG.world;w.loadMap('village');const p=w.W.player,m=w.spawnMonster('sguard',p.x+200,p.y);p.target=m;p.lock=m;})()`);
+      await wait('LG.debug.audio().scene === "combat"');
+      await evaluate('LG.world.W.player.target.st.boss=true');
+      await wait('LG.debug.audio().scene === "boss"');
+      const continued = await evaluate('LG.debug.audio()');
+      assert.equal(continued.contextsCreated, 1); assert.ok(continued.transportSeconds >= initial.transportSeconds);
+      await evaluate('LG.world.W.player.target=null;LG.world.W.player.lock=null;LG.ui.open("settings");if(LG.debug.getSave().settings.music)LG.ui.handle("toggle","music")');
+      await wait('!LG.debug.audio().scheduling && LG.debug.audio().musicSources === 0');
+      const sfxOn = await evaluate(`(()=>{const w=LG.world,p=w.W.player,s=LG.debug.getSave();p.hp=p.maxHp/2;p.potionCd=0;s.potions.hp=10;const used=w.usePotion('hp');return {used,sfx:s.settings.sfx,music:s.settings.music,active:LG.debug.audio().activeSources,contexts:LG.debug.audio().contextsCreated}})()`);
+      assert.ok(sfxOn.used && sfxOn.sfx && !sfxOn.music && sfxOn.active > 0 && sfxOn.contexts === 1);
+      await delay(400);
+      await evaluate('if(LG.debug.getSave().settings.sfx)LG.ui.handle("toggle","sfx")');
+      const sfxOff = await evaluate(`(()=>{const w=LG.world,p=w.W.player;p.hp=p.maxHp/2;p.potionCd=0;const used=w.usePotion('hp');return {used,active:LG.debug.audio().activeSources,sfx:LG.debug.getSave().settings.sfx}})()`);
+      assert.ok(sfxOff.used && !sfxOff.sfx && sfxOff.active === 0);
+      await evaluate('LG.ui.handle("toggle","music");LG.ui.handle("toggle","sfx")');
+      await wait('LG.debug.audio().scheduling');
+      await evaluate(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))`);
+      await wait('!LG.debug.audio().scheduling && LG.debug.audio().activeSources === 0 && LG.debug.audio().contextState === "suspended"');
+      await evaluate(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'));LG.debug.unlockAudio()`);
+      await wait('LG.debug.audio().contextState === "running" && LG.debug.audio().scheduling');
+      await importHero('mage', 60);
+      const switched = await evaluate('LG.debug.audio()');
+      assert.equal(switched.contextsCreated, 1); assert.ok(switched.activeSources < 40);
+      await shot('live-audio-independent-settings');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('414/430/768/1024/1920 与既有断点均无横向溢出、无外部请求和未捕获异常', async () => {
+      for (const [width, height, mobile] of [[414, 896, true], [430, 932, true], [768, 1024, true], [1024, 768, false], [1440, 900, false], [1920, 1080, false]]) {
+        await viewport(width, height, mobile);
+        await noOverflow(`${width}x${height}`);
+        await shot(`live-viewport-${width}`);
+      }
+      const external = requests.filter((url) => !url.startsWith(`http://127.0.0.1:${PORT}/`) && !url.startsWith('data:') && !url.startsWith('blob:'));
+      assert.deepEqual(external, []);
       assert.deepEqual(errors, []);
     });
   } finally {
