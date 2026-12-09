@@ -294,9 +294,10 @@ test('符师：新存档、装备命名、四技能与五阶同源进阶', () =>
   for (let reborn = 0; reborn < 5; reborn += 1) {
     assert.equal(L.classRank('talisman', reborn).tier, reborn + 1);
     assert.equal(L.skillName('f-fire', reborn), DATA.SKILL_EVOLUTIONS['f-fire'][reborn]);
-    assert.equal(L.skillPower('f-fire', 1), basePower, '进阶名称不改变技能倍率');
+    assert.ok(Math.abs(L.skillPower('f-fire', 1, reborn) - basePower * (1 + 0.08 * reborn)) < 1e-9, '转生进阶真实提升技能倍率');
   }
   assert.equal(L.classRank('talisman', 10).tier, 5, '六转及以上保持第五阶表现');
+  assert.ok(Math.abs(L.skillPower('f-fire', 5, 10) - basePower * (1 + 0.08 * 4) * 1.8) < 1e-9, '十转累计 +80% 并与等级叠乘');
 });
 
 test('旧三职业存档 normalize 保持职业、成长与技能兼容', () => {

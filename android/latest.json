@@ -1,14 +1,14 @@
 {
-  "versionCode": 8,
-  "versionName": "1.5.0",
-  "apkName": "JinHuoJiYuan-1.5.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.5.0-release.apk",
-  "sha256": "4e1556a00579dd7f5bf796908d52044b7db4abd700ca966d0a58486b7065499f",
-  "size": 2014988,
+  "versionCode": 9,
+  "versionName": "1.6.0",
+  "apkName": "JinHuoJiYuan-1.6.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.6.0-release.apk",
+  "sha256": "0124416ad085953e238582022cb0873889831b5c42d7918578048cc8fa0af61b",
+  "size": 2044736,
   "publishedAt": "2026-12-09",
   "notes": [
-    "钻石时装：黑暗神铠甲/黑天神之翼/夜神裁决等五套外观，购买即穿上且真实改变角色形象与属性",
-    "世界聊天可展开全部消息，AI 侠客自发发言并回应玩家；点击左侧日志即可打开",
-    "敌对 AI 主动挑战，击败掉其装备，战败也掉一件可拾回；盲盒明确显示抽到的奖励"
+    "聚宝盆：每日 3 次免费金币、在线挂机礼与 10 钻批量兑换",
+    "盲盒与魔神转盘支持十连抽，全部结果一次展开；抽奖券与行动次数可 1/10/50 批量购买",
+    "小地图与主世界显示同图侠客；新增四条支线任务与十个彩蛋；转生每次 +8% 技能倍率"
   ]
 }

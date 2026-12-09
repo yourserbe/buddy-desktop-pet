@@ -451,14 +451,14 @@ function rectHelper(selectors) {
     await test('灭世剑与救世甲由真实战场击杀结算无伤和限时任务', async () => {
       await importHero('mage', 100);
       await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=3;s.equip.weapon.main.value=900000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.world.refreshStats();LG.debug.setNow(new Date(2026,10,16,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','sword');})()`);
-      await click('[data-act="live-activity-action"][data-arg="sword"]');
+      await click('[data-act="live-activity-action"][data-arg="sword:1"]');
       await wait('LG.world.W.activityChallenge && LG.world.W.activityChallenge.id === "sword"');
       await evaluate(`(()=>{const w=LG.world,m=w.W.activityChallenge.monster;m.hp=1000;m.atkTimer=30;m.skillDelay=30;w.W.player.atkTimer=0;})()`);
       await wait('LG.debug.getSave().activities.points.sword >= 10', 8000);
       assert.equal(await evaluate('LG.debug.getSave().rebornTasks["4"]'), true);
       await wait('!LG.world.W.activityChallenge', 5000);
       await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=4;LG.debug.setNow(new Date(2026,10,23,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','armor');})()`);
-      await click('[data-act="live-activity-action"][data-arg="armor"]');
+      await click('[data-act="live-activity-action"][data-arg="armor:1"]');
       await wait('LG.world.W.activityChallenge && LG.world.W.activityChallenge.id === "armor"');
       await evaluate(`(()=>{const w=LG.world,m=w.W.activityChallenge.monster;m.hp=1000;m.atkTimer=30;m.skillDelay=30;w.W.player.atkTimer=0;})()`);
       await wait('LG.debug.getSave().activities.points.armor >= 10', 8000);

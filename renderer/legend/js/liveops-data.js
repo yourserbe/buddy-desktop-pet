@@ -195,6 +195,65 @@
       stats: { hp: 1000, dmgRed: 7, mspd: 14 }
     }
   ]);
+  /**
+   * 支线任务链：与主线、地图、战斗、活动、抽奖、时装与世界频道联动。
+   * 阶段目标统一用 type + target 描述，事件由 liveops 事务层按真实行为推进。
+   */
+  const SIDE_QUESTS = Object.freeze([
+    {
+      id: 'sq-lantern', name: '守灯人', chapter: '第一支线 · 栖光街区', color: '#ffd166',
+      intro: '药店老板说，栖光街的路灯每晚都亮着，却没人记得是谁在维护。他递给你一张泛黄的巡检表，上面只有前半页写了字。',
+      stages: [
+        { type: 'kill', target: 40, desc: '击杀 40 只普通怪', reward: { gold: 12000, stone: 3 }, text: '你把沿路的失控机兵清了一遍。巡检表第一行终于有了新的笔迹。' },
+        { type: 'level', target: 30, desc: '角色达到 30 级', reward: { gold: 20000, gems: 30 }, text: '路灯的维护记录里，第一次出现了你的名字。' },
+        { type: 'boss', target: 1, desc: '击败 1 名首领', reward: { gold: 30000, diamonds: 30 }, text: '首领倒下时，整条街的灯忽然一起亮了。' }
+      ],
+      outro: '药店老板把一盏旧灯交给你：“以后这段路，交给你了。”'
+    },
+    {
+      id: 'sq-hangar', name: '未归队者', chapter: '第二支线 · 西侧机库', color: '#65d9d0',
+      intro: '机库深处的广播还在播报归队命令。霍岚的录音说，只要还有人记得那些部件的名字，它们就不算被遗忘。',
+      stages: [
+        { type: 'activity', target: 3, desc: '完成 3 次月度活动挑战', reward: { gold: 18000, activity: 4 }, text: '你替机库跑完了三趟巡检，广播的杂音少了一点。' },
+        { type: 'draw', target: 5, desc: '累计抽奖 5 次（盲盒或转盘）', reward: { gold: 15000, demonShard: 5 }, text: '第五次转盘停下时，机库里传来一声很轻的回应。' },
+        { type: 'map', target: 1, desc: '解锁并前往任意轮回地图', reward: { gold: 26000, gems: 40 }, text: '轮回地图的信号接入机库，旧代号终于被改成了“巡界者”。' }
+      ],
+      outro: '广播最后播了一遍名单。这一次，每一个名字后面都跟着“已归队”。'
+    },
+    {
+      id: 'sq-alley', name: '旧时代的答案', chapter: '第三支线 · 西南暗巷', color: '#e8e5d8',
+      intro: '闻九把柜台上的枪擦了擦：“大人，时代变了。可不管哪一代，枪口都该知道避开谁。”',
+      stages: [
+        { type: 'buyGun', target: 1, desc: '从暗巷枪商购入燧星铳', reward: { gold: 36000, diamonds: 60 }, text: '枪到手的那一刻，暗巷尽头有人在笑。' },
+        { type: 'gunKill', target: 30, desc: '用燧星铳击杀 30 个目标', reward: { gold: 24000, gems: 50 }, text: '三十次扣扳机，你一次也没有把枪口对准居民。' },
+        { type: 'enhance', target: 5, desc: '完成 5 次装备强化', reward: { gold: 30000, stone: 8 }, text: '闻九看了眼强化后的枪，点了点头：“这件工具，配得上它的答案。”' }
+      ],
+      outro: '暗巷的灯牌亮了五个字：时代变了。下面一行小字写着——但人没变。'
+    },
+    {
+      id: 'sq-neon', name: '霓虹下的约定', chapter: '第四支线 · 天穹夜城', color: '#b978ff',
+      intro: '世界频道有人说，天穹枢的霓虹会在某个时刻同时闪三下，那是城市在跟守夜人打招呼。',
+      stages: [
+        { type: 'chat', target: 3, desc: '在世界频道发言 3 次', reward: { gold: 15000, voucherCents: 100 }, text: '你说了三句话。频道里有人回：“欢迎回来，守夜的。”' },
+        { type: 'fashion', target: 2, desc: '拥有 2 件钻石时装', reward: { gold: 20000, diamonds: 80 }, text: '衣橱里的两件衣服挂在一起，霓虹照出两种颜色。' },
+        { type: 'drawTen', target: 1, desc: '完成一次十连抽', reward: { gold: 40000, diamonds: 100 }, text: '十连的最后一格停下时，天穹枢的霓虹正好闪了三下。' }
+      ],
+      outro: '城市没有说话，但每条街的灯都替它回答了：下次再见，守夜人。'
+    }
+  ]);
+  /** 彩蛋图鉴：只有触发后才显示完整故事，未解锁时给出可探索的提示。 */
+  const EASTER_EGGS = Object.freeze([
+    { id: 'egg-era', name: '大人，时代变了', hint: '旧时代的答案，藏在西南暗巷的柜台后。', trigger: 'buyGun', reward: { gold: 36000, diamonds: 60 }, text: '闻九把枪推过来：“时代变了。可枪口该避开谁，这句话没变。”' },
+    { id: 'egg-ten', name: '十连不是终点', hint: '一次抽十次，看看最后一格。', trigger: 'drawTen', reward: { gold: 12000, diamonds: 30 }, text: '十格结果同时翻开。你忽然明白，抽奖最有趣的是有人陪你一起看。' },
+    { id: 'egg-forge', name: '铸片收藏家', hint: '把散落的魔神铸片攒到 80 片。', trigger: 'demonShard80', reward: { gems: 100, gold: 10000 }, text: '八十片铸片在掌心排成一列，像一支终于归队的队伍。' },
+    { id: 'egg-night', name: '霓虹不眠', hint: '深夜登录，城市还醒着。', trigger: 'nightLogin', reward: { gold: 8888, diamonds: 20 }, text: '凌晨的城市比白天安静，但灯一盏也没灭。它们在等你回来。' },
+    { id: 'egg-whale', name: '首富的问候', hint: '击败那位总在榜首的本地侠客。', trigger: 'whaleDefeat', reward: { diamonds: 200, gold: 20000 }, text: '天穹首富倒下时笑了：“钱买不到这个。你赢了，我认。”' },
+    { id: 'egg-wardrobe', name: '衣橱里的旧照片', hint: '同时穿上三件钻石时装。', trigger: 'fashion3', reward: { gems: 200, gold: 15000 }, text: '三件衣服挂在同一个衣橱里，像三个人终于坐到了一张桌上。' },
+    { id: 'egg-reborn', name: '轮回的回声', hint: '完成第十次转生。', trigger: 'reborn10', reward: { diamonds: 1000, gold: 100000 }, text: '第十枚印记合拢时，你听见城市说：大家都回来了。' },
+    { id: 'egg-voice', name: '世界频道的第一句话', hint: '在世界频道开口说话。', trigger: 'chat', reward: { gold: 5000, voucherCents: 50 }, text: '你的名字第一次出现在世界频道。有人回了一个字：在。' },
+    { id: 'egg-vault', name: '聚宝盆的第四格', hint: '一天之内把免费金币领满。', trigger: 'vaultFull', reward: { gold: 20000, diamonds: 30 }, text: '聚宝盆的第四格弹开，里面不是金币，是一张写着“辛苦了”的纸条。' },
+    { id: 'egg-rival', name: '不打不相识', hint: '击败 3 名找上门来的敌对侠客。', trigger: 'rival3', reward: { gold: 18000, gems: 60 }, text: '第三个对手躺下时说：“下次别掉装备了，我跟你聊聊天就行。”' }
+  ]);
   /** 世界频道自发台词：AI 会按节奏主动发言，不需要玩家点击对话。 */
   const WORLD_LINES = Object.freeze([
     '刚从深渊回来，那边的怪比昨天凶多了，组队吗？',
@@ -227,6 +286,7 @@
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
     RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, CITY_BUILDINGS,
-    AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS
+    AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
+    SIDE_QUESTS, EASTER_EGGS
   });
 }));
