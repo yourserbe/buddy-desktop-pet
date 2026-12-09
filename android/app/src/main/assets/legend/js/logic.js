@@ -498,7 +498,8 @@
     const map = MAP_BY_ID[mapId];
     if (!map) return '未知地图';
     if ((save.reborn || 0) < (map.needReborn || 0)) return `需要 ${map.needReborn} 转`;
-    if (save.level < map.minLv) return `需要 ${map.minLv} 级`;
+    // 转生后等级重置为 1，但轮回权限保留，因此与 mapUnlocked 保持一致：转过生就不再受等级门槛限制。
+    if (save.level < map.minLv && !(save.reborn || 0)) return `需要 ${map.minLv} 级`;
     return '';
   }
 

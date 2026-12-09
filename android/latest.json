@@ -1,15 +1,14 @@
 {
-  "versionCode": 6,
-  "versionName": "1.3.1",
-  "apkName": "JinHuoJiYuan-1.3.1-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.3.1-release.apk",
-  "sha256": "7dc23d000729fae92a7f973f71939e3954576033d3693ffd9dc7bbb08694f4fd",
-  "size": 1972312,
+  "versionCode": 7,
+  "versionName": "1.4.0",
+  "apkName": "JinHuoJiYuan-1.4.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.4.0-release.apk",
+  "sha256": "f7563b894a8dba2432d82b836445e671f0d010b4252e7aade1dffa28fd051cd1",
+  "size": 1990640,
   "publishedAt": "2026-12-09",
   "notes": [
-    "安卓 1.3.1（versionCode 6）：转生改为轮回主线，取消无法完成的特殊任务",
-    "魔神转盘显示每次抽取结果，未命中也获得 1 魔神铸片",
-    "更多功能新增主线任务入口，下方追踪卡显示主线需求与完成目标",
-    "音乐与音效默认音量提高，保留独立开关和自定义音量"
+    "轮回十图：1-10 转各一张专属地图，独立主题、怪物与首领逐层递进",
+    "地图面板按历练之地/轮回十图/特殊战场分组，显示 N 转门槛与解锁进度",
+    "转生后保留轮回权限可直接进入高转地图，挂机收益随地图提升"
   ]
 }

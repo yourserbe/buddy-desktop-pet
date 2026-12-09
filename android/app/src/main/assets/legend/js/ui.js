@@ -700,7 +700,7 @@
 
     function panelMap() {
       const save = getSave();
-      const items = DATA.MAPS.map((m) => {
+      const item = (m) => {
         const unlocked = L.mapUnlocked(save, m.id);
         const current = world.W.mapId === m.id;
         const mobs = m.mobs.map((id) => DATA.MONSTERS[id].name).join('、');
@@ -710,13 +710,24 @@
         const btn = current
           ? '<span class="tag ok">当前</span>'
           : (unlocked ? `<button class="btn small primary" data-act="goto-map" data-arg="${m.id}">前往</button>` : `<span class="tag warn">${esc(L.mapLockReason(save, m.id))}</span>`);
+        const tag = m.siege ? '攻城' : (m.safe ? '安全区' : (m.rebornTier ? `${m.rebornTier} 转` : `${m.minLv} 级+`));
         return `<div class="list-item${unlocked ? '' : ' locked'}">
           <div class="li-icon">${icon(m.siege ? 'siege' : (m.safe ? 'shop' : 'sword'))}</div>
-          <div class="li-main"><div class="li-name">${esc(m.name)} <span class="tag">${m.siege ? '攻城' : (m.safe ? '安全区' : `${m.minLv} 级+`)}</span></div><div class="li-desc">${desc}</div></div>
+          <div class="li-main"><div class="li-name">${esc(m.name)} <span class="tag${m.rebornTier ? ' glow' : ''}">${tag}</span></div><div class="li-desc">${desc}</div></div>
           ${btn}
         </div>`;
-      }).join('');
-      return `${items}`;
+      };
+      const base = DATA.MAPS.filter((m) => !m.rebornTier && !m.siege);
+      const reborn = DATA.MAPS.filter((m) => m.rebornTier).sort((a, b) => a.rebornTier - b.rebornTier);
+      const siege = DATA.MAPS.filter((m) => m.siege);
+      const rebornDone = reborn.filter((m) => L.mapUnlocked(save, m.id)).length;
+      return `<div class="map-groups">
+        <h3 class="sec-title">历练之地</h3>${base.map(item).join('')}
+        <h3 class="sec-title">轮回十图 <span class="tag glow">${rebornDone}/${reborn.length}</span></h3>
+        <p class="muted">每完成一转，解锁一张全新的轮回地图：更高等级的首领、更稀有掉落，也是挂机收益最高的去处。</p>
+        ${reborn.map(item).join('')}
+        ${siege.length ? `<h3 class="sec-title">特殊战场</h3>${siege.map(item).join('')}` : ''}
+      </div>`;
     }
 
     function panelShop() {

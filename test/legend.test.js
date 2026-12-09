@@ -355,6 +355,46 @@ test('地图解锁：按等级与转生门槛', () => {
   assert.equal(L.mapUnlocked(save, 'nope'), false);
 });
 
+test('轮回十图：一转至十转各一张专属地图，逐转解锁且数据完整', () => {
+  const tiers = DATA.MAPS.filter((m) => m.rebornTier).slice().sort((a, b) => a.rebornTier - b.rebornTier);
+  assert.equal(tiers.length, DATA.MAX_REBORN, `应有 ${DATA.MAX_REBORN} 张转生地图`);
+  for (let i = 0; i < tiers.length; i += 1) {
+    const m = tiers[i];
+    assert.equal(m.rebornTier, i + 1, `第 ${i + 1} 张应为 ${i + 1} 转地图`);
+    assert.equal(m.needReborn, i + 1, `${m.id} 的转生门槛应为 ${i + 1} 转`);
+    assert.match(read('renderer/legend/js/art.js'), new RegExp(`\\b${m.theme}:\\s*\\{`), `${m.id} 主题 ${m.theme} 必须已定义，否则会回退成草地`);
+    assert.equal(m.mobs.length, 3, `${m.id} 应有 3 种普通怪`);
+    assert.ok(DATA.MONSTERS[m.boss], `${m.id} 的首领模板必须存在`);
+    assert.equal(DATA.MONSTERS[m.boss].rank, 'boss');
+    assert.ok(DATA.MONSTERS[m.boss].skills.length >= 1, `${m.boss} 必须有技能`);
+    for (const id of m.mobs) {
+      assert.ok(DATA.MONSTERS[id], `${m.id} 引用未知怪物 ${id}`);
+      assert.ok(DATA.MONSTERS[id].skills.length >= 1, `${id} 高等级普通怪必须有技能`);
+    }
+  }
+  // 首领等级、生命与经验随转数严格递增。
+  for (let i = 1; i < tiers.length; i += 1) {
+    const prev = L.monsterStats(tiers[i - 1].boss);
+    const cur = L.monsterStats(tiers[i].boss);
+    assert.ok(cur.lv > prev.lv, `${tiers[i].id} 首领等级应高于上一转`);
+    assert.ok(cur.hp > prev.hp, `${tiers[i].id} 首领生命应高于上一转`);
+    assert.ok(cur.exp > prev.exp, `${tiers[i].id} 首领经验应高于上一转`);
+  }
+  // 逐转解锁：刚好达到该转数时才开放对应地图。
+  for (let n = 0; n < DATA.MAX_REBORN; n += 1) {
+    const save = L.newSave(`轮回${n}`, 'warrior');
+    save.level = 1;
+    save.reborn = n;
+    for (const m of tiers) {
+      assert.equal(L.mapUnlocked(save, m.id), m.rebornTier <= n, `${n} 转时 ${m.id} 的解锁状态不正确`);
+    }
+  }
+  const maxed = L.newSave('满转', 'warrior');
+  maxed.level = 1; maxed.reborn = DATA.MAX_REBORN;
+  assert.equal(L.mapUnlocked(maxed, 'throne'), true, '十转应解锁烬火王座');
+  assert.equal(L.mapLockReason(maxed, 'throne'), '');
+});
+
 /* ───────────────────────── 离线收益 / 攻城 / 成长 ───────────────────────── */
 
 test('离线收益：不足一分钟不给、上限 8 小时、发放经验金币强化石', () => {

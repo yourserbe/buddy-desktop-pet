@@ -213,7 +213,7 @@
           x: gameRandom() * W.w, y: gameRandom() * W.h,
           r: 3 + gameRandom() * 7, a: 0.25 + gameRandom() * 0.4,
           k: Math.floor(gameRandom() * 3), c: gameRandom() < 0.3,
-          glow: map.theme === 'lava' || map.theme === 'abyss'
+          glow: ['lava', 'abyss', 'ember', 'frost', 'storm', 'blood', 'star', 'blight', 'time', 'void', 'throne'].includes(map.theme)
         });
       }
       if (map.safe && mapId === 'town') {

@@ -197,6 +197,36 @@ function rectHelper(selectors) {
       await evaluate('LG.ui.closeAll()');
     });
 
+    await test('轮回十图：面板分组展示十张转生图，逐转解锁且可真实前往', async () => {
+      const tiers = await evaluate('LG.DATA.MAPS.filter(m=>m.rebornTier).slice().sort((a,b)=>a.rebornTier-b.rebornTier).map(m=>({id:m.id,tier:m.rebornTier,name:m.name,boss:m.boss}))');
+      assert.equal(tiers.length, 10, '应有十张轮回地图');
+      assert.deepEqual(tiers.map((m) => m.tier), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+      // 零转状态：轮回十图全部锁住，面板显示 N 转门槛与 0/10 进度。
+      await evaluate('(()=>{const s=LG.debug.getSave();s.reborn=0;s.level=1;LG.ui.open("map");return true})()');
+      const mapText = await evaluate('document.querySelector("#panel-body").textContent');
+      assert.ok(mapText.includes('历练之地') && mapText.includes('轮回十图'), '地图面板应分组展示');
+      assert.ok(mapText.includes('0/10'), '应显示轮回十图解锁进度');
+      assert.ok(mapText.includes('10 转') && mapText.includes('1 转'), '应显示各图转生门槛');
+      assert.ok(mapText.includes('烬火王座'), '十转终局图应出现在面板');
+
+      // 逐转解锁：把转生数推到 10，所有图应全部可前往。
+      await evaluate('(()=>{const s=LG.debug.getSave();s.reborn=10;s.level=1;LG.ui.open("map");return true})()');
+      const unlocked = await evaluate('LG.DATA.MAPS.filter(m=>m.rebornTier).every(m=>LG.logic.mapUnlocked(LG.debug.getSave(),m.id))');
+      assert.equal(unlocked, true, '十转后所有轮回地图应解锁');
+      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('10/10'), '进度应更新为 10/10');
+
+      // 真实前往十转终局图：应刷出该图专属首领与普通怪，主题已注册。
+      await evaluate('LG.ui.handle("goto-map","throne")');
+      await wait('LG.world.W.mapId === "throne"', 2500);
+      assert.equal(await evaluate('LG.world.W.map.theme'), 'throne');
+      assert.equal(await evaluate('LG.art.THEMES[LG.world.W.map.theme] !== undefined'), true, '十转主题必须已注册');
+      const spawned = await evaluate('(()=>{const w=LG.world;return {mobs:w.W.monsters.length,types:[...new Set(w.W.monsters.map(m=>m.tpl))]}})()');
+      assert.ok(spawned.mobs > 0 && spawned.types.every((id) => ['skyPage', 'sunGolem', 'decreeHerald'].includes(id)), '终局图应只刷出本图专属怪');
+      await shot('integration-reborn-map-throne');
+      await evaluate('LG.ui.closeAll();(()=>{const s=LG.debug.getSave();s.reborn=1;return true})()');
+    });
+
     await test('天穹三条件由真实 canReborn 驱动且实际转生一次', async () => {
       await importHero('talisman', 100);
       await evaluate('LG.ui.open("reborn")');

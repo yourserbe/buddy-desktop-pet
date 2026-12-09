@@ -16,7 +16,17 @@
     snow: { ground: '#364457', patch: '#44546b', deco: '#cfdcec', deco2: '#eef5ff', obstacle: 'pine', fog: 'rgba(200,225,255,0.18)' },
     abyss: { ground: '#21183a', patch: '#2d2249', deco: '#4a347a', deco2: '#8a5cf0', obstacle: 'spire', fog: 'rgba(60,20,110,0.35)' },
     town: { ground: '#111b1a', patch: '#1c2a27', deco: '#31443e', deco2: '#d6b56d', obstacle: 'none', fog: 'rgba(7,18,17,0.12)' },
-    citadel: { ground: '#382e24', patch: '#463a2c', deco: '#5e4d38', deco2: '#d6b56d', obstacle: 'wall', fog: 'rgba(90,60,20,0.18)' }
+    citadel: { ground: '#382e24', patch: '#463a2c', deco: '#5e4d38', deco2: '#d6b56d', obstacle: 'wall', fog: 'rgba(90,60,20,0.18)' },
+    // —— 轮回十图：二转至十转主题，障碍形状复用已有绘制分支，保证双端渲染零新增依赖 ——
+    ember: { ground: '#331610', patch: '#492016', deco: '#7a3520', deco2: '#ff8a4c', obstacle: 'rock', fog: 'rgba(150,50,20,0.3)' },
+    frost: { ground: '#28394d', patch: '#354a62', deco: '#b9d2e8', deco2: '#eaf6ff', obstacle: 'pine', fog: 'rgba(200,225,255,0.22)' },
+    storm: { ground: '#241d3a', patch: '#302750', deco: '#6452a0', deco2: '#c9a0ff', obstacle: 'spire', fog: 'rgba(120,80,220,0.3)' },
+    blood: { ground: '#37131c', patch: '#4c1c25', deco: '#7d2434', deco2: '#ff5a72', obstacle: 'tree', fog: 'rgba(150,25,50,0.32)' },
+    star: { ground: '#181d38', patch: '#232a4c', deco: '#48608f', deco2: '#a8d8ff', obstacle: 'spire', fog: 'rgba(60,90,180,0.3)' },
+    blight: { ground: '#20301c', patch: '#2b4226', deco: '#52713a', deco2: '#a8e86a', obstacle: 'reed', fog: 'rgba(90,140,50,0.3)' },
+    time: { ground: '#2d2a20', patch: '#3c3829', deco: '#6b5e3e', deco2: '#ffe9a8', obstacle: 'wall', fog: 'rgba(180,150,70,0.24)' },
+    void: { ground: '#150f24', patch: '#1f1533', deco: '#3d2a5e', deco2: '#b478f0', obstacle: 'spire', fog: 'rgba(40,15,70,0.45)' },
+    throne: { ground: '#332a17', patch: '#453a20', deco: '#8a7440', deco2: '#ffe08a', obstacle: 'wall', fog: 'rgba(220,180,90,0.26)' }
   });
 
   function theme(name) {

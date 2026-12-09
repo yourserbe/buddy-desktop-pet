@@ -319,6 +319,8 @@ html, body {
 .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 10px; border: 1px solid var(--line-2); color: var(--muted); margin-left: 6px; }
 .tag.ok { color: var(--green); border-color: rgba(88, 214, 141, 0.5); }
 .tag.warn { color: var(--gold); border-color: rgba(255, 209, 102, 0.5); }
+.tag.glow { color: var(--gold); border-color: rgba(255, 209, 102, 0.6); background: rgba(255, 209, 102, 0.12); box-shadow: 0 0 8px rgba(255, 209, 102, 0.2); }
+.map-groups .sec-title:not(:first-child) { margin-top: 14px; }
 
 /* 设置 */
 .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 12.5px; border-bottom: 1px dashed rgba(255, 255, 255, 0.06); }
