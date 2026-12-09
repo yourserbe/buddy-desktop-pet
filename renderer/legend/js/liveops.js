@@ -16,6 +16,7 @@
   const DAY = 86400000;
   const HOUR = 3600000;
   const ACTIVITY_IDS = LIVE.ACTIVITIES.map((a) => a.id);
+  const HOME_DECOR_SLOTS = ['lamp', 'rug', 'plant', 'shelf', 'sofa', 'window', 'fountain', 'piano', 'trophy', 'hologram'];
   const MATERIAL_KEYS = ['activity', 'demonShard', 'swordDust', 'armorPlate'];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const integer = (v, def, lo, hi) => {
@@ -66,7 +67,7 @@
       sideQuests: { progress: {}, claimed: {} },
       eggs: {}, rivalWins: 0,
       pets: { owned: {}, food: 0, dry: 0 },
-      housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null },
+      housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null, decor: { owned: {}, placed: {} } },
       gun: { unlocked: false, owned: false, kills: 0 },
       story: { chapter: 1, completed: {}, kills: {}, actions: {}, stoneSwordEligible: false, stoneSwordPulled: false },
       rebornTasks: {}, rebornStory: {}
@@ -215,13 +216,24 @@
     save.housing = {
       owned: boolMap(ho.owned, LIVE.HOMES.map((h) => h.id)), current: LIVE.HOMES.some((h) => h.id === ho.current) ? ho.current : null,
       lastRestAt: integer(ho.lastRestAt, 0, 0, Number.MAX_SAFE_INTEGER), racks: {}, displays: {},
-      returnDoor: ho.returnDoor && Number.isFinite(ho.returnDoor.x) && Number.isFinite(ho.returnDoor.y) ? { x: ho.returnDoor.x, y: ho.returnDoor.y } : null
+      returnDoor: ho.returnDoor && Number.isFinite(ho.returnDoor.x) && Number.isFinite(ho.returnDoor.y) ? { x: ho.returnDoor.x, y: ho.returnDoor.y } : null,
+      decor: { owned: {}, placed: {} }
     };
     for (const kind of ['racks', 'displays']) {
       for (const h of LIVE.HOMES) {
         const entries = safeObject(safeObject(ho[kind])[h.id]);
         save.housing[kind][h.id] = {};
         for (const k of Object.keys(entries)) if (/^\d+$/.test(k) && entries[k] && typeof entries[k] === 'object') save.housing[kind][h.id][k] = { type: String(entries[k].type || '').slice(0, 12), id: String(entries[k].id || '').slice(0, 80) };
+      }
+    }
+    const hd = safeObject(ho.decor);
+    save.housing.decor.owned = boolMap(safeObject(hd.owned), LIVE.HOME_DECOR.map((d) => d.id));
+    for (const h of LIVE.HOMES) {
+      const placed = safeObject(safeObject(hd.placed)[h.id]);
+      save.housing.decor.placed[h.id] = {};
+      for (const slot of HOME_DECOR_SLOTS) {
+        const id = String(placed[slot] || '');
+        if (LIVE.HOME_DECOR.some((d) => d.id === id)) save.housing.decor.placed[h.id][slot] = id;
       }
     }
     const gu = safeObject(src.gun);
@@ -994,6 +1006,52 @@
     if ((save[home.currency] || 0) < home.price) return { ok: false, reason: `${home.currency === 'gold' ? '金币' : '元宝'}不足` };
     save[home.currency] -= home.price; save.housing.owned[id] = true; return { ok: true, home };
   }
+  function decorById(id) { return LIVE.HOME_DECOR.find((d) => d.id === id) || null; }
+  function buyHomeDecor(save, id) {
+    const d = decorById(id); if (!d) return { ok: false, reason: '装饰不存在' };
+    if (save.housing.decor.owned[id]) return { ok: false, reason: '已拥有该装饰' };
+    const cur = save[d.currency] || 0;
+    if (cur < d.price) return { ok: false, reason: `${d.currency === 'gold' ? '金币' : d.currency === 'gems' ? '元宝' : '钻石'}不足，需要 ${d.price}` };
+    save[d.currency] -= d.price; save.housing.decor.owned[id] = true;
+    // 装饰购买后不自动摆放：玩家可在任意已拥有住宅的自由展位摆放。
+    return { ok: true, decor: d };
+  }
+  /** 摆放装饰：每个住宅每类展位只有一件，重复摆放会替换原有装饰（原装饰仍在藏品里）。 */
+  function placeHomeDecor(save, homeId, decorId) {
+    const home = LIVE.HOMES.find((h) => h.id === homeId); if (!home || !save.housing.owned[homeId]) return { ok: false, reason: '住宅未拥有' };
+    const d = decorById(decorId); if (!d) return { ok: false, reason: '装饰不存在' };
+    if (!save.housing.decor.owned[decorId]) return { ok: false, reason: '尚未购买该装饰' };
+    const slot = d.icon;
+    if (!HOME_DECOR_SLOTS.includes(slot)) return { ok: false, reason: '装饰类型无效' };
+    const prev = save.housing.decor.placed[homeId][slot];
+    save.housing.decor.placed[homeId][slot] = decorId;
+    return { ok: true, slot, replaced: prev || null };
+  }
+  function removeHomeDecor(save, homeId, slot) {
+    if (!HOME_DECOR_SLOTS.includes(slot)) return { ok: false, reason: '展位无效' };
+    const prev = save.housing.decor.placed[homeId][slot];
+    if (!prev) return { ok: false, reason: '该展位为空' };
+    delete save.housing.decor.placed[homeId][slot];
+    return { ok: true, decorId: prev };
+  }
+  /** 当前住宅已摆放装饰的合计加成。 */
+  function homeDecorBonus(save, homeId) {
+    const bonus = { hpRegen: 0, mpRegen: 0, goldFind: 0, expGain: 0 };
+    const placed = save.housing.decor.placed[homeId] || {};
+    for (const id of Object.values(placed)) {
+      const d = decorById(id); if (!d) continue;
+      for (const k of Object.keys(bonus)) bonus[k] += (d.bonus && d.bonus[k]) || 0;
+    }
+    return bonus;
+  }
+  function homeDecorStatus(save, homeId) {
+    const placed = save.housing.decor.placed[homeId] || {};
+    return {
+      owned: LIVE.HOME_DECOR.map((d) => Object.assign({}, d, { owned: Boolean(save.housing.decor.owned[d.id]), placedIn: LIVE.HOMES.filter((h) => save.housing.decor.placed[h.id] && save.housing.decor.placed[h.id][d.icon] === d.id).map((h) => h.id) })),
+      placed: Object.assign({}, placed),
+      bonus: homeDecorBonus(save, homeId)
+    };
+  }
   function enterHome(save, id, door) {
     if (!save.housing.owned[id]) return { ok: false, reason: '请先购买住宅' };
     save.housing.current = id; save.housing.returnDoor = door || null; storyAction(save, 'enterHome'); return { ok: true };
@@ -1002,7 +1060,11 @@
   function restHome(save, opts) {
     const now = nowOf(opts); if (!save.housing.current) return { ok: false, reason: '请先进入住宅' };
     if (now - save.housing.lastRestAt < 600000) return { ok: false, reason: '床铺休息冷却 10 分钟', remaining: 600000 - (now - save.housing.lastRestAt) };
-    save.housing.lastRestAt = now; return { ok: true, full: true };
+    save.housing.lastRestAt = now;
+    const bonus = homeDecorBonus(save, save.housing.current);
+    const gold = Math.round(500 + bonus.goldFind * 260);
+    if (gold > 0) earnGold(save, gold);
+    return { ok: true, full: true, gold, bonus };
   }
   function syncDisplayLocks(save) {
     const refs = new Set();
@@ -1054,6 +1116,15 @@
     return LIVE.STORY_CHAPTERS[chapter - 1] || null;
   }
   function storyAction(save, action) {
+    if (action === 'enterAlley') {
+      // 发现暗巷枪商即解锁购买权与采购额度，玩家才能在第八章内完成 30 次燧星铳击杀。
+      // 章节完成仍保留八转奖励；重复触发只补一次额度，避免循环刷金币。
+      const already = Boolean(save.story.actions.enterAlley);
+      save.story.actions.enterAlley = true;
+      save.gun.unlocked = true;
+      if (!already) grant(save, { gold: 36000 });
+      return { ok: true, chapter: 8, action, unlockedGun: true, grantGold: already ? 0 : 36000 };
+    }
     const ch = currentChapter(save); if (!ch) return { ok: false, reason: '主线已完成' };
     if (!(ch.actions || []).includes(action)) return { ok: false, reason: '当前章节没有该行动' };
     if (action === 'saviorRevive') return { ok: false, reason: '必须在战斗中由救世甲真实复活' };
@@ -1081,7 +1152,9 @@
     if (ch.artifact) save.artifacts.pieces[ch.artifact] = true;
     if (ch.id === 5) save.story.stoneSwordEligible = true;
     if (ch.id === 6) { save.housing.owned.apartment = true; save.artifacts.savior.charges = 3; save.artifacts.savior.anchorAt = 0; }
-    if (ch.id === 8) { save.gun.unlocked = true; grant(save, { gold: 36000 }); }
+    // 第八章的购买权与 36000 采购额度在「发现暗巷」行动时发放，
+    // 否则玩家无法在本章完成 30 次燧星铳击杀（循环依赖）。此处只保留八转权限。
+    if (ch.id === 8) { save.gun.unlocked = true; }
     if (ch.id === 10) { save.title = 'covenant'; save.stats.storyDone = 1; taskEvent(save, 'story', 1); }
     save.story.chapter = Math.min(11, ch.id + 1);
     return { ok: true, chapter: ch.id, artifact: ch.artifact || null, next: currentChapter(save) };
@@ -1186,7 +1259,8 @@
     fashionById, buyFashion, toggleFashion, fashionStats,
     sideQuestEvent, sideQuestStatus, triggerEgg, checkEggs, eggStatus,
     rollPet, feedPet, mountSpeed,
-    buyHome, enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
+    buyHome, decorById, buyHomeDecor, placeHomeDecor, removeHomeDecor, homeDecorBonus, homeDecorStatus,
+    enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
     currentChapter, storyAction, recordSaviorRevive, storyStatus, completeStory, onKill,
     taskEvent, rebornTask, rebornStoryStatus, completeRebornStory, swordExecute, canSwordClear, markSwordClear
   });

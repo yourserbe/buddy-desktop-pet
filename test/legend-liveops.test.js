@@ -364,16 +364,21 @@ test('奇遇传说箱交付失败回滚材料与限购，展示类型和所有�
   LO.removeDisplay(s, 'racks', 'apartment', 1); assert.equal(s.equip.weapon.displayLocked, false);
 });
 
-test('发现暗巷只推进第八章行动，完成章节才发枪购买权限与采购额度', () => {
+test('发现暗巷立即解锁枪购买权限与采购额度，可在第八章内完成枪械击杀', () => {
   const s = hero(); s.story.chapter = 8; s.gold = 0;
-  assert.equal(LO.storyAction(s, 'enterAlley').ok, true); assert.equal(s.gun.unlocked, false); assert.equal(LO.buyGun(s).ok, false);
-  s.story.kills.gunKills = 30; s.story.kills.abyssLord = 1;
-  assert.equal(LO.completeStory(s).ok, true); assert.equal(s.gun.unlocked, true); assert.equal(s.gold, 36000);
+  assert.equal(LO.storyAction(s, 'enterAlley').ok, true);
+  assert.equal(s.gun.unlocked, true, '发现枪商即可购买，解除枪击杀任务的循环依赖');
+  assert.equal(s.gold, 36000, '采购额度随发现发放');
+  const again = LO.storyAction(s, 'enterAlley');
+  assert.equal(again.ok, true); assert.equal(again.grantGold, 0); assert.equal(s.gold, 36000, '重复对话不重复发额度');
   const gun = LO.buyGun(s);
-  assert.equal(gun.ok, true);
+  assert.equal(gun.ok, true, '在第八章内即可买到枪');
   assert.ok(gun.sideEvents.some((e) => e.id === 'sq-alley'), '买枪推进暗巷支线');
   assert.ok(gun.eggs.some((e) => e.id === 'egg-era'), '买枪解锁时代变了彩蛋');
   assert.equal(s.gold, 72000, '支线与彩蛋各返还 36000 金币');
+  s.story.kills.gunKills = 30; s.story.kills.abyssLord = 1;
+  assert.equal(LO.completeStory(s).ok, true);
+  assert.equal(s.story.completed['8'], true);
 });
 
 test('每日首次免费行动每活动每窗最多 7 次，返场只消耗共享次数且不刷新库存', () => {
@@ -534,4 +539,31 @@ test('本地侠客小地图位置确定性且与地图/时间窗关联', () => {
   assert.ok(a.length >= 3 && a.length <= 13, '当前地图有若干其他玩家');
   assert.ok(a.every((p) => p.x >= 180 && p.x <= 2080 && p.y >= 160 && p.y <= 1410), '位置在地图内');
   assert.ok(LO.aiRankings(s, 'power', { now }).some((p) => p.player), '排行榜包含玩家自己');
+});
+
+test('住宅装饰可购买、摆放并产生休息加成，旧存档补齐装饰字段', () => {
+  const s = hero(ts(2026, 6, 14)); s.gold = 200000; s.gems = 5000; s.diamonds = 50000;
+  assert.equal(LO.buyHome(s, 'mansion').ok, true);
+  assert.equal(LO.buyHomeDecor(s, 'lamp-moon').ok, true);
+  assert.equal(s.gold, 200000 - 12000, '金币装饰按金币扣费');
+  assert.equal(s.gems, 5000 - 1200, '云上大宅按元宝扣费');
+  assert.equal(LO.buyHomeDecor(s, 'lamp-moon').ok, false, '不能重复购买');
+  assert.equal(LO.placeHomeDecor(s, 'mansion', 'lamp-moon').ok, true);
+  assert.equal(LO.buyHomeDecor(s, 'rug-ember').ok, true);
+  assert.equal(LO.placeHomeDecor(s, 'mansion', 'rug-ember').ok, true);
+  assert.equal(LO.placeHomeDecor(s, 'mansion', 'not-exist').ok, false, '未购买装饰不能摆放');
+  assert.equal(s.housing.decor.placed.mansion.lamp, 'lamp-moon');
+  const status = LO.homeDecorStatus(s, 'mansion');
+  assert.ok(status.owned.some((d) => d.id === 'lamp-moon' && d.owned));
+  assert.equal(status.bonus.hpRegen > 0, true, '摆放后产生真实加成');
+  assert.equal(LO.enterHome(s, 'mansion').ok, true);
+  const goldBefore = s.gold;
+  const rest = LO.restHome(s, { now: ts(2026, 6, 14, 12) });
+  assert.equal(rest.ok, true);
+  assert.ok(rest.gold > 500, '装饰加成提高床休金币');
+  assert.ok(s.gold > goldBefore, '金币真实入账');
+  assert.equal(LO.removeHomeDecor(s, 'mansion', 'lamp').ok, true);
+  assert.equal(LO.homeDecorBonus(s, 'mansion').hpRegen, 0, '收回后加成消失');
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(migrated.housing.decor.owned, s.housing.decor.owned, '装饰藏品随存档保留');
 });

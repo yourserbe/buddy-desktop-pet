@@ -131,6 +131,22 @@
     { id: 'mansion', name: '云上大宅', currency: 'gems', price: 1200, racks: 4, displays: 3, rooms: '客餐厅、卧室、展示墙与独立生息锚点', door: { x: 1080, y: 690 } },
     { id: 'villa', name: '天穹别院', currency: 'gems', price: 3600, racks: 8, displays: 6, rooms: '玄关、大厅、内庭、卧室与展示廊', door: { x: 1220, y: 690 } }
   ]);
+  /**
+   * 住宅装饰图鉴：每件都是真实可购买 / 摆放 / 生效的物品。
+   * currency: gold | gems | diamonds；bonus 为摆放后提供的居住加成。
+   */
+  const HOME_DECOR = Object.freeze([
+    { id: 'lamp-moon', name: '月光落地灯', desc: '冷白灯罩与黄铜灯柱，夜里给床铺留一盏不灭的灯。', currency: 'gold', price: 12000, color: '#b9e2ff', bonus: { hpRegen: 0.02 }, icon: 'lamp' },
+    { id: 'rug-ember', name: '烬火绒毯', desc: '天穹枢旧址织出的暗红长毯，踩上去有细微的余温。', currency: 'gold', price: 18000, color: '#ff7a59', bonus: { goldFind: 3 }, icon: 'rug' },
+    { id: 'plant-jade', name: '碧玉盆栽', desc: '用矿区晶簇养大的观赏树，叶片在夜里泛着柔绿。', currency: 'gold', price: 26000, color: '#7ce6a6', bonus: { hpRegen: 0.03 }, icon: 'plant' },
+    { id: 'shelf-star', name: '星轨书架', desc: '陈列执行署解密档案与旧城画册的整墙书柜。', currency: 'gems', price: 240, color: '#d6b56d', bonus: { expGain: 2 }, icon: 'shelf' },
+    { id: 'sofa-cloud', name: '云絮长沙发', desc: '云上大宅同款软垫，休息时额外恢复魔法。', currency: 'gems', price: 360, color: '#e8d9b0', bonus: { mpRegen: 0.04 }, icon: 'sofa' },
+    { id: 'window-sky', name: '观星落地窗', desc: '把整片夜空装进墙里，窗外会缓慢掠过流星。', currency: 'gems', price: 520, color: '#8ab4ff', bonus: { hpRegen: 0.04 }, icon: 'window' },
+    { id: 'fountain-echo', name: '回声水景', desc: '循环流动的水晶喷泉，声音能压住城市的机械噪声。', currency: 'gems', price: 680, color: '#65d9d0', bonus: { mpRegen: 0.06 }, icon: 'fountain' },
+    { id: 'piano-dawn', name: '黎明钢琴', desc: '旧时代留下的自动演奏钢琴，香槟金漆面。', currency: 'diamonds', price: 6000, color: '#ffe9a8', bonus: { expGain: 4 }, icon: 'piano' },
+    { id: 'trophy-executor', name: '执行者战利品墙', desc: '陈列轮回印记与首领徽记的荣誉墙，来客一眼便知主人战绩。', currency: 'diamonds', price: 12000, color: '#ffd166', bonus: { goldFind: 6 }, icon: 'trophy' },
+    { id: 'hologram-city', name: '天穹全息沙盘', desc: '悬浮在客厅中央的微缩城市，塔楼与光轨实时运转。', currency: 'diamonds', price: 20000, color: '#c9a0ff', bonus: { expGain: 6, goldFind: 4 }, icon: 'hologram' }
+  ]);
   const CITY_BUILDINGS = Object.freeze([
     { id: 'north-a', name: '北塔·天穹枢', x: 510, y: 40, w: 130, h: 190, z: 250, kind: 'blade' },
     { id: 'north-b', name: '北塔·执行署', x: 770, y: 55, w: 150, h: 165, z: 205, kind: 'step' },
@@ -285,7 +301,7 @@
   return Object.freeze({
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
-    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, CITY_BUILDINGS,
+    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
     AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
     SIDE_QUESTS, EASTER_EGGS
   });

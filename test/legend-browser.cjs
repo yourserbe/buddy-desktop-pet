@@ -674,11 +674,35 @@ function rectHelper(selectors) {
       await evaluate('LG.ui.closeAll()');
     });
 
+    await test('美术升级后角色、怪物与装饰均可绘制且住宅无幽灵玩家', async () => {
+      await importHero('warrior', 90);
+      const field = await evaluate(`(()=>{const w=LG.world;w.loadMap('village');w.render();return {monsters:w.W.monsters.length,ok:true}})()`);
+      assert.ok(field.ok);
+      const home = await evaluate(`(()=>{const w=LG.world,s=LG.debug.getSave();s.housing.owned.apartment=true;w.loadMap('home:apartment');w.render();return {home:w.W.homeId,others:w.minimap().others.length}})()`);
+      assert.equal(home.home, 'apartment');
+      assert.equal(home.others, 0, '住宅不显示其它玩家');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('第八章发现枪商即可解锁购买并可在章节内买枪', async () => {
+      await importHero('warrior', 90);
+      const before = await evaluate(`(()=>{const s=LG.debug.getSave();s.story.chapter=8;s.gold=0;s.gun.unlocked=false;s.gun.owned=false;LG.world.loadMap('town');return s.bag.some(i=>i.gun)})()`);
+      assert.equal(before, false);
+      const merchant = await evaluate(`LG.world.W.npcs.some(n=>n.id==='gun')`);
+      assert.equal(merchant, true, '第八章主城可见暗巷枪商');
+      await evaluate(`(()=>{LG.world.W.player.x=525;LG.world.W.player.y=715;LG.ui.open('story');LG.ui.handle('live-story-action','enterAlley');LG.ui.closeAll();})()`);
+      const after = await evaluate(`(()=>{const s=LG.debug.getSave();return {unlocked:s.gun.unlocked,gold:s.gold}})()`);
+      assert.equal(after.unlocked, true, '对话后解锁购买权限');
+      assert.ok(after.gold >= 36000, '发放采购额度');
+      await shot('live-chapter8-gun-unlock');
+      await evaluate('LG.ui.closeAll()');
+    });
+
     await test('原创音频单上下文、场景续播、独立静音、隐藏暂停与切角色不叠播', async () => {
       await importHero('talisman', 60);
       const audioDefaults = await evaluate('LG.debug.getSave().settings');
-      assert.equal(audioDefaults.musicVolume, 65);
-      assert.equal(audioDefaults.sfxVolume, 85);
+      assert.equal(audioDefaults.musicVolume, 82);
+      assert.equal(audioDefaults.sfxVolume, 100);
       await evaluate(`(()=>{const s=LG.debug.getSave();s.settings.music=true;s.settings.sfx=true;s.settings.musicVolume=30;s.settings.sfxVolume=65;s.settings.autoBattle=false;LG.debug.unlockAudio();})()`);
       await wait('LG.debug.audio() && LG.debug.audio().contextState === "running" && LG.debug.audio().scheduling', 5000);
       const initial = await evaluate('LG.debug.audio()');

@@ -949,6 +949,11 @@
           if (world.routeTarget && world.routeTarget()) toast('已锁定目标，正在接近');
           else toast('当前没有可追踪目标', 'warn');
           return;
+        case 'track-player': {
+          const res = world.duelNearest ? world.duelNearest() : { ok: false, reason: '附近没有可挑战的侠客' };
+          toast(res.ok ? `已锁定 ${res.rival.st.name}，点击技能或开启挂机即可攻击` : (res.reason || '附近没有可挑战的侠客'), res.ok ? '' : 'warn');
+          return;
+        }
         case 'track-siege':
           if (world.routeSiege && world.routeSiege()) toast('正在前往当前攻城目标');
           return;
@@ -1237,6 +1242,7 @@
           if (!world.usePotion(el.dataset.pot)) toast('药水不足或状态已满', 'warn');
           return;
         }
+        if (e.target.closest('#btn-duel')) handle('track-player');
         if (e.target.closest('#btn-auto')) handle('toggle', 'autoBattle');
       });
       $('#offline-mask').addEventListener('click', (e) => {

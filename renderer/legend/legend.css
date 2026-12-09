@@ -213,6 +213,8 @@ html, body {
 .pot.hpb { border-color: rgba(255, 77, 106, 0.7); }
 .pot.mpb { border-color: rgba(61, 139, 255, 0.7); }
 .pot:hover { background: var(--panel-2); }
+.auto.duel { color: #ffb3c0; border-color: rgba(255, 77, 106, 0.42); background: linear-gradient(180deg, rgba(255,77,106,0.18), rgba(20,12,16,0.9)); }
+.auto.duel:hover { color: #fff; background: linear-gradient(180deg, rgba(255,77,106,0.34), rgba(30,14,20,0.95)); box-shadow: 0 0 12px rgba(255,77,106,0.28); }
 .auto {
   width: 62px; height: 46px; border-radius: 9px; cursor: pointer;
   border: 1px solid var(--line); background: var(--panel); color: var(--muted);
@@ -1199,3 +1201,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   /* 360×640 的下方撤离线高于底部技能区；药水整行上移，保持 44px 命中区。 */
   .potions { bottom: calc(var(--safe-bottom) + 250px); }
 }
+
+/* ── 住宅装饰商店 ── */
+.decor-shop { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.decor-card { border-left: 3px solid var(--decor-color, #d6b56d); transition: box-shadow 0.18s ease, transform 0.18s ease; }
+.decor-card:hover { box-shadow: 0 0 16px color-mix(in srgb, var(--decor-color, #d6b56d) 26%, transparent); transform: translateY(-2px); }
+.decor-card .tag.ok { color: #7ce6a6; }

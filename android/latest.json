@@ -1,14 +1,14 @@
 {
-  "versionCode": 9,
-  "versionName": "1.6.0",
-  "apkName": "JinHuoJiYuan-1.6.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.6.0-release.apk",
-  "sha256": "0124416ad085953e238582022cb0873889831b5c42d7918578048cc8fa0af61b",
-  "size": 2044736,
+  "versionCode": 10,
+  "versionName": "1.7.0",
+  "apkName": "JinHuoJiYuan-1.7.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.7.0-release.apk",
+  "sha256": "c789e17692849ebd39da8b9dd5b04d70bec4dbe29cff279adfec3c10e3dde046",
+  "size": 2079232,
   "publishedAt": "2026-12-09",
   "notes": [
-    "聚宝盆：每日 3 次免费金币、在线挂机礼与 10 钻批量兑换",
-    "盲盒与魔神转盘支持十连抽，全部结果一次展开；抽奖券与行动次数可 1/10/50 批量购买",
-    "小地图与主世界显示同图侠客；新增四条支线任务与十个彩蛋；转生每次 +8% 技能倍率"
+    "美术全面升级：角色渐变立体、精英辉光、分层地表与漂浮微光，住宅重做内饰与十款可购买装饰",
+    "地图其他玩家可点击锁定挑战（V键/挑战按钮），击败掉装备并写入世界频道；住宅不再出现其他玩家",
+    "视角严格以角色为中心；全音量上调；修复第八章暗巷枪商循环依赖，发现即可解锁购买与采购额度"
   ]
 }

@@ -220,6 +220,21 @@
     }
     function panelHousing() {
       const s = save(); const current = s.housing.current;
+      // 装饰商店：购买后可在已拥有住宅摆放，摆放后真实出现在室内并生效。
+      const decorStatus = current ? LO.homeDecorStatus(s, current) : { owned: LIVE.HOME_DECOR.map((d) => Object.assign({}, d, { owned: Boolean(s.housing.decor.owned[d.id]), placedIn: [] })), placed: {}, bonus: {} };
+      const bonusText = (b) => {
+        const parts = [];
+        if (b.hpRegen) parts.push(`生命恢复 +${Math.round(b.hpRegen * 100)}%`);
+        if (b.mpRegen) parts.push(`魔法恢复 +${Math.round(b.mpRegen * 100)}%`);
+        if (b.goldFind) parts.push(`床休金币 +${b.goldFind * 260}`);
+        if (b.expGain) parts.push(`经验获取 +${b.expGain}%`);
+        return parts.join(' · ') || '暂无摆放加成';
+      };
+      const decorCard = (d) => {
+        const placedHere = Boolean(decorStatus.placed[d.icon] === d.id);
+        const elsewhere = (d.placedIn || []).filter((id) => id !== current);
+        return `<div class="card decor-card" style="--decor-color:${d.color}"><div class="row"><b>${esc(d.name)}</b><span class="tag ${placedHere ? 'ok' : d.owned ? '' : 'warn'}">${placedHere ? '已摆放' : d.owned ? '已拥有' : '未购买'}</span></div><p class="muted">${esc(d.desc)}</p><div class="row"><span>${d.currency === 'gold' ? '金币' : d.currency === 'gems' ? '元宝' : '钻石'} ${d.price}</span><span>${bonusText(d.bonus || {})}</span></div>${elsewhere.length ? `<p class="muted">已摆放在：${elsewhere.map((id) => esc((LIVE.HOMES.find((h) => h.id === id) || {}).name || id)).join('、')}</p>` : ''}<div class="btn-row">${d.owned ? (placedHere ? `<button class="btn small" data-act="live-home-decor-remove" data-arg="${d.icon}">收回</button>` : `<button class="btn small primary" data-act="live-home-decor-place" data-arg="${d.id}">${current ? '摆放到当前住宅' : '需先进入住宅'}</button>`) : `<button class="btn small" data-act="live-home-decor-buy" data-arg="${d.id}"${(s[d.currency] || 0) < d.price ? ' disabled' : ''}>购买</button>`}</div></div>`;
+      };
       const options = [];
       for (const it of s.bag.concat(DATA.SLOT_IDS.map((id) => s.equip[id]).filter(Boolean))) options.push(`<option value="item:${it.id}">装备：${esc(it.name)}</option>`);
       for (const id of Object.keys(s.artifacts.pieces)) if (s.artifacts.pieces[id]) options.push(`<option value="artifact:${id}">神器：${esc(LIVE.ARTIFACTS[id].name)}</option>`);
@@ -238,7 +253,8 @@
         }).join('');
       };
       return `${assets()}<p class="muted">三档住宅均可购买、门外进入、床休息回满（10 分钟冷却）、装备架与神器展台；重载保留，无战斗属性。展示只锁定引用，不复制不销毁。</p><div class="grid-3">${LIVE.HOMES.map((h) => `<div class="card"><h3>${h.name}</h3><p class="muted">${h.rooms}<br>架 ${h.racks} / 展 ${h.displays}</p><div class="row"><span>价格</span><b>${h.price} ${h.currency === 'gold' ? '金币' : '元宝'}</b></div>${s.housing.owned[h.id] ? `<button class="btn primary" data-act="live-home-enter" data-arg="${h.id}">${current === h.id ? '已在住宅内' : '从门外进入'}</button>` : `<button class="btn" data-act="live-home-buy" data-arg="${h.id}">购买</button>`}</div>`).join('')}</div>
-        ${current ? (() => { const home = LIVE.HOMES.find((h) => h.id === current); return `<div class="card"><h3>当前：${home.name}</h3><div class="panel-actions"><button class="btn primary" data-act="live-home-rest">床休息并回满 HP/MP</button><button class="btn" data-act="live-home-leave">离开并返回原门口</button><button class="btn" data-act="live-story-action" data-arg="activateAnchor">激活生息锚点</button><button class="btn" data-act="live-story-action" data-arg="preserveAnchor">保留居民锚点</button></div><h3 class="sec-title">展示引用</h3><select id="home-display-ref">${options.join('')}</select><p class="muted">装备架仅接受装备；神器展台仅接受已拥有神器。所有容量均可独立使用。</p>${slots(home, 'racks')}${slots(home, 'displays')}</div>`; })() : '<p class="muted">尚未进入住宅。主城东南三个门外入口均可交互。</p>'}`;
+        ${current ? (() => { const home = LIVE.HOMES.find((h) => h.id === current); return `<div class="card"><h3>当前：${home.name}</h3><div class="panel-actions"><button class="btn primary" data-act="live-home-rest">床休息并回满 HP/MP</button><button class="btn" data-act="live-home-leave">离开并返回原门口</button><button class="btn" data-act="live-story-action" data-arg="activateAnchor">激活生息锚点</button><button class="btn" data-act="live-story-action" data-arg="preserveAnchor">保留居民锚点</button></div><h3 class="sec-title">展示引用</h3><select id="home-display-ref">${options.join('')}</select><p class="muted">装备架仅接受装备；神器展台仅接受已拥有神器。所有容量均可独立使用。</p>${slots(home, 'racks')}${slots(home, 'displays')}</div>`; })() : '<p class="muted">尚未进入住宅。主城东南三个门外入口均可交互。</p>'}
+        <section class="decor-shop"><h3 class="sec-title">住宅装饰 · 购买与摆放</h3><p class="muted">装饰是私人空间专属：购买一次永久拥有，可在任意已拥有住宅摆放，摆放后立刻出现在室内，并提供休息加成。床铺休息会按摆放加成结算额外金币。${current ? `当前住宅加成：<b>${esc(bonusText(decorStatus.bonus))}</b>` : '进入住宅后可查看并摆放。'}</p><div class="grid-3">${decorStatus.owned.map(decorCard).join('')}</div></section>`;
     }
     function panelStory() {
       const s = save(); const status = LO.storyStatus(s); const rq = LO.rebornStoryStatus(s);
@@ -257,7 +273,13 @@
     }
     function panelGun() {
       const s = save(); const guns = s.bag.filter((it) => it.gun);
-      return `<div class="relic-stage"><div><p class="eyebrow">SOUTHWEST ALLEY</p><h3>闻九：大人，时代变了</h3><p>可不管哪一代，枪口都该知道避开谁。完成主线第八章后发现。</p></div>${icon('gun')}</div><div class="card"><div class="row"><span>燧星铳</span><b>36000 金币</b></div><p>全职业 weapon 槽 · 射程 320 · 弹速 720 · 半径 6 · 单体不穿透 · calcDamage 1.25 · 攻击间隔沿用攻速 · 职业技能不变。</p><div class="panel-actions"><button class="btn primary" data-act="live-buy-gun">${s.gun.owned ? '已购买（可继续装备）' : '购买燧星铳'}</button>${guns.map((it) => `<button class="btn" data-act="equip" data-arg="${it.id}">装备 ${esc(it.name)}</button>`).join('')}</div></div>`;
+      const inCh8 = s.story.chapter === 8;
+      const unlocked = s.gun.unlocked || Boolean(s.story.completed['8']);
+      const discovered = Boolean(s.story.actions.enterAlley);
+      const unlockHint = !unlocked && inCh8
+        ? `<div class="card"><h3>发现暗巷枪商</h3><p class="muted">与闻九对话即可解锁购买权限，并获得 36000 金币采购额度；随后用燧星铳完成第 8 章的 30 次击杀。</p><div class="panel-actions"><button class="btn primary" data-act="live-story-action" data-arg="enterAlley">${discovered ? '再次确认' : '与闻九对话 · 解锁购买'} </button></div></div>`
+        : !unlocked ? `<p class="muted">推进主线至第八章，即可在主城西南暗巷发现闻九。</p>` : '';
+      return `<div class="relic-stage"><div><p class="eyebrow">SOUTHWEST ALLEY</p><h3>闻九：大人，时代变了</h3><p>${unlocked ? '可不管哪一代，枪口都该知道避开谁。购买权限已解锁。' : '完成主线第八章并在西南暗巷发现闻九后解锁。'}</p></div>${icon('gun')}</div>${unlockHint}<div class="card"><div class="row"><span>燧星铳</span><b>36000 金币</b></div><div class="row"><span>购买权限</span><b class="tag ${unlocked ? 'ok' : 'warn'}">${unlocked ? '已解锁' : '未解锁'}</b></div><div class="row"><span>第 8 章枪械击杀</span><b>${s.story.kills.gunKills || 0} / 30</b></div><p>全职业 weapon 槽 · 射程 320 · 弹速 720 · 半径 6 · 单体不穿透 · calcDamage 1.25 · 攻击间隔沿用攻速 · 职业技能不变。</p><div class="panel-actions"><button class="btn primary" data-act="live-buy-gun"${unlocked && !s.gun.owned && s.gold >= 36000 ? '' : ' disabled'}>${s.gun.owned ? '已购买（可继续装备）' : '购买燧星铳'}</button>${guns.map((it) => `<button class="btn" data-act="equip" data-arg="${it.id}">装备 ${esc(it.name)}</button>`).join('')}</div></div>`;
     }
     function panelStone() {
       const s = save();
@@ -360,8 +382,20 @@
         case 'live-ai-talk': { const [id, cat] = arg.split(':'); res = LO.talkAI(s, id, cat, { now: now() }); if (res.ok) state.lastAI = `${res.actor}：${res.text}（本地模拟侠客）`; result(res); return true; }
         case 'live-home-buy': result(LO.buyHome(s, arg), '住宅购买成功，可从门外进入'); return true;
         case 'live-home-enter': res = ctx.world.enterHome(arg); if (res.ok) ctx.closeAll(); result(res, (r) => r.travelling ? '正在前往住宅门外，抵达后自动进入' : '已进入住宅'); return true;
-        case 'live-home-rest': res = LO.restHome(s, { now: now() }); if (res.ok && ctx.world.W.player) { ctx.world.W.player.hp = ctx.world.W.player.maxHp; ctx.world.W.player.mp = ctx.world.W.player.maxMp; } result(res, '床铺休息完成，HP/MP 已回满'); return true;
+        case 'live-home-rest': res = LO.restHome(s, { now: now() }); if (res.ok && ctx.world.W.player) { ctx.world.W.player.hp = ctx.world.W.player.maxHp; ctx.world.W.player.mp = ctx.world.W.player.maxMp; } result(res, (r) => `床铺休息完成，HP/MP 已回满${r.gold ? `，装饰加成带回 ${r.gold} 金币` : ''}`); return true;
         case 'live-home-leave': if (ctx.world.leaveHome) ctx.world.leaveHome(); else LO.leaveHome(s); ctx.afterChange(); return true;
+        case 'live-home-decor-buy': result(LO.buyHomeDecor(s, arg), (r) => `已购买「${r.decor.name}」，进入或停留在住宅即可摆放`); return true;
+        case 'live-home-decor-place': {
+          const d = LO.decorById(arg);
+          if (!s.housing.current) { ctx.toast('请先进入住宅再摆放装饰', 'warn'); return true; }
+          result(LO.placeHomeDecor(s, s.housing.current, arg), (r) => `已摆放「${d ? d.name : arg}」${r.replaced ? '，原装饰已收回藏品' : ''}，室内立即可见`);
+          return true;
+        }
+        case 'live-home-decor-remove': {
+          const d = (LO.homeDecorStatus(s, s.housing.current).owned || []).find((it) => it.icon === arg);
+          result(LO.removeHomeDecor(s, s.housing.current, arg), () => `已收回「${d ? d.name : arg}」，装饰仍在藏品中`);
+          return true;
+        }
         case 'live-home-display': case 'live-home-remove': {
           const [kind, index] = arg.split(':');
           if (act === 'live-home-remove') res = LO.removeDisplay(s, kind, s.housing.current, Number(index));

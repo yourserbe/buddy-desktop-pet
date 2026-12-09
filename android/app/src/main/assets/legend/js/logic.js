@@ -847,7 +847,7 @@
       achievements: {},
       daily: { date: dayKey(), kills: 0, bossKills: 0, enhances: 0, online: 0, claimed: {} },
       siege: { date: '', used: 0 },
-      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 85, music: true, musicVolume: 65, audioProfile: 2, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
+      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 100, music: true, musicVolume: 82, audioProfile: 3, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
       lastOnline: Date.now()
     };
     // 开局送一把优秀武器与一件衣服，直接能打。
@@ -945,11 +945,11 @@
       if (typeof base.settings[key] === 'boolean') save.settings[key] = typeof v === 'boolean' ? v : base.settings[key];
       else save.settings[key] = num(v, -1, 100, base.settings[key]);
     }
-    // 音频 2 档：旧默认 30/65 自动提升到 65/85；玩家自定义音量保持不变。
-    if (!(raw.settings && Number(raw.settings.audioProfile) >= 2)) {
-      if (save.settings.musicVolume === 30) save.settings.musicVolume = 65;
-      if (save.settings.sfxVolume === 65) save.settings.sfxVolume = 85;
-      save.settings.audioProfile = 2;
+    // 音频 3 档：旧默认 30/65/82 统一提升到 82/100；玩家自定义音量保持不变。
+    if (!(raw.settings && Number(raw.settings.audioProfile) >= 3)) {
+      if ([30, 65].includes(save.settings.musicVolume)) save.settings.musicVolume = 82;
+      if ([65, 85].includes(save.settings.sfxVolume)) save.settings.sfxVolume = 100;
+      save.settings.audioProfile = 3;
     }
     // 视野档位：1 标准 / 2 广角 / 3 超广，越界一律回落到广角。
     save.settings.view = [1, 2, 3].indexOf(save.settings.view) >= 0 ? save.settings.view : 2;

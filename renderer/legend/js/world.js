@@ -56,6 +56,7 @@
       monsters: [], drops: [], projectiles: [], effects: [], texts: [],
       summon: null, siege: null, siegeTimer: 0, aiAlly: null, activityChallenge: null,
       worldBossEvent: null, worldBossLeave: 0, returnMap: 'town', liveTick: 0, visiblePlayers: [],
+      duels: {}, duelCooldown: {},
       homeId: null, homeState: null, pendingHome: null, path: [], storyTrial: null,
       cds: {}, bossTimer: 0, spawnTimer: 0, keys: {},
       player: null
@@ -169,7 +170,7 @@
       if (!map) return false;
       W.mapId = mapId;
       W.map = map;
-      W.visiblePlayers = [];
+      W.visiblePlayers = []; W.duels = {}; W.duelCooldown = {};
       W.theme = ART.theme(map.theme);
       if (map.siege) { W.w = 1800; W.h = 1500; }
       else if (map.width && map.height) { W.w = map.width; W.h = map.height; }
@@ -230,7 +231,10 @@
             { id: 'worldboss', name: '界壁观测员', panel: 'worldboss', color: '#a7b5ae', accent: '#d14f91', weapon: 'staff', x: 820, y: 590 }
           ];
           for (const h of LIVE.HOMES) extras.push({ id: `home-${h.id}`, name: h.name, panel: 'housing', arg: h.id, color: '#e8e5d8', accent: '#65d9d0', weapon: 'talisman', x: h.door.x, y: h.door.y });
-          if (save && save.gun && (save.gun.unlocked || save.story.completed['8'])) extras.push({ id: 'gun', name: '暗巷枪商·闻九', panel: 'gun', color: '#a7b5ae', accent: '#d6b56d', weapon: 'gun', x: 525, y: 715 });
+          // 第八章一开始枪商就在西南暗巷出现；玩家进巷对话即可解锁购买权。
+          if (save && save.gun && (save.story.chapter === 8 || save.gun.unlocked || save.story.completed['8'])) {
+            extras.push({ id: 'gun', name: '暗巷枪商·闻九', panel: 'gun', color: '#a7b5ae', accent: '#d6b56d', weapon: 'gun', x: 525, y: 715 });
+          }
           W.npcs.push(...extras);
         }
       }
@@ -416,6 +420,70 @@
       return m;
     }
 
+    /**
+     * 玩家主动向地图上可见的侠客发起挑战：把该侠客实体化成可攻击的对手，
+     * 复用 rival 的掉落 / 世界频道 / 击杀统计流程。公平起见战力按双方等级缩放。
+     */
+    function duelPlayer(other) {
+      const s = getSave();
+      const p = W.player;
+      if (!s || !p || p.dead || !other || !other.id) return { ok: false, reason: '当前无法发起挑战' };
+      if (W.map.safe) return { ok: false, reason: '安全区不能发起挑战' };
+      if (W.mapId.startsWith('home:')) return { ok: false, reason: '住宅内不能发起挑战' };
+      const id = other.id;
+      if (W.duels[id] && !W.duels[id].dead) {
+        p.lock = W.duels[id]; p.target = W.duels[id];
+        return { ok: true, again: true, rival: W.duels[id] };
+      }
+      const cd = W.duelCooldown[id] || 0;
+      if (cd > W.time) return { ok: false, reason: `${other.name} 刚刚战败，正在恢复` };
+      const lv = Math.max(1, Math.min(220, Number(other.level) || s.level || 1));
+      const gap = Math.max(-6, Math.min(10, lv - (s.level || 1)));
+      const hp = Math.max(180, Math.round(p.maxHp * (1 + gap * 0.055) * (other.whale ? 1.35 : 1)));
+      const spot = {
+        x: Math.max(40, Math.min(W.w - 40, other.x)),
+        y: Math.max(40, Math.min(W.h - 40, other.y))
+      };
+      const m = spawnMonster('knight', spot.x, spot.y, {
+        rival: true, duel: true, rivalId: id, rivalName: other.name, rivalWhale: Boolean(other.whale)
+      });
+      m.st = Object.assign({}, m.st, {
+        name: other.name, lv, hp,
+        atk: Math.max(8, Math.round(p.stats.atk * (0.24 + gap * 0.012) * (other.whale ? 1.25 : 1))),
+        def: Math.max(2, Math.round(p.stats.def * (0.3 + gap * 0.01))),
+        exp: Math.round((12 + lv * 7 + lv * lv * 0.14) * 1.25),
+        gold: Math.round(40 + lv * 10),
+        shape: 'humanoid', color: other.whale ? '#ff4d6a' : '#b06bff',
+        size: other.whale ? 1.32 : 1.14, speed: 136, range: 0,
+        rank: 'normal', boss: false
+      });
+      m.hp = m.maxHp = hp;
+      m.loot = L.makeItem(lv, { r: gameRandom, cls: s.cls, quality: other.whale ? 4 : 3 });
+      W.duels[id] = m;
+      p.lock = m; p.target = m; p.moveTo = null; W.path = []; p.manualT = 0;
+      emit('log', `【挑战】你向 ${other.name}（Lv.${lv}）发起挑战，击败后可拾取他的装备。`, 'rival');
+      if (LO && s.liveopsReady && LO.pushChat) {
+        LO.pushChat(s, { kind: 'notice', name: '系统', text: `${s.name || '你'} 向 ${other.name} 发起挑战！` }, { now: clock() });
+      }
+      emit('sfx', 'boss');
+      emit('changed');
+      return { ok: true, rival: m };
+    }
+
+    /** 锁定最近的可挑战侠客（供按钮 / 快捷键使用）。 */
+    function duelNearest() {
+      const p = W.player;
+      if (!p || p.dead || W.map.safe || W.mapId.startsWith('home:')) return { ok: false, reason: '当前地图没有可挑战的侠客' };
+      let best = null; let bestD = Infinity;
+      for (const other of W.visiblePlayers) {
+        if (W.duelCooldown[other.id] > W.time) continue;
+        const d = Math.hypot(other.x - p.x, other.y - p.y);
+        if (d < bestD) { best = other; bestD = d; }
+      }
+      if (!best) return { ok: false, reason: '附近没有可挑战的侠客' };
+      return duelPlayer(best);
+    }
+
     function spawnBoss() {
       const bossId = W.map.boss;
       if (!bossId) return;
@@ -521,6 +589,12 @@
           emit('log', `【挑战获胜】${m.rivalName} 掉下 ${m.loot.name}，装备已落在地上。`, 'drop');
         }
         emit('log', `【世界频道】你击败了挑战者 ${m.rivalName}。`, 'rival');
+        if (m.duel && m.rivalId) {
+          W.duelCooldown[m.rivalId] = W.time + 30;
+          if (LO && save.liveopsReady && LO.pushChat) {
+            LO.pushChat(save, { kind: 'notice', name: '系统', text: `${save.name || '你'} 击败了 ${m.rivalName}！` }, { now: clock() });
+          }
+        }
       }
       const st = m.st;
       save.stats.kills = (save.stats.kills || 0) + 1;
@@ -1547,10 +1621,16 @@
         }
       }
       W.liveTick += dt;
+      // 住宅是私人空间：无论 liveops 是否就绪，都立即清空其它玩家，杜绝幽灵穿墙。
+      if (W.homeId && W.visiblePlayers.length) W.visiblePlayers = [];
       if (LO && save.liveopsReady && W.liveTick >= 1) {
         W.liveTick = 0;
         LO.rechargeSavior(save, clock()); LO.tickWorldBoss(save, { now: clock() }); LO.updateAI(save, { now: clock() });
-        W.visiblePlayers = LO.aiMapPositions ? LO.aiMapPositions(save, W.mapId, { now: clock() }) : [];
+        // 已发起挑战或战败冷却中的侠客也不再以幽灵形式出现。
+        W.visiblePlayers = (!W.homeId && LO.aiMapPositions)
+          ? LO.aiMapPositions(save, W.mapId, { now: clock() }).filter((o) =>
+            !(W.duels[o.id] && !W.duels[o.id].dead) && !(W.duelCooldown[o.id] > W.time))
+          : [];
       }
       if (W.siege) updateSiege(dt);
       updateLiveMaps(dt);
@@ -1602,11 +1682,11 @@
         d.t += dt;
         if (d.t > 90) W.drops.splice(i, 1);
       }
-      // 相机
+      // 相机：严格以角色为中心（不再贴边钳制），角色始终位于画面正中。
       const p = W.player;
       const cam = W.cam;
-      cam.x = L.clamp(p.x - cam.w / 2, 0, Math.max(0, W.w - cam.w));
-      cam.y = L.clamp(p.y - cam.h / 2, 0, Math.max(0, W.h - cam.h));
+      cam.x = p.x - cam.w / 2;
+      cam.y = p.y - cam.h / 2;
     }
 
     function render() {
@@ -1639,17 +1719,15 @@
           if (m.dead) ctx.globalAlpha = Math.max(0, m.deadT / 0.6);
           if (m.rival) {
             ART.drawHumanoid(ctx, { x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: '#ff4d6a', weapon: 'sword', walk: W.time, face: m.face });
-            ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff6b6b';
-            ctx.fillText(`${m.rivalName} · 挑战者`, m.x - cam.x, m.y - cam.y - 36);
-          } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0 });
+            ART.drawNamePlate(ctx, { x: m.x - cam.x, y: m.y - cam.y - 26, name: m.rivalName, level: m.st.lv, tone: m.rivalWhale ? '#ff6b82' : '#c9a0ff', badge: m.duel ? '对决中' : '挑战者', active: true });
+          } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0, elite: m.isBoss || m.st.rank === 'elite', eliteColor: m.isBoss ? '#ff4d6a' : '#ffd166' });
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
         else if (it.kind === 'other') {
           const other = it.ref;
           ART.drawHumanoid(ctx, { x: other.x - cam.x, y: other.y - cam.y, color: other.whale ? '#ffb085' : '#7ff0c0', accent: other.whale ? '#ff4d6a' : '#65d9d0', weapon: 'sword', walk: W.time + other.x * 0.01, face: 1 });
-          ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = other.whale ? '#ff9f68' : '#9ff5d4';
-          ctx.fillText(`${other.name} Lv.${other.level}`, other.x - cam.x, other.y - cam.y - 36);
+          ART.drawNamePlate(ctx, { x: other.x - cam.x, y: other.y - cam.y - 26, name: other.name, level: other.level, tone: other.whale ? '#ff9f68' : '#9ff5d4', badge: other.whale ? '首富' : '可挑战' });
         }
         else if (it.kind === 'sum') ART.drawSummon(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
         else if (it.kind === 'ai') {
@@ -1798,6 +1876,19 @@
           W.path = [];
           p.manualT = 0;
           return 'monster';
+        }
+      }
+      // 地图上的其他侠客：点击即锁定并发起挑战（住宅内不显示、也不允许挑战）。
+      for (const other of W.visiblePlayers) {
+        if (W.duelCooldown[other.id] > W.time) continue;
+        if (Math.hypot(other.x - pt.x, other.y - pt.y) < 30 / z) {
+          const res = duelPlayer(other);
+          if (res.ok) {
+            emit('log', `已锁定 ${other.name}，点击技能或开启挂机即可攻击。`, 'rival');
+            return 'player';
+          }
+          if (res.reason) emit('log', res.reason, 'system');
+          return 'ground';
         }
       }
       for (const d of W.drops.slice()) {
@@ -1961,8 +2052,9 @@
     /** 小地图数据：其他玩家为本地模拟侠客，位置由 liveops 按地图与时间确定性推导。 */
     function minimap() {
       const save = getSave();
-      const others = LO && save && save.liveopsReady && LO.aiMapPositions
-        ? LO.aiMapPositions(save, W.mapId, { now: clock() }) : [];
+      const others = !W.homeId && LO && save && save.liveopsReady && LO.aiMapPositions
+        ? LO.aiMapPositions(save, W.mapId, { now: clock() }).filter((o) =>
+          !(W.duels[o.id] && !W.duels[o.id].dead) && !(W.duelCooldown[o.id] > W.time)) : [];
       return {
         w: W.w, h: W.h,
         player: W.player ? { x: W.player.x, y: W.player.y } : null,
@@ -1977,7 +2069,7 @@
     return {
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
       usePotion, startSiege, leaveSiege, collect, spawnMonster, spawnRival, cast, manualCast,
-      routeTarget, routeNearest, routeSiege, setDestination,
+      routeTarget, routeNearest, routeSiege, setDestination, duelPlayer, duelNearest,
       enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget
     };
   }

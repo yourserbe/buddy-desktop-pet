@@ -37,9 +37,9 @@
     function settings() {
       const s = getSettings() || {};
       return {
-        music: s.music !== false, musicVolume: Number.isFinite(Number(s.musicVolume)) ? Number(s.musicVolume) : 65,
+        music: s.music !== false, musicVolume: Number.isFinite(Number(s.musicVolume)) ? Number(s.musicVolume) : 82,
         sfx: typeof s.sfx === 'boolean' ? s.sfx : s.sound !== false,
-        sfxVolume: Number.isFinite(Number(s.sfxVolume)) ? Number(s.sfxVolume) : 85
+        sfxVolume: Number.isFinite(Number(s.sfxVolume)) ? Number(s.sfxVolume) : 100
       };
     }
     function ensure() {
@@ -58,11 +58,12 @@
       if (!ctx) return;
       const s = settings(); const t = ctx.currentTime;
       try {
-        musicBus.gain.setTargetAtTime(s.music ? Math.max(0, Math.min(100, s.musicVolume)) / 100 * 0.42 : 0, t, 0.025);
-        sfxBus.gain.setTargetAtTime(s.sfx ? Math.max(0, Math.min(100, s.sfxVolume)) / 100 * 0.5 : 0, t, 0.015);
-        exploreLayer.gain.setTargetAtTime(scene === 'explore' ? 0.8 : 0.38, t, 0.12);
-        combatLayer.gain.setTargetAtTime(scene === 'explore' ? 0 : 0.65, t, 0.08);
-        bossLayer.gain.setTargetAtTime(scene === 'boss' ? 0.8 : 0, t, 0.06);
+        // 全面提亮：音乐 / 音效总线与各场景层增益整体上调，滑块仍可精确控制。
+        musicBus.gain.setTargetAtTime(s.music ? Math.max(0, Math.min(100, s.musicVolume)) / 100 * 0.78 : 0, t, 0.025);
+        sfxBus.gain.setTargetAtTime(s.sfx ? Math.max(0, Math.min(100, s.sfxVolume)) / 100 * 0.92 : 0, t, 0.015);
+        exploreLayer.gain.setTargetAtTime(scene === 'explore' ? 1 : 0.5, t, 0.12);
+        combatLayer.gain.setTargetAtTime(scene === 'explore' ? 0 : 0.82, t, 0.08);
+        bossLayer.gain.setTargetAtTime(scene === 'boss' ? 1 : 0, t, 0.06);
       } catch { /* 老内核音频参数不可写时静默降级 */ }
     }
     function track(source, music) {
@@ -86,16 +87,16 @@
     function scheduleStep(step, when) {
       const bar = Math.floor(step / 8); const inBar = step % 8;
       const rootNote = DORIAN[[0, 0, 3, 0, 4, 3, 1, 0][bar % 8]];
-      if (inBar === 0) tone(rootNote / 2, rootNote / 2, 'sine', STEP * 7.6, exploreLayer, when, 0.09, true);
+      if (inBar === 0) tone(rootNote / 2, rootNote / 2, 'sine', STEP * 7.6, exploreLayer, when, 0.16, true);
       if (inBar % 2 === 0) {
         const idx = [0, 2, 4, 1, 0, 5, 4, 2][(step / 2) % 8];
-        tone(DORIAN[idx], DORIAN[idx], 'triangle', STEP * 1.45, exploreLayer, when, 0.055, true);
+        tone(DORIAN[idx], DORIAN[idx], 'triangle', STEP * 1.45, exploreLayer, when, 0.1, true);
       }
-      if (inBar === 0 || inBar === 4) tone(scene === 'boss' ? 58 : 72, 38, 'sine', 0.12, combatLayer, when, 0.16, true);
-      if (inBar === 2 || inBar === 6) tone(190, 110, 'square', 0.035, combatLayer, when, 0.035, true);
-      if (inBar % 2 === 1) tone(1250, 820, 'square', 0.018, combatLayer, when, 0.018, true);
-      if (inBar === 0) tone(rootNote / 4, rootNote / 4, 'sawtooth', STEP * 7.5, bossLayer, when, 0.075, true);
-      if (scene === 'boss' && (inBar === 3 || inBar === 7)) tone(rootNote, rootNote * 1.5, 'sawtooth', 0.09, bossLayer, when, 0.05, true);
+      if (inBar === 0 || inBar === 4) tone(scene === 'boss' ? 58 : 72, 38, 'sine', 0.12, combatLayer, when, 0.24, true);
+      if (inBar === 2 || inBar === 6) tone(190, 110, 'square', 0.035, combatLayer, when, 0.06, true);
+      if (inBar % 2 === 1) tone(1250, 820, 'square', 0.018, combatLayer, when, 0.032, true);
+      if (inBar === 0) tone(rootNote / 4, rootNote / 4, 'sawtooth', STEP * 7.5, bossLayer, when, 0.13, true);
+      if (scene === 'boss' && (inBar === 3 || inBar === 7)) tone(rootNote, rootNote * 1.5, 'sawtooth', 0.09, bossLayer, when, 0.09, true);
     }
     function scheduler() {
       if (!ctx || hidden || destroyed || !settings().music) return;
@@ -139,8 +140,8 @@
       const s = settings(); if (!s.sfx || !unlocked || hidden || destroyed || !ensure()) return false;
       if (ctx.state === 'suspended') { safePromise(ctx.resume()); return false; }
       const def = SKILL_SFX[name] || BASIC[name]; if (!def) return false;
-      tone(def[0], def[1], def[2], def[3], sfxBus, ctx.currentTime, name.startsWith('w-') ? 0.12 : 0.1, false);
-      if (SKILL_SFX[name]) tone(def[0] * 1.5, def[1] * 1.25, 'sine', def[3] * 0.8, sfxBus, ctx.currentTime + 0.018, 0.035, false);
+      tone(def[0], def[1], def[2], def[3], sfxBus, ctx.currentTime, name.startsWith('w-') ? 0.22 : 0.18, false);
+      if (SKILL_SFX[name]) tone(def[0] * 1.5, def[1] * 1.25, 'sine', def[3] * 0.8, sfxBus, ctx.currentTime + 0.018, 0.06, false);
       return true;
     }
     function setScene(next) { scene = next === 'boss' ? 'boss' : next === 'combat' ? 'combat' : 'explore'; applyLevels(); }

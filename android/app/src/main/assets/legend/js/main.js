@@ -273,6 +273,11 @@
       }
       if (k === 'h') { if (!world.usePotion('hp')) world.usePotion('hpBig'); return; }
       if (k === 'm') { if (!world.usePotion('mp')) world.usePotion('mpBig'); return; }
+      if (k === 'v') {
+        const res = world.duelNearest ? world.duelNearest() : { ok: false, reason: '当前地图没有可挑战的侠客' };
+        ui.toast(res.ok ? `已锁定 ${res.rival.st.name}，点击技能或开启挂机即可攻击` : (res.reason || '附近没有可挑战的侠客'), res.ok ? '' : 'warn');
+        return;
+      }
       if (k === ' ') {
         save.settings.autoBattle = !save.settings.autoBattle; ui.refreshTop(); ui.toast(save.settings.autoBattle ? '挂机已开启' : '挂机已关闭'); scheduleSave(); e.preventDefault();
       }

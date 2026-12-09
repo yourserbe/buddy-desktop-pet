@@ -477,23 +477,28 @@ test('成就 / 称号 / 每日任务', () => {
 
 /* ───────────────────────── 存档 ───────────────────────── */
 
-test('音频默认音量提高，旧存档仅迁移旧默认值且保留自定义音量', () => {
+test('音频默认音量全面调高，旧存档仅迁移旧默认值且保留自定义音量', () => {
   const fresh = L.newSave('音量', 'warrior');
-  assert.equal(fresh.settings.musicVolume, 65);
-  assert.equal(fresh.settings.sfxVolume, 85);
-  assert.equal(fresh.settings.audioProfile, 2);
+  assert.equal(fresh.settings.musicVolume, 82);
+  assert.equal(fresh.settings.sfxVolume, 100);
+  assert.equal(fresh.settings.audioProfile, 3);
   const legacy = JSON.parse(JSON.stringify(fresh));
   legacy.settings.musicVolume = 30; legacy.settings.sfxVolume = 65; delete legacy.settings.audioProfile;
   const migrated = L.normalizeSave(legacy);
-  assert.equal(migrated.settings.musicVolume, 65);
-  assert.equal(migrated.settings.sfxVolume, 85);
-  assert.equal(migrated.settings.audioProfile, 2);
+  assert.equal(migrated.settings.musicVolume, 82);
+  assert.equal(migrated.settings.sfxVolume, 100);
+  assert.equal(migrated.settings.audioProfile, 3);
+  const mid = JSON.parse(JSON.stringify(fresh));
+  mid.settings.musicVolume = 65; mid.settings.sfxVolume = 85; delete mid.settings.audioProfile;
+  const upgraded = L.normalizeSave(mid);
+  assert.equal(upgraded.settings.musicVolume, 82);
+  assert.equal(upgraded.settings.sfxVolume, 100);
   const custom = JSON.parse(JSON.stringify(fresh));
   custom.settings.musicVolume = 12; custom.settings.sfxVolume = 40; delete custom.settings.audioProfile;
   const normalized = L.normalizeSave(custom);
   assert.equal(normalized.settings.musicVolume, 12);
   assert.equal(normalized.settings.sfxVolume, 40);
-  assert.equal(normalized.settings.audioProfile, 2);
+  assert.equal(normalized.settings.audioProfile, 3);
 });
 
 test('存档：新建、修复坏数据、导出导入往返、非法输入拒绝', () => {
@@ -589,7 +594,7 @@ test('渲染层静态约束：CSP、无内联样式、无网络调用与 URL 字
 
 function loadRenderer() {
   globalThis.self = globalThis;
-  for (const name of ['data', 'icons', 'logic', 'art', 'world', 'ui']) {
+  for (const name of ['data', 'liveops-data', 'icons', 'logic', 'art', 'world', 'ui']) {
     const file = path.join(ROOT, 'renderer/legend/js', `${name}.js`);
     vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
   }
@@ -1404,4 +1409,52 @@ test('矮屏布局：左侧小地图不被底部菜单条压住', () => {
   assert.ok(block.includes('#left { top: 55px'), '矮屏左侧起点');
   assert.ok(block.includes('#minimap { width: 124px; height: 62px; }'), '矮屏小地图应压矮，给菜单条让位');
   assert.ok(block.includes('#menu {') && block.includes('bottom: 62px'), '矮屏菜单条位置');
+});
+
+test('地图其他玩家可点击锁定并发起挑战，战败后进入冷却', () => {
+  loadRenderer();
+  const save = geared('warrior', 40);
+  save.settings.autoBattle = false;
+  const logs = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), changed() {}, sfx() {}, toast() {} }, () => 0.5);
+  world.loadMap('village');
+  const p = world.W.player;
+  p.x = 900; p.y = 500; p.hp = p.maxHp;
+  world.W.visiblePlayers = [{ id: 'duel-a', name: '奶蛙', level: 42, whale: false, x: p.x + 30, y: p.y }];
+  const result = world.duelPlayer(world.W.visiblePlayers[0]);
+  assert.equal(result.ok, true, '发起挑战成功');
+  assert.equal(result.rival.rival, true);
+  assert.equal(result.rival.duel, true);
+  assert.equal(world.W.player.lock, result.rival, '锁定到挑战对手');
+  assert.equal(world.W.player.target, result.rival, '自动战斗目标同步');
+  assert.ok(logs.some((m) => m.includes('发起挑战')), '世界频道记录挑战');
+  assert.ok(result.rival.loot, '对手身上有可掉落装备');
+  // 战败后进入冷却，不再重复刷新为幽灵玩家：用足够高的攻击力完成击杀。
+  p.stats.atk = 100000;
+  p.stats.crit = 0; p.stats.hit = 100;
+  result.rival.st.def = 0;
+  save.settings.autoBattle = true;
+  for (let i = 0; i < 30 && !result.rival.dead; i += 1) world.update(0.3);
+  assert.equal(result.rival.dead, true, '挑战对手可被击败');
+  assert.ok(world.W.duelCooldown['duel-a'] > 0, '击败后记录冷却');
+  assert.ok(logs.some((m) => m.includes('击败了挑战者')), '世界频道记录击败');
+});
+
+test('住宅内不显示其它玩家，相机严格以角色为中心', () => {
+  loadRenderer();
+  const save = geared('warrior', 10);
+  save.housing = { owned: { apartment: true }, current: 'apartment', lastRestAt: 0, racks: {}, displays: {}, returnDoor: null, decor: { owned: {}, placed: {} } };
+  const world = makeWorld(save, { changed() {}, sfx() {}, toast() {} }, () => 0.5);
+  world.loadMap('home:apartment');
+  world.W.visiblePlayers = [{ id: 'ghost', name: '幽灵玩家', level: 10, x: 100, y: 100 }];
+  world.update(1.1);
+  assert.equal(world.W.visiblePlayers.length, 0, '住宅内其它玩家被隐藏');
+  const mini = world.minimap();
+  assert.equal(mini.others.length, 0, '住宅小地图也不显示其它玩家');
+  // 相机：任意坐标都严格居中，不再被地图边缘钳制。
+  world.W.player.x = 20; world.W.player.y = 20;
+  world.update(0.016);
+  const p = world.W.player; const cam = world.W.cam;
+  assert.ok(Math.abs((cam.x + cam.w / 2) - p.x) < 0.001, '角色始终位于画面水平中心');
+  assert.ok(Math.abs((cam.y + cam.h / 2) - p.y) < 0.001, '角色始终位于画面垂直中心');
 });
