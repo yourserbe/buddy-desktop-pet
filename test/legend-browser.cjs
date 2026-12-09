@@ -188,6 +188,10 @@ function rectHelper(selectors) {
         await evaluate(`LG.ui.open('${name}')`);
         assert.equal(await evaluate('document.querySelector("#panel-title").textContent.length > 0 && document.querySelector("#panel-body").textContent.trim().length > 20'), true, name);
       }
+      await evaluate('LG.ui.open("more")');
+      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('主线任务'), '更多功能应显示主线任务入口');
+      await click('[data-open="story"]');
+      assert.equal(await evaluate('document.querySelector("#panel-title").textContent'), '天穹主线');
       await evaluate('LG.ui.closeAll();LG.ui.open("role")');
       await shot('integration-role-panel');
       await evaluate('LG.ui.closeAll()');
@@ -197,12 +201,17 @@ function rectHelper(selectors) {
       await importHero('talisman', 100);
       await evaluate('LG.ui.open("reborn")');
       assert.equal(await evaluate('document.querySelectorAll(".reborn-condition.pass").length'), 3);
-      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('1 / 3') === false);
+      const rebornText = await evaluate('document.querySelector("#panel-body").textContent');
+      assert.ok(rebornText.includes('轮回主线'));
+      assert.ok(rebornText.includes('天穹签发轮回权'));
+      assert.ok(rebornText.includes('特殊任务') === false, '转生面板不应再显示旧特殊任务');
+      assert.ok(rebornText.includes('1 / 3') === false);
       await shot('integration-reborn-ready');
       await click('[data-act="reborn"]');
       await wait('JSON.parse(localStorage.getItem("buddy.legend.save.v1")).reborn === 1', 2500);
       const save = await evaluate('JSON.parse(localStorage.getItem("buddy.legend.save.v1"))');
       assert.equal(save.reborn, 1); assert.equal(save.level, 1); assert.equal(save.mats.pill, 19);
+      assert.equal(save.rebornStory && save.rebornStory['1'], true, '轮回主线章节应随转生完成并记录');
       assert.equal(await evaluate('LG.world.W.player.reborn'), 1);
       assert.ok((await evaluate('document.querySelector("#skills").textContent')).includes('赤焰火符'));
       await shot('integration-reborn-complete');
@@ -210,13 +219,19 @@ function rectHelper(selectors) {
 
     await test('真实追踪可领奖、锁怪并推进攻城', async () => {
       await evaluate('LG.ui.closeAll()');
+      const quest = await evaluate('LG.ui.trackModel()');
+      assert.ok(['主线任务', '主线可完成', '轮回主线', '轮回主线可完成'].includes(quest.kind), '下方追踪卡应优先显示任务需求');
+      assert.ok(quest.detail.length > 0, '下方追踪卡应显示具体完成目标');
+      await evaluate('(()=>{const s=LG.debug.getSave();s.story.chapter=11;s.reborn=LG.DATA.MAX_REBORN;return true})()');
       await wait('LG.ui.trackModel().act === "open-daily"');
+      await evaluate('LG.ui.tickHud()');
       await click('#tracker');
       assert.deepEqual(await evaluate('LG.ui.stack()'), ['daily']);
       await click('[data-act="claim-daily"][data-arg="sign"]');
+      await evaluate('(()=>{const s=LG.debug.getSave();s.reborn=1;return true})()');
       await evaluate('LG.ui.closeAll();const w=LG.world,p=w.W.player;w.loadMap("village");const m=w.spawnMonster("sguard",p.x+60,p.y);m.hp=m.maxHp=100000;p.target=m;p.lock=null;LG.ui.tickHud()');
-      assert.equal(await evaluate('LG.ui.trackModel().act'), 'track-target');
-      await click('#tracker');
+      assert.ok((await evaluate('document.querySelector("#tg-name").textContent')).length > 1, '上方目标血条仍保持目标信息不变');
+      await evaluate('LG.ui.handle("track-target")');
       assert.ok(await evaluate('LG.world.W.player.lock === LG.world.W.player.target'));
       await evaluate('LG.ui.open("siege")');
       await click('[data-act="siege-start"]');
@@ -332,6 +347,23 @@ function rectHelper(selectors) {
         assert.equal(await evaluate('document.querySelector("#panel-title").textContent.length > 0 && document.querySelector("#panel-body").textContent.trim().length > 20'), true, name);
       }
       await shot('live-panels-shop');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('魔神转盘显示每次抽取结果并累积铸片', async () => {
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.activities.paid.demon=99;s.activities.demonPity=0;s.activities.demonHistory=[];s.activities.materials.demonShard=0;LG.debug.setNow(new Date(2026,10,8,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','demon');})()`);
+      const before = await evaluate('LG.debug.getSave().activities.materials.demonShard');
+      await evaluate('window.__legendRandom=Math.random;Math.random=()=>0.5');
+      await evaluate('LG.ui.handle("live-activity-action","demon")');
+      await evaluate('Math.random=window.__legendRandom;delete window.__legendRandom');
+      const after = await evaluate('LG.debug.getSave().activities.demonHistory');
+      assert.equal(await evaluate('LG.debug.getSave().activities.materials.demonShard'), before + 1);
+      assert.equal(after[after.length - 1].result, 'miss');
+      const text = await evaluate('document.querySelector("#panel-body").textContent');
+      assert.ok(text.includes('上次抽取'));
+      assert.ok(text.includes('未命中'));
+      assert.ok(text.includes('魔神铸片 +1'));
+      await shot('live-demon-draw-result');
       await evaluate('LG.ui.closeAll()');
     });
 
@@ -563,6 +595,9 @@ function rectHelper(selectors) {
 
     await test('原创音频单上下文、场景续播、独立静音、隐藏暂停与切角色不叠播', async () => {
       await importHero('talisman', 60);
+      const audioDefaults = await evaluate('LG.debug.getSave().settings');
+      assert.equal(audioDefaults.musicVolume, 65);
+      assert.equal(audioDefaults.sfxVolume, 85);
       await evaluate(`(()=>{const s=LG.debug.getSave();s.settings.music=true;s.settings.sfx=true;s.settings.musicVolume=30;s.settings.sfxVolume=65;s.settings.autoBattle=false;LG.debug.unlockAudio();})()`);
       await wait('LG.debug.audio() && LG.debug.audio().contextState === "running" && LG.debug.audio().scheduling', 5000);
       const initial = await evaluate('LG.debug.audio()');

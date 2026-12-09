@@ -51,7 +51,7 @@
         month: '', materials: { activity: 0, demonShard: 0, swordDust: 0, armorPlate: 0 },
         free: {}, paid: { merchant: 0, demon: 0, sword: 0, armor: 0 }, bought: {},
         packs: {}, exchanges: {}, task: {}, taskClaims: {}, dailyActions: {}, loginDays: [],
-        merchantMiss: 0, demonPity: 0, points: { sword: 0, armor: 0 }, pointClaims: {}
+        merchantMiss: 0, demonPity: 0, demonHistory: [], points: { sword: 0, armor: 0 }, pointClaims: {}
       },
       artifacts: {
         pieces: {}, sword: { pulled: false, repaired: false, clearReadyAt: 0, locks: {} },
@@ -63,7 +63,7 @@
       housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null },
       gun: { unlocked: false, owned: false, kills: 0 },
       story: { chapter: 1, completed: {}, kills: {}, actions: {}, stoneSwordEligible: false, stoneSwordPulled: false },
-      rebornTasks: {}
+      rebornTasks: {}, rebornStory: {}
     };
   }
   function safeObject(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
@@ -116,6 +116,11 @@
       task: numMap(ac.task, LIVE.MONTH_TASKS.map((t) => t.id), 1e9), taskClaims: boolMap(ac.taskClaims, LIVE.MONTH_TASKS.map((t) => t.id)),
       dailyActions: numMap(ac.dailyActions, [], 1e9), loginDays: Array.isArray(ac.loginDays) ? ac.loginDays.map(String).slice(0, 31) : [],
       merchantMiss: integer(ac.merchantMiss, 0, 0, 6), demonPity: integer(ac.demonPity, 0, 0, 200),
+      demonHistory: (Array.isArray(ac.demonHistory) ? ac.demonHistory : []).slice(-8).map((h) => ({
+        result: ['miss', 'piece', 'duplicate'].includes(h && h.result) ? h.result : 'miss',
+        id: String(h && h.id || '').slice(0, 20), name: String(h && h.name || '').slice(0, 30),
+        shards: integer(h && h.shards, 0, 0, 100), pity: integer(h && h.pity, 0, 0, 201), at: integer(h && h.at, 0, 0, Number.MAX_SAFE_INTEGER)
+      })),
       points: numMap(ac.points, ['sword', 'armor'], 1e9), pointClaims: boolMap(ac.pointClaims)
     };
     const dailySrc = safeObject(ac.dailyActions);
@@ -186,6 +191,7 @@
     };
     save.rebornTasks = boolMap(src.rebornTasks, LIVE.REBORN_TASKS.map((t) => String(t.reborn)));
     save.rebornProgress = numMap(src.rebornProgress, LIVE.REBORN_TASKS.map((t) => String(t.reborn)), 1e9);
+    save.rebornStory = boolMap(src.rebornStory, LIVE.REBORN_STORY.map((t) => String(t.reborn)));
     if (save.story.stoneSwordPulled) save.artifacts.sword.pulled = true;
     return save;
   }
@@ -329,7 +335,7 @@
       if (found) { a.merchantMiss = 0; const count = 5 + Math.floor(r() * 6); grant(save, { activity: count }); return { ok: true, found: true, materials: count, miss: 0 }; }
       grant(save, { gold: 800 }); return { ok: true, found: false, miss: a.merchantMiss, nextPity: 7 - a.merchantMiss };
     }
-    if (id === 'demon') return Object.assign({ ok: true }, demonDraw(save, r));
+    if (id === 'demon') return Object.assign({ ok: true }, demonDraw(save, r, opts));
     if (id === 'sword' || id === 'armor') {
       const points = 10; a.points[id] += points;
       const key = id === 'sword' ? 'swordDust' : 'armorPlate'; const rewards = [];
@@ -344,20 +350,31 @@
     }
     return { ok: false, reason: '未知活动' };
   }
-  function demonDraw(save, r) {
+  function demonDraw(save, r, opts) {
     const a = save.activities; a.demonPity += 1;
     const missing = Object.keys(LIVE.ARTIFACTS).filter((id) => LIVE.ARTIFACTS[id].set === 'demon' && !save.artifacts.pieces[id]);
+    const record = (out) => {
+      a.demonHistory = (a.demonHistory || []).concat([{
+        result: !out.hit ? 'miss' : out.duplicate ? 'duplicate' : 'piece',
+        id: out.id || '', name: out.name || '', shards: out.shards || 0,
+        pity: out.pity, at: nowOf(opts)
+      }]).slice(-8);
+      return out;
+    };
     const hit = a.demonPity >= 201 || r() < 0.001;
-    if (!hit) return { hit: false, pity: a.demonPity };
-    if (!missing.length) { a.demonPity = 0; grant(save, { demonShard: 20 }); return { hit: true, duplicate: true, shards: 20, pity: 0 }; }
+    if (!hit) {
+      grant(save, { demonShard: 1 });
+      return record({ hit: false, shards: 1, pity: a.demonPity });
+    }
+    if (!missing.length) { a.demonPity = 0; grant(save, { demonShard: 20 }); return record({ hit: true, duplicate: true, shards: 20, pity: 0 }); }
     let id;
     if (a.demonPity >= 201) id = missing[0];
     else {
       const slot = Math.min(5, Math.floor(r() * 6)); id = `demon-${slot}`;
-      if (save.artifacts.pieces[id]) { a.demonPity = 0; grant(save, { demonShard: 20 }); return { hit: true, duplicate: true, id, shards: 20, pity: 0 }; }
+      if (save.artifacts.pieces[id]) { a.demonPity = 0; grant(save, { demonShard: 20 }); return record({ hit: true, duplicate: true, id, name: LIVE.ARTIFACTS[id].name, shards: 20, pity: 0 }); }
     }
     save.artifacts.pieces[id] = true; a.demonPity = 0;
-    return { hit: true, id, name: LIVE.ARTIFACTS[id].name, pity: 0 };
+    return record({ hit: true, id, name: LIVE.ARTIFACTS[id].name, pity: 0 });
   }
   function exchangeMerchant(save, id, opts) {
     ensureSave(save, opts); const now = nowOf(opts);
@@ -672,7 +689,11 @@
     const res = L.addItem(save, gun); if (!res.ok) { save.gold += 36000; save.gun.owned = false; return { ok: false, reason: res.reason }; }
     return { ok: true, item: gun };
   }
-  function currentChapter(save) { return LIVE.STORY_CHAPTERS[Math.min(10, save.story.chapter) - 1] || null; }
+  function currentChapter(save) {
+    const chapter = integer(save && save.story && save.story.chapter, 1, 1, 11);
+    if (chapter > LIVE.STORY_CHAPTERS.length) return null;
+    return LIVE.STORY_CHAPTERS[chapter - 1] || null;
+  }
   function storyAction(save, action) {
     const ch = currentChapter(save); if (!ch) return { ok: false, reason: '主线已完成' };
     if (!(ch.actions || []).includes(action)) return { ok: false, reason: '当前章节没有该行动' };
@@ -742,6 +763,37 @@
     if (!task) return null;
     return Object.assign({}, task, { value: Math.min(task.target, save.rebornProgress && save.rebornProgress[String(next)] || 0), done: Boolean(save.rebornTasks && save.rebornTasks[String(next)]) });
   }
+  /** 轮回主线状态。目标直接取当前转生的真实条件，不再依赖可能已过期的活动任务。 */
+  function rebornStoryStatus(save) {
+    ensureSave(save);
+    const current = save.reborn || 0;
+    const final = LIVE.REBORN_STORY[LIVE.REBORN_STORY.length - 1];
+    if (current >= DATA.MAX_REBORN || !LIVE.REBORN_STORY[current]) {
+      return { complete: true, reborn: DATA.MAX_REBORN, step: final, objectives: [], done: false, claimed: Boolean(save.rebornStory && save.rebornStory[String(DATA.MAX_REBORN)]) };
+    }
+    const reborn = current + 1;
+    const step = LIVE.REBORN_STORY[reborn - 1];
+    const cost = L.rebornCost(current);
+    const objectives = [
+      { key: 'level', label: `达到 ${DATA.MAX_LEVEL} 级`, value: Math.min(save.level || 0, DATA.MAX_LEVEL), target: DATA.MAX_LEVEL, done: (save.level || 0) >= DATA.MAX_LEVEL },
+      { key: 'pill', label: '备齐转生丹', value: Math.min(save.mats.pill || 0, cost.pill), target: cost.pill, done: (save.mats.pill || 0) >= cost.pill },
+      { key: 'gold', label: '备齐转生金币', value: Math.min(save.gold || 0, cost.gold), target: cost.gold, done: (save.gold || 0) >= cost.gold }
+    ];
+    return { complete: false, reborn, step, objectives, done: objectives.every((o) => o.done), claimed: Boolean(save.rebornStory && save.rebornStory[String(reborn)]) };
+  }
+  /** 完成一次轮回主线并发放章节奖励；必须由实际转生触发，重复调用不会重复发奖。 */
+  function completeRebornStory(save, rebornNo) {
+    ensureSave(save);
+    const n = integer(rebornNo, save.reborn || 0, 1, DATA.MAX_REBORN);
+    if ((save.reborn || 0) < n) return { ok: false, reason: '尚未完成该次转生' };
+    const step = LIVE.REBORN_STORY[n - 1];
+    if (!step) return { ok: false, reason: '轮回主线已全部完成' };
+    if (save.rebornStory[String(n)]) return { ok: false, reason: '轮回章节奖励已领取' };
+    save.rebornStory[String(n)] = true;
+    const reward = { gems: 20 * n, gold: 5000 * n, stone: 2 * n };
+    grant(save, reward);
+    return { ok: true, reborn: n, step, reward };
+  }
   function swordExecute(save, target, opts) {
     if (!save.artifacts.sword.repaired) return { ok: false, reason: '未修复' };
     const now = nowOf(opts); const uid = String(target.uid || target.id || ''); const rank = target.rank || (target.st && target.st.rank) || 'normal';
@@ -766,6 +818,6 @@
     rollPet, feedPet, mountSpeed,
     buyHome, enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
     currentChapter, storyAction, recordSaviorRevive, storyStatus, completeStory, onKill,
-    taskEvent, rebornTask, swordExecute, canSwordClear, markSwordClear
+    taskEvent, rebornTask, rebornStoryStatus, completeRebornStory, swordExecute, canSwordClear, markSwordClear
   });
 }));

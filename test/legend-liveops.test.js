@@ -38,18 +38,51 @@ test('v2 技能：30 级归一化不按等级裁剪，职业升级 cap 为 10/20
   }
 });
 
-test('转生与读档绝不清技能，新转生增加真实特殊任务', () => {
+test('转生由轮回主线驱动，旧特殊任务不再卡住，读档绝不清技能', () => {
   const s = hero();
   for (const id of DATA.CLASSES.warrior.skills) s.skills[id] = id === 'w-slash' ? 10 : id === 'w-whirl' ? 20 : 30;
   const before = { ...s.skills };
+  s.rebornTasks = {}; s.rebornProgress = {};
+  const start = LO.rebornStoryStatus(s);
+  assert.equal(start.complete, false);
+  assert.equal(start.reborn, 1);
+  assert.equal(start.step.title, LIVE.REBORN_STORY[0].title);
+  assert.equal(start.objectives.some((o) => o.key === 'level' && !o.done), true);
+  assert.equal(L.canReborn(s).ok, false);
   s.level = 100; s.mats.pill = 99; s.gold = 1e9;
-  assert.equal(L.canReborn(s).taskRequired, true);
-  LO.taskEvent(s, 'map', 1);
-  assert.equal(LO.rebornTask(s).done, true);
+  const check = L.canReborn(s);
+  assert.equal(check.ok, true);
+  assert.equal(check.taskRequired, undefined);
+  assert.equal(LO.rebornStoryStatus(s).done, true);
   assert.equal(L.doReborn(s).ok, true);
   assert.equal(s.level, 1);
+  const claimed = LO.completeRebornStory(s, 1);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.step.title, LIVE.REBORN_STORY[0].title);
+  assert.equal(s.rebornStory['1'], true);
+  assert.equal(LO.completeRebornStory(s, 1).ok, false, '轮回主线奖励不可重复领取');
+  assert.equal(LO.rebornStoryStatus(s).reborn, 2);
   assert.deepEqual(s.skills, before);
   assert.deepEqual(L.normalizeSave(JSON.parse(JSON.stringify(s))).skills, before);
+});
+
+test('轮回主线覆盖十转，旧特殊任务未完成也不阻挡转生', () => {
+  const s = hero();
+  s.rebornTasks = {}; s.rebornProgress = {};
+  for (let n = 1; n <= DATA.MAX_REBORN; n += 1) {
+    const cost = L.rebornCost(s.reborn);
+    s.level = DATA.MAX_LEVEL; s.mats.pill = cost.pill; s.gold = cost.gold;
+    const status = LO.rebornStoryStatus(s);
+    assert.equal(status.reborn, n);
+    assert.equal(status.step.reborn, n);
+    assert.equal(status.done, true);
+    assert.equal(L.doReborn(s).ok, true, `第 ${n} 转应可完成`);
+    assert.equal(LO.completeRebornStory(s, n).ok, true);
+    assert.equal(s.rebornStory[String(n)], true);
+  }
+  assert.equal(s.reborn, DATA.MAX_REBORN);
+  assert.equal(LO.rebornStoryStatus(s).complete, true);
+  assert.equal(L.canReborn(s).ok, false);
 });
 
 test('v1 无损迁移：v2 回读后保留旧 key，三区服十二槽隔离且不覆盖占用槽', () => {
@@ -178,7 +211,11 @@ test('奇遇 20% 两侧与第 7 次保底，返场不重置兑换库存', () => 
 test('魔神总概率严格 0.1%，201 保底未拥有，自然命中清零，重复转 20 铸片', () => {
   const now = ts(2026, 1, 8); const s = hero(now);
   s.activities.paid.demon = 500;
-  let r = LO.activityAction(s, 'demon', { now, random: () => 0.001 }); assert.equal(r.hit, false);
+  let r = LO.activityAction(s, 'demon', { now, random: () => 0.001 });
+  assert.equal(r.hit, false);
+  assert.equal(r.shards, 1, '每次未命中都应获得魔神铸片');
+  assert.equal(s.activities.materials.demonShard, 1);
+  assert.equal(s.activities.demonHistory[s.activities.demonHistory.length - 1].result, 'miss');
   r = LO.activityAction(s, 'demon', { now, random: (() => { const a = [0.0009, 0.2]; let i = 0; return () => a[i++]; })() });
   assert.equal(r.hit, true); assert.equal(r.id, 'demon-1'); assert.equal(s.activities.demonPity, 0);
   s.activities.demonPity = 200;

@@ -436,6 +436,25 @@ test('成就 / 称号 / 每日任务', () => {
 
 /* ───────────────────────── 存档 ───────────────────────── */
 
+test('音频默认音量提高，旧存档仅迁移旧默认值且保留自定义音量', () => {
+  const fresh = L.newSave('音量', 'warrior');
+  assert.equal(fresh.settings.musicVolume, 65);
+  assert.equal(fresh.settings.sfxVolume, 85);
+  assert.equal(fresh.settings.audioProfile, 2);
+  const legacy = JSON.parse(JSON.stringify(fresh));
+  legacy.settings.musicVolume = 30; legacy.settings.sfxVolume = 65; delete legacy.settings.audioProfile;
+  const migrated = L.normalizeSave(legacy);
+  assert.equal(migrated.settings.musicVolume, 65);
+  assert.equal(migrated.settings.sfxVolume, 85);
+  assert.equal(migrated.settings.audioProfile, 2);
+  const custom = JSON.parse(JSON.stringify(fresh));
+  custom.settings.musicVolume = 12; custom.settings.sfxVolume = 40; delete custom.settings.audioProfile;
+  const normalized = L.normalizeSave(custom);
+  assert.equal(normalized.settings.musicVolume, 12);
+  assert.equal(normalized.settings.sfxVolume, 40);
+  assert.equal(normalized.settings.audioProfile, 2);
+});
+
 test('存档：新建、修复坏数据、导出导入往返、非法输入拒绝', () => {
   const save = L.newSave('  很长很长很长很长很长很长的名字  ', 'mage');
   assert.equal(save.name.length, 12, '名字截断到 12 字');

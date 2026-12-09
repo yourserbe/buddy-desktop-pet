@@ -1005,7 +1005,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .tb-exp { height: 8px; }
   #left { display: contents; }
   #tracker { position: absolute; top: calc(var(--safe-top) + 60px); left: calc(var(--safe-left) + 6px); width: 180px; min-height: 64px; padding: 6px 8px; }
-  .tr-detail, .tr-step { display: none; }
+  .tr-step { display: none; }
+  .tr-detail { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: 9px; }
   #target-box { position: absolute; top: calc(var(--safe-top) + 132px); left: calc(var(--safe-left) + 6px); width: 180px; }
   #minimap-wrap { position: absolute; top: calc(var(--safe-top) + 60px); right: calc(var(--safe-right) + 6px); width: 112px; padding: 5px; }
   #minimap { width: 100px; height: 62px; }
@@ -1157,7 +1158,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .boss-title { margin-bottom: 4px; }
   #boss-casting { margin-top: 4px; }
   #tracker { top: calc(var(--safe-top) + 152px); width: 126px; min-height: 64px; padding: 6px 8px; }
-  .tr-detail, .tr-step { display: none; }
+  .tr-step { display: none; }
+  .tr-detail { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: 9px; }
   #minimap-wrap { top: calc(var(--safe-top) + 152px); }
   #target-box {
     top: calc(var(--safe-top) + 240px); left: calc(var(--safe-left) + 8px); right: auto;

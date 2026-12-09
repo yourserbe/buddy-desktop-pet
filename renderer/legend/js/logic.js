@@ -469,9 +469,6 @@
     const cost = rebornCost(save.reborn);
     if ((save.mats.pill || 0) < cost.pill) return { ok: false, reason: '转生丹不足' };
     if (save.gold < cost.gold) return { ok: false, reason: '金币不足' };
-    if (save.liveopsReady && save.rebornTasks && !save.rebornTasks[String(save.reborn + 1)]) {
-      return { ok: false, reason: '特殊转生任务尚未完成', cost, taskRequired: true };
-    }
     return { ok: true, cost };
   }
 
@@ -836,7 +833,7 @@
       achievements: {},
       daily: { date: dayKey(), kills: 0, bossKills: 0, enhances: 0, online: 0, claimed: {} },
       siege: { date: '', used: 0 },
-      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 65, music: true, musicVolume: 30, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
+      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 85, music: true, musicVolume: 65, audioProfile: 2, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
       lastOnline: Date.now()
     };
     // 开局送一把优秀武器与一件衣服，直接能打。
@@ -933,6 +930,12 @@
       const v = raw.settings ? raw.settings[key] : undefined;
       if (typeof base.settings[key] === 'boolean') save.settings[key] = typeof v === 'boolean' ? v : base.settings[key];
       else save.settings[key] = num(v, -1, 100, base.settings[key]);
+    }
+    // 音频 2 档：旧默认 30/65 自动提升到 65/85；玩家自定义音量保持不变。
+    if (!(raw.settings && Number(raw.settings.audioProfile) >= 2)) {
+      if (save.settings.musicVolume === 30) save.settings.musicVolume = 65;
+      if (save.settings.sfxVolume === 65) save.settings.sfxVolume = 85;
+      save.settings.audioProfile = 2;
     }
     // 视野档位：1 标准 / 2 广角 / 3 超广，越界一律回落到广角。
     save.settings.view = [1, 2, 3].indexOf(save.settings.view) >= 0 ? save.settings.view : 2;

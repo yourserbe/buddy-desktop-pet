@@ -113,6 +113,19 @@
     { reborn: 9, name: '共同防线', desc: '参与 1 次世界 Boss', type: 'worldBoss', target: 1 },
     { reborn: 10, name: '协约守望', desc: '完成主线第十章', type: 'story', target: 1 }
   ]);
+  /** 轮回主线：取代旧的转生特殊任务，目标永远取自当前等级与材料条件，保证可直接完成。 */
+  const REBORN_STORY = Object.freeze([
+    { reborn: 1, title: '天穹签发轮回权', text: '转生使者把没有档案的孩子交给药店老板，随后把第一枚轮回印记压进你的手心。印记不测血脉，只记录你替谁停下过脚步。', quote: '权限不是奖章，是下一次愿意回来的凭证。' },
+    { reborn: 2, title: '机库里的第二道门', text: '西侧机库仍在向空集合点送人。你写下第一道命令：先开门，再谈归队。防卫甲把一条尘封的驾驶员通道让了出来。', quote: '别把等待命令的机器叫作敌人，它只是忘了自己曾保护谁。' },
+    { reborn: 3, title: '给防卫甲改名', text: '霍岚的录音在机库里循环。你关掉集合命令，把“魔神”这个旧代号改成“巡界者”。轮回印记因此多了一段可供辨认的名字。', quote: '名字不是枷锁，是有人终于肯认出它。' },
+    { reborn: 4, title: '石剑庭的等待', text: '石剑庭没有为你亮起，却为孩子让开半步。守记录者说，资格不是血脉，而是你愿不愿意把终止协议用在活人身上。', quote: '剑不选择强者，它等待能承担拒绝的人。' },
+    { reborn: 5, title: '拒绝供能的回声', text: '系统要求抽取居民能源来延长你的生命，你切断自身供能，把代价留给轮回印记。执律刃在封印里响了一声，像有人终于点头。', quote: '我能接受终止，不能接受把别人当成燃料。' },
+    { reborn: 6, title: '把钥匙挂在住所', text: '祁澜把空公寓的生息锚点交给你。你在门后挂上轮回印记，让每一次归来都有灯、有床、有可以放下的装备。', quote: '房子先给人住，轮回才有意义。' },
+    { reborn: 7, title: '原地归来的人', text: '致命冲击落下时，救世甲的三份镜像同时展开。你退回仍能站立的自己，祁澜在锚点旁说：救的不是英雄，是下一次还能伸手的人。', quote: '回来不是为了赢，是为了继续守着灯。' },
+    { reborn: 8, title: '旧时代的枪', text: '闻九从暗巷里递来燧星铳，提醒你时代变了。你把枪口压低，避开孩子与居民，只让旧协议在准星里停住。', quote: '不管哪一代，枪口都该知道避开谁。' },
+    { reborn: 9, title: '北塔的第三种答案', text: '洛遥留下权限后离开。你没有选择终止城市，也没有选择永远失控，而是在北塔写下第三条路：把六份权限拆回各区。', quote: '如果系统只给两条错路，就做出第三条。' },
+    { reborn: 10, title: '把权限还给城市', text: '第十次轮回印记合拢，天穹枢不再问你赢了没有。它问，大家都回来了吗？你把回答写进协约，也把最后一格展架留给下一位愿意回来的人。', quote: '这次不是你成为主宰，而是城市重新学会选择。' }
+  ]);
   const HOMES = Object.freeze([
     { id: 'apartment', name: '栖光公寓', currency: 'gold', price: 80000, racks: 2, displays: 1, rooms: '整洁单开间、床铺、装备架与神器展台', door: { x: 940, y: 690 } },
     { id: 'mansion', name: '云上大宅', currency: 'gems', price: 1200, racks: 4, displays: 3, rooms: '客餐厅、卧室、展示墙与独立生息锚点', door: { x: 1080, y: 690 } },
@@ -148,7 +161,7 @@
   return Object.freeze({
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
-    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, HOMES, CITY_BUILDINGS,
+    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, CITY_BUILDINGS,
     AI_NAMES, PETS, AI_DIALOGUES
   });
 }));

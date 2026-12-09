@@ -260,7 +260,53 @@
       }
     }
 
-    /** 追踪只描述真实世界 / 每日 / 转生状态，并给出可执行的下一步。 */
+    /** 下方追踪卡优先呈现真实主线 / 轮回主线任务需求；上方目标血条不受影响。 */
+    function liveTaskModel(save) {
+      if (!LG.liveops || !LG.liveops.storyStatus) return null;
+      const st = LG.liveops.storyStatus(save);
+      if (!st.complete && st.chapter) {
+        const killNames = {
+          normal: '普通怪', wolfking: '狼王', defense: '运输队守卫', hangarGuard: '机库守卫',
+          drone: '巡逻机', prototype: '原型机', statue: '石像守卫', serpent: '封印机兵',
+          swordPhantom: '剑影', houseBreaker: '断路机兵', breaker: '破壁者',
+          gunKills: '燧星铳击杀', abyssLord: '深渊领主', towerExecutor: '北塔执行者', skyExecutioner: '天穹执行者'
+        };
+        const kills = Object.entries(st.kills || {}).map(([key, p]) => {
+          const name = DATA.MONSTERS[key] ? DATA.MONSTERS[key].name : (killNames[key] || key);
+          return `${name} ${Math.min(p.value, p.target)}/${p.target}`;
+        });
+        const actions = Object.entries(st.actions || {}).filter(([, done]) => !done).map(([key]) => st.chapter.actionNames[key] || key);
+        const bits = [];
+        if (kills.length) bits.push(kills.join(' · '));
+        if (st.chapter.reborn) bits.push(`转生 ${save.reborn || 0}/${st.chapter.reborn}`);
+        if (actions.length) bits.push(`待办 ${actions.join('、')}`);
+        return {
+          key: `story:${st.chapter.id}:${bits.join('|')}:${st.done}`,
+          kind: st.done ? '主线可完成' : '主线任务',
+          title: `第 ${st.chapter.id} 章 · ${st.chapter.title}`,
+          detail: bits.join(' · ') || '目标已达成',
+          act: st.done ? 'open-story' : 'live-story-go',
+          step: st.done ? '点击打开主线并领取奖励' : '点击前往当前主线目标'
+        };
+      }
+      if (LG.liveops.rebornStoryStatus) {
+        const rq = LG.liveops.rebornStoryStatus(save);
+        if (!rq.complete && rq.step) {
+          const detail = rq.objectives.map((o) => `${o.label} ${Math.floor(o.value)}/${o.target}`).join(' · ');
+          return {
+            key: `reborn-story:${rq.reborn}:${rq.done}:${detail}`,
+            kind: rq.done ? '轮回主线可完成' : '轮回主线',
+            title: `第 ${rq.reborn} 转 · ${rq.step.title}`,
+            detail,
+            act: rq.done ? 'open-reborn' : 'open-story',
+            step: rq.done ? '点击打开转生完成轮回主线' : '点击查看轮回主线要求'
+          };
+        }
+      }
+      return null;
+    }
+
+    /** 追踪只描述真实世界 / 主线 / 每日 / 转生状态，并给出可执行的下一步。 */
     function trackModel() {
       const save = getSave();
       if (!save) return null;
@@ -269,6 +315,8 @@
         const target = L.siegeTarget(s);
         return { key: `siege:${s.phase}:${s.gate}:${s.wave}:${s.killed}`, kind: '攻城目标', title: s.phase === 'flag' ? '前往王旗夺旗' : `推进${s.phase === 'gate' ? '城门' : (s.phase === 'general' ? '守城将军' : '反扑防线')}`, detail: s.phase === 'flag' ? `${Math.floor(s.flag)} / ${DATA.SIEGE.flagTime} 秒` : `当前阶段 ${s.killed} / ${target.count}`, act: 'track-siege', step: '寻路至当前攻城目标' };
       }
+      const task = liveTaskModel(save);
+      if (task) return task;
       const h = world.hud();
       if (h && h.target) return { key: `target:${h.target.name}:${Math.round(h.target.hp)}`, kind: '当前目标', title: h.target.name, detail: `生命 ${Math.max(0, Math.round(h.target.hp))} / ${h.target.maxHp}`, act: 'track-target', step: '锁定并接近目标' };
       const claimable = DATA.DAILY.find((t) => { const p = L.dailyProgress(save, t.id); return p.done && !p.claimed; });
@@ -624,8 +672,10 @@
         <div><b>${c.name}</b><span>${c.value}</span><small>${c.pass ? '条件已满足' : esc(c.next)}</small></div>
         ${c.pass ? '<span class="tag ok">通过</span>' : `<button class="btn small" data-act="${c.action}">前往</button>`}
       </div>`).join('');
-      const special = save.liveopsReady && LG.liveops ? LG.liveops.rebornTask(save) : null;
-      const specialBlock = special ? `<div class="card reborn-special"><div class="row"><span>第 ${special.reborn} 转特殊任务 · ${esc(special.name)}</span><b>${special.value}/${special.target}</b></div><p class="muted">${esc(special.desc)} · ${special.done ? '已完成' : '未完成'}</p>${special.done ? '<span class="tag ok">通过</span>' : `<button class="btn small" data-act="${special.type === 'activity' || special.type === 'noHit' || special.type === 'timed' ? 'open-month' : special.type === 'worldBoss' ? 'open-worldboss' : special.type === 'story' ? 'open-story' : special.type === 'boss' || special.type === 'gun' || special.type === 'map' ? 'track-farm' : 'open-enhance'}">前往</button>`}</div>` : '';
+      const quest = save.liveopsReady && LG.liveops ? LG.liveops.rebornStoryStatus(save) : null;
+      const questBlock = !quest ? '' : quest.complete
+        ? `<div class="card reborn-special"><div class="row"><span>轮回主线 · 全部完成</span><b class="tag ok">十转已记录</b></div><p class="muted">十次轮回都已写进天穹协约。转生条件仍按满级、转生丹与金币的真实规则执行。</p></div>`
+        : `<div class="card reborn-special"><div class="row"><span>轮回主线 · 第 ${quest.reborn} 转「${esc(quest.step.title)}」</span><b>${quest.done ? '可完成' : '进行中'}</b></div><p class="muted">${esc(quest.step.text)}</p><blockquote>${esc(quest.step.quote)}</blockquote>${quest.objectives.map((o) => `<div class="row"><span>${esc(o.label)}</span><b>${Math.floor(o.value)}/${o.target}</b></div>`).join('')}<div class="btn-row">${quest.done ? '<button class="btn small primary" data-act="reborn">完成轮回主线并转生</button>' : '<button class="btn small" data-open="story">查看天穹主线</button>'}</div></div>`;
       return `<div class="ascension-shell">
         <div class="ascension-hero">
           <div class="tier-sigil" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
@@ -634,7 +684,7 @@
         </div>
         <div class="ascension-progress" aria-label="转生条件进度"><i data-width="${Math.round(passed / 3 * 100)}"></i></div>
         <div class="reborn-conditions">${rows}</div>
-        ${specialBlock}
+        ${questBlock}
         <div class="grid-2 reborn-summary">
           <div class="card"><h3 class="sec-title">保留</h3><p class="muted">装备、技能等级、材料与全部成就保留。技能随 ${rank.tier} 阶同源进阶，技能 id 与倍率不变。</p></div>
           <div class="card"><h3 class="sec-title">重置与解锁</h3><p class="muted">等级回到 1 级；达到一转后开放深渊魔域与王城攻城。100 级、10 转规则不变。</p></div>
@@ -644,7 +694,7 @@
     }
 
     function panelMore() {
-      const entries = ['enhance', 'map', 'shop', 'siege', 'daily', 'ach', 'settings'];
+      const entries = ['story', 'enhance', 'map', 'shop', 'siege', 'daily', 'ach', 'settings'];
       return `<p class="muted">其余系统都在这里。进入后可按 Esc 或安卓返回键回到本页。</p><div class="more-grid">${entries.map((id) => `<button class="btn more-entry" data-open="${id}">${icon(id)}<span>${PANEL_TITLES[id]}</span></button>`).join('')}</div>`;
     }
 
@@ -955,6 +1005,10 @@
           if (!res.ok) { toast(res.reason, 'bad'); return; }
           banner(`转生成功：第 ${res.reborn} 转`);
           log(`【转生】你完成了第 ${res.reborn} 次转生，基础属性永久 +15%。`, 'level');
+          if (LG.liveops && LG.liveops.completeRebornStory) {
+            const chapter = LG.liveops.completeRebornStory(save, res.reborn);
+            if (chapter.ok) log(`【轮回主线】${chapter.step.title} 完成：元宝 +${chapter.reward.gems}、金币 +${L.fmt(chapter.reward.gold)}、强化石 +${chapter.reward.stone}。`, 'level');
+          }
           emit('sfx', 'level');
           world.loadMap(save.mapId);
           afterChange(true); return;

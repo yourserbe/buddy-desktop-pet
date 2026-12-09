@@ -37,9 +37,9 @@
     function settings() {
       const s = getSettings() || {};
       return {
-        music: s.music !== false, musicVolume: Number.isFinite(Number(s.musicVolume)) ? Number(s.musicVolume) : 30,
+        music: s.music !== false, musicVolume: Number.isFinite(Number(s.musicVolume)) ? Number(s.musicVolume) : 65,
         sfx: typeof s.sfx === 'boolean' ? s.sfx : s.sound !== false,
-        sfxVolume: Number.isFinite(Number(s.sfxVolume)) ? Number(s.sfxVolume) : 65
+        sfxVolume: Number.isFinite(Number(s.sfxVolume)) ? Number(s.sfxVolume) : 85
       };
     }
     function ensure() {
@@ -58,8 +58,8 @@
       if (!ctx) return;
       const s = settings(); const t = ctx.currentTime;
       try {
-        musicBus.gain.setTargetAtTime(s.music ? Math.max(0, Math.min(100, s.musicVolume)) / 100 * 0.28 : 0, t, 0.025);
-        sfxBus.gain.setTargetAtTime(s.sfx ? Math.max(0, Math.min(100, s.sfxVolume)) / 100 * 0.34 : 0, t, 0.015);
+        musicBus.gain.setTargetAtTime(s.music ? Math.max(0, Math.min(100, s.musicVolume)) / 100 * 0.42 : 0, t, 0.025);
+        sfxBus.gain.setTargetAtTime(s.sfx ? Math.max(0, Math.min(100, s.sfxVolume)) / 100 * 0.5 : 0, t, 0.015);
         exploreLayer.gain.setTargetAtTime(scene === 'explore' ? 0.8 : 0.38, t, 0.12);
         combatLayer.gain.setTargetAtTime(scene === 'explore' ? 0 : 0.65, t, 0.08);
         bossLayer.gain.setTargetAtTime(scene === 'boss' ? 0.8 : 0, t, 0.06);

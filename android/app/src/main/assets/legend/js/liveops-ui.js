@@ -29,14 +29,15 @@
     }
     function panelMore() {
       const groups = [
-        ['成长', ['enhance', 'map', 'artifacts', 'mounts']],
+        ['成长', ['story', 'enhance', 'map', 'artifacts', 'mounts']],
         ['福利', ['daily', 'seven', 'month', 'shop']],
         ['世界', ['worldboss', 'rank', 'ai', 'siege', 'ach']],
         ['系统', ['settings', 'servers']]
       ];
       return `<div class="more-groups">${groups.map(([name, ids]) => `<section><h3 class="sec-title">${name}</h3><div class="more-grid">${ids.map((id) => {
         const titles = Object.assign({}, ctx.baseTitles, TITLES);
-        return `<button class="btn more-entry" data-open="${id}">${icon(id)}<span>${titles[id]}</span></button>`;
+        const label = id === 'story' ? '主线任务' : titles[id];
+        return `<button class="btn more-entry" data-open="${id}">${icon(id)}<span>${label}</span></button>`;
       }).join('')}</div></section>`).join('')}</div>`;
     }
     function productCard(p) {
@@ -95,7 +96,12 @@
       if (a.id === 'merchant') {
         body += `<div class="row"><span>连续未遇</span><b>${ac.merchantMiss}/6</b></div><div class="row"><span>活动材料</span><b>${ac.materials.activity}</b></div>${LIVE.MERCHANT_EXCHANGES.map((e) => `<div class="list-item"><div class="li-main"><div class="li-name">${e.name}</div><div class="li-desc">${e.cost} 材料 · 已兑换 ${ac.exchanges[e.id] || 0}/${e.limit}</div></div><button class="btn small" data-act="live-exchange" data-arg="${e.id}">兑换</button></div>`).join('')}`;
       } else if (a.id === 'demon') {
-        body += `<div class="wheel-stage demon-wheel"><b>${ac.demonPity}</b><span>/ 200 未中</span><small>任意一件 0.1% · 第 201 抽必得未拥有部位</small></div><div class="row"><span>魔神铸片</span><b>${ac.materials.demonShard}</b></div><div class="grid-3">${Array.from({ length: 6 }, (_, i) => `<button class="btn" data-act="live-demon-exchange" data-arg="${i}"${s.artifacts.pieces[`demon-${i}`] ? ' disabled' : ''}>${s.artifacts.pieces[`demon-${i}`] ? '已拥有' : `80 铸片换 ${i + 1} 号位`}</button>`).join('')}</div>`;
+        const last = (ac.demonHistory || []).slice(-1)[0];
+        const lastText = !last ? '尚无抽取记录' : last.result === 'miss'
+          ? `未命中 · 魔神铸片 +${last.shards} · 第 ${last.pity} 抽`
+          : last.result === 'duplicate' ? `重复 ${last.name} · 魔神铸片 +${last.shards}` : `抽中 ${last.name}，已装进神器系统`;
+        const recent = (ac.demonHistory || []).slice(-5).reverse().map((h) => h.result === 'miss' ? `未命中+${h.shards}片` : h.result === 'duplicate' ? `重复+${h.shards}片` : h.name).join('、');
+        body += `<div class="wheel-stage demon-wheel"><b>${ac.demonPity}</b><span>/ 200 未中</span><small>任意一件 0.1% · 第 201 抽必得未拥有部位</small></div><div class="row"><span>上次抽取</span><b>${esc(lastText)}</b></div><div class="row"><span>魔神铸片</span><b>${ac.materials.demonShard}</b></div><p class="muted">未命中也获得 1 魔神铸片；重复部件转 20 铸片；80 铸片可指定兑换。最近记录：${esc(recent || '暂无')}</p><div class="grid-3">${Array.from({ length: 6 }, (_, i) => `<button class="btn" data-act="live-demon-exchange" data-arg="${i}"${s.artifacts.pieces[`demon-${i}`] ? ' disabled' : ''}>${s.artifacts.pieces[`demon-${i}`] ? '已拥有' : `80 铸片换 ${i + 1} 号位`}</button>`).join('')}</div>`;
       } else {
         const key = a.id === 'sword' ? 'swordDust' : 'armorPlate'; const repaired = a.id === 'sword' ? s.artifacts.sword.repaired : s.artifacts.savior.repaired;
         body += `<div class="row"><span>窗内 Boss 积分</span><b>${ac.points[a.id]}/300</b></div><div class="row"><span>${a.id === 'sword' ? '剑尘' : '甲片'}</span><b>${ac.materials[key]}/120</b></div><p class="muted">50/150/300 分分别发 5/10/15 材料，窗内自动防重入账；修复后剩余材料保留。</p><button class="btn" data-act="live-repair" data-arg="${a.id}"${repaired ? ' disabled' : ''}>${repaired ? '已修复' : '使用 120 材料修复'}</button>`;
@@ -163,12 +169,19 @@
         ${current ? (() => { const home = LIVE.HOMES.find((h) => h.id === current); return `<div class="card"><h3>当前：${home.name}</h3><div class="panel-actions"><button class="btn primary" data-act="live-home-rest">床休息并回满 HP/MP</button><button class="btn" data-act="live-home-leave">离开并返回原门口</button><button class="btn" data-act="live-story-action" data-arg="activateAnchor">激活生息锚点</button><button class="btn" data-act="live-story-action" data-arg="preserveAnchor">保留居民锚点</button></div><h3 class="sec-title">展示引用</h3><select id="home-display-ref">${options.join('')}</select><p class="muted">装备架仅接受装备；神器展台仅接受已拥有神器。所有容量均可独立使用。</p>${slots(home, 'racks')}${slots(home, 'displays')}</div>`; })() : '<p class="muted">尚未进入住宅。主城东南三个门外入口均可交互。</p>'}`;
     }
     function panelStory() {
-      const s = save(); const status = LO.storyStatus(s);
-      if (status.complete) return `<div class="relic-stage"><div><h3>城市危机完整结束</h3><p>${esc(LIVE.STORY_CHAPTERS[9].text)}</p><p>另一座熄灯城市发来短讯，作为续章钩子。</p></div>${icon('artifact')}</div><p class="muted">${esc(LIVE.PROLOGUE)}</p>`;
-      const ch = status.chapter;
-      const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${key}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
-      const actions = Object.entries(status.actions).map(([key, done]) => `<div class="row"><span>${esc(ch.actionNames[key] || key)}</span>${done ? '<b class="tag ok">已完成</b>' : key === 'saviorRevive' ? '<span class="tag warn">需真实战斗复活</span>' : key === 'enterHome' ? '<button class="btn small" data-open="housing">前往住宅</button>' : `<button class="btn small" data-act="live-story-action" data-arg="${key}">执行</button>`}</div>`).join('');
-      return `<div class="story-progress">主线 ${ch.id}/10 · ${s.reborn} 转</div><article class="story-chapter"><p class="eyebrow">ORIGINAL CITY PROTOCOL</p><h3>第 ${ch.id} 章 · ${ch.title}</h3><p>${esc(ch.text)}</p><blockquote>${esc(ch.quote)}</blockquote><div class="grid-2"><div class="card"><h3 class="sec-title">战斗目标</h3>${kills || '<p class="muted">无普通击杀目标</p>'}${ch.reborn ? `<div class="row"><span>转生要求</span><b>${s.reborn}/${ch.reborn}</b></div>` : ''}<button class="btn" data-act="live-story-go">前往当前战斗目标</button></div><div class="card"><h3 class="sec-title">选择与行动</h3>${actions || '<p class="muted">完成战斗目标即可继续</p>'}</div></div><div class="card"><h3 class="sec-title">章节奖励</h3><p>${esc(ch.reward)}</p></div><div class="panel-actions"><button class="btn primary" data-act="live-story-complete"${status.done ? '' : ' disabled'}>${status.done ? '完成本章并领取奖励' : '章节目标尚未全部完成'}</button></div></article><details class="story-card"><summary>序章 · 被重新选择的人</summary><p>${esc(LIVE.PROLOGUE)}</p></details>`;
+      const s = save(); const status = LO.storyStatus(s); const rq = LO.rebornStoryStatus(s);
+      const rebornQuest = rq.complete
+        ? `<section class="story-chapter"><p class="eyebrow">SKYBOUND REBIRTH</p><h3>轮回主线 · 十转完成</h3><p>十次轮回都已写进天穹协约。新的执行者会从这里读到同一句话：回来，不是为了成为主宰。</p><blockquote>${esc(rq.step.quote)}</blockquote></section>`
+        : `<section class="story-chapter"><p class="eyebrow">SKYBOUND REBIRTH</p><h3>轮回主线 · 第 ${rq.reborn} 转「${esc(rq.step.title)}」</h3><p>${esc(rq.step.text)}</p><blockquote>${esc(rq.step.quote)}</blockquote><div class="card"><h3 class="sec-title">本轮任务目标</h3>${rq.objectives.map((o) => `<div class="row"><span>${esc(o.label)}</span><b>${Math.floor(o.value)}/${o.target}</b></div>`).join('')}<p class="muted">轮回主线只要求当前转生的真实条件，不再依赖限时活动任务；完成后在转生界面交差。</p><div class="panel-actions"><button class="btn primary" data-open="reborn">${rq.done ? '完成轮回主线并转生' : '查看转生条件'}</button></div></div></section>`;
+      const chapter = status.complete
+        ? `<div class="relic-stage"><div><h3>城市危机完整结束</h3><p>${esc(LIVE.STORY_CHAPTERS[9].text)}</p><p>另一座熄灯城市发来短讯，作为续章钩子。</p></div>${icon('artifact')}</div>`
+        : (() => {
+          const ch = status.chapter;
+          const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${key}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
+          const actions = Object.entries(status.actions).map(([key, done]) => `<div class="row"><span>${esc(ch.actionNames[key] || key)}</span>${done ? '<b class="tag ok">已完成</b>' : key === 'saviorRevive' ? '<span class="tag warn">需真实战斗复活</span>' : key === 'enterHome' ? '<button class="btn small" data-open="housing">前往住宅</button>' : `<button class="btn small" data-act="live-story-action" data-arg="${key}">执行</button>`}</div>`).join('');
+          return `<div class="story-progress">主线 ${ch.id}/10 · ${s.reborn} 转</div><article class="story-chapter"><p class="eyebrow">ORIGINAL CITY PROTOCOL</p><h3>第 ${ch.id} 章 · ${ch.title}</h3><p>${esc(ch.text)}</p><blockquote>${esc(ch.quote)}</blockquote><div class="grid-2"><div class="card"><h3 class="sec-title">战斗目标</h3>${kills || '<p class="muted">无普通击杀目标</p>'}${ch.reborn ? `<div class="row"><span>转生要求</span><b>${s.reborn}/${ch.reborn}</b></div>` : ''}<button class="btn" data-act="live-story-go">前往当前战斗目标</button></div><div class="card"><h3 class="sec-title">选择与行动</h3>${actions || '<p class="muted">完成战斗目标即可继续</p>'}</div></div><div class="card"><h3 class="sec-title">章节奖励</h3><p>${esc(ch.reward)}</p></div><div class="panel-actions"><button class="btn primary" data-act="live-story-complete"${status.done ? '' : ' disabled'}>${status.done ? '完成本章并领取奖励' : '章节目标尚未全部完成'}</button></div></article>`;
+        })();
+      return `${rebornQuest}${chapter}<details class="story-card"><summary>序章 · 被重新选择的人</summary><p>${esc(LIVE.PROLOGUE)}</p></details>`;
     }
     function panelGun() {
       const s = save(); const guns = s.bag.filter((it) => it.gun);
@@ -217,7 +230,15 @@
             if (res.ok) ctx.closeAll();
             result(res, '已进入真实活动战场，击败目标后结算');
           } else {
-            result(LO.activityAction(s, arg, { now: now() }), (r) => r.hit ? r.duplicate ? '重复部件转为 20 魔神铸片' : `获得 ${r.name}` : r.found === false ? `未遇商人，第 ${7 - r.miss} 次后保底` : '探索奖励已入账');
+            result(LO.activityAction(s, arg, { now: now() }), (r) => {
+              if (arg === 'demon') {
+                if (r.hit && r.duplicate) return `重复 ${r.name || '魔神部件'}：转为 ${r.shards} 魔神铸片`;
+                if (r.hit) return `抽中魔神部件：${r.name}，已装进神器系统`;
+                return `未命中：魔神铸片 +${r.shards}，第 ${r.pity} 抽`;
+              }
+              if (r.hit) return r.duplicate ? '重复部件转为 20 魔神铸片' : `获得 ${r.name}`;
+              return r.found === false ? `未遇商人，第 ${7 - r.miss} 次后保底` : '探索奖励已入账';
+            });
           }
           return true;
         }
