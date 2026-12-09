@@ -1458,3 +1458,51 @@ test('住宅内不显示其它玩家，相机严格以角色为中心', () => {
   assert.ok(Math.abs((cam.x + cam.w / 2) - p.x) < 0.001, '角色始终位于画面水平中心');
   assert.ok(Math.abs((cam.y + cam.h / 2) - p.y) < 0.001, '角色始终位于画面垂直中心');
 });
+
+/* ───────────────────────── 召唤兽 / 怪物 / 角色重绘 ───────────────────────── */
+
+test('召唤兽拥有独立高阶造型与转生阶数细节', () => {
+  const art = read('renderer/legend/js/art.js');
+  for (const name of ['drawSummonAura', 'drawSpiritBeast', 'drawBoneWarden', 'glowEye', 'grad', 'radialGrad']) {
+    assert.ok(art.includes(`function ${name}(`), `缺少 ${name} 绘制函数`);
+  }
+  assert.ok(art.includes("s.kind === 'skeleton'"), '骨架系应走骸骨战将绘制');
+  assert.ok(art.includes('Math.min(5, rank + 1)'), '阶数应驱动尾数与符文数量');
+  assert.ok(art.includes('cls: p.cls'), '角色绘制应传入职业以生成职业化造型');
+});
+
+test('召唤兽 / 八类怪物 / 三职业均可无异常绘制', () => {
+  loadRenderer();
+  const art = globalThis.LG.art;
+  for (const rank of [1, 3, 5]) {
+    for (const kind of ['spirit', 'skeleton']) {
+      assert.doesNotThrow(
+        () => art.drawSummon(fakeCtx(), { x: 100, y: 100, kind, rank, face: 1, hit: false }, 1.2),
+        `${kind} ${rank} 转绘制异常`
+      );
+    }
+  }
+  for (const shape of ['flyer', 'undead', 'insect', 'golem', 'caster', 'dragon', 'demon', 'beast']) {
+    assert.doesNotThrow(
+      () => art.drawMonsterShape(fakeCtx(), {
+        x: 100, y: 100, shape, color: '#7d8c3a', size: 1.2, face: -1, t: 1.3, hit: true, elite: true
+      }),
+      `${shape} 绘制异常`
+    );
+  }
+  for (const cls of ['warrior', 'mage', 'taoist']) {
+    assert.doesNotThrow(
+      () => art.drawHumanoid(fakeCtx(), {
+        x: 100, y: 100, color: '#ff7a59', accent: '#ffd166', weapon: 'sword', cls,
+        face: 1, walk: 0.4, fashion: { armor: 'dark-armor', wings: 'dark-wings', head: 'frost-crown' }
+      }),
+      `${cls} 绘制异常`
+    );
+  }
+  assert.doesNotThrow(
+    () => art.drawPlayer(fakeCtx(), {
+      x: 100, y: 100, cls: 'mage', rank: 4, face: 1, walk: 0.5, swing: 0.2, weapon: 'staff', fashion: {}
+    }, 1.2),
+    '玩家整体绘制异常'
+  );
+});

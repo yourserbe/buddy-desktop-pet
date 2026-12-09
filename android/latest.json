@@ -1,14 +1,14 @@
 {
-  "versionCode": 10,
-  "versionName": "1.7.0",
-  "apkName": "JinHuoJiYuan-1.7.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.7.0-release.apk",
-  "sha256": "c789e17692849ebd39da8b9dd5b04d70bec4dbe29cff279adfec3c10e3dde046",
-  "size": 2079232,
+  "versionCode": 11,
+  "versionName": "1.8.0",
+  "apkName": "JinHuoJiYuan-1.8.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.8.0-release.apk",
+  "sha256": "2881be6b323a8ab37c172a34424b1de9ec71015fd5603563bcdb6642bacbbbce",
+  "size": 2100972,
   "publishedAt": "2026-12-09",
   "notes": [
-    "美术全面升级：角色渐变立体、精英辉光、分层地表与漂浮微光，住宅重做内饰与十款可购买装饰",
-    "地图其他玩家可点击锁定挑战（V键/挑战按钮），击败掉装备并写入世界频道；住宅不再出现其他玩家",
-    "视角严格以角色为中心；全音量上调；修复第八章暗巷枪商循环依赖，发现即可解锁购买与采购额度"
+    "召唤兽重绘：灵狐战魂与骸骨战将拥有独立高阶造型，转生阶数提升尾数、冠饰与符文",
+    "八类怪物与三职业角色重绘：分层材质、发光眼、职业盔甲与武器高光",
+    "同步桌面端 v5.1.0 美术升级"
   ]
 }
