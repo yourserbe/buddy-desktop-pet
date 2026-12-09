@@ -388,3 +388,78 @@ test('每日首次免费行动每活动每窗最多 7 次，返场只消耗共�
   assert.equal(s.activities.free.merchant, 0); assert.equal(LO.dailyActionCount(s.activities, 'merchant'), 7);
   assert.equal(s.activities.exchanges.stone, 2, '返场不重置兑换库存');
 });
+
+test('七日盲盒明确返回中文奖励并保留最近记录，旧存档兼容', () => {
+  const s = hero(ts(2026, 2, 2));
+  s.newcomer.tickets = 3;
+  const first = LO.drawNewcomer(s, { now: ts(2026, 2, 2), random: () => 0.2 });
+  assert.equal(first.ok, true);
+  assert.ok(first.label && first.label.includes('金币'), first.label);
+  assert.equal(s.newcomer.history.length, 1);
+  assert.equal(s.newcomer.history[0].label, first.label);
+  s.newcomer.tickets = 2;
+  const second = LO.drawNewcomer(s, { now: ts(2026, 2, 2), random: () => 0.9 });
+  assert.equal(second.history.length, 2);
+  assert.ok(second.label.includes('灵食') || second.label.includes('元宝'));
+  const old = hero(ts(2026, 2, 2));
+  delete old.newcomer.history;
+  LO.normalizeInto(old, old, ts(2026, 2, 2));
+  assert.deepEqual(old.newcomer.history, []);
+});
+
+test('世界聊天可写入、AI 自动发言、玩家发言得到回应且读档保留', () => {
+  const s = hero(ts(2026, 3, 2));
+  const now = ts(2026, 3, 2);
+  LO.pushChat(s, { kind: 'system', name: '系统', text: '进入地图：深渊魔域' }, { now });
+  assert.equal(LO.chatMessages(s).length, 1);
+  const auto = LO.tickChat(s, { now, random: () => 0.3 });
+  assert.equal(auto.ok, true);
+  assert.equal(auto.entry.kind, 'ai');
+  assert.ok(LIVE.WORLD_LINES.includes(auto.entry.text));
+  assert.equal(LO.tickChat(s, { now: now + 1000, random: () => 0.3 }).ok, false, 'AI 发言有节奏不会刷屏');
+  const sent = LO.sendChat(s, '有人一起打世界 Boss 吗', { now: now + 40000, random: () => 0.2 });
+  assert.equal(sent.ok, true);
+  assert.equal(sent.entries[0].kind, 'player');
+  assert.equal(sent.entries[1].kind, 'ai');
+  assert.equal(LO.sendChat(s, '   ', { now: now + 40000 }).ok, false);
+  const restored = LO.defaults(now);
+  LO.normalizeInto(restored, JSON.parse(JSON.stringify(s)), now);
+  assert.ok(LO.chatMessages(restored).length >= 4);
+});
+
+test('钻石时装购买真实扣钻、穿衣改变属性、可反复穿脱且读档保留', () => {
+  const s = hero(ts(2026, 4, 2));
+  s.diamonds = 100000;
+  const before = L.computeStats(s);
+  const armor = LO.buyFashion(s, 'dark-armor', { now: ts(2026, 4, 2) });
+  assert.equal(armor.ok, true);
+  assert.equal(s.diamonds, 70000);
+  assert.equal(s.fashion.equipped.armor, 'dark-armor');
+  const withArmor = L.computeStats(s);
+  assert.equal(withArmor.hp - before.hp, 1800);
+  assert.equal(withArmor.dmgRed - before.dmgRed, 12);
+  const wings = LO.buyFashion(s, 'dark-wings', { now: ts(2026, 4, 2) });
+  assert.equal(wings.ok, true);
+  assert.equal(s.diamonds, 20000);
+  assert.equal(L.computeStats(s).atk - before.atk, 260 + 380);
+  assert.equal(LO.buyFashion(s, 'night-blade', { now: ts(2026, 4, 2) }).ok, false, '钻石不足不能购买');
+  assert.equal(LO.toggleFashion(s, 'dark-wings', { now: ts(2026, 4, 2) }).equipped, false);
+  assert.equal(L.computeStats(s).atk - before.atk, 260);
+  assert.equal(LO.toggleFashion(s, 'dark-wings', { now: ts(2026, 4, 2) }).equipped, true);
+  s.diamonds = 100000;
+  assert.equal(LO.buyFashion(s, 'night-blade', { now: ts(2026, 4, 2) }).ok, true);
+  const restored = hero(ts(2026, 4, 2));
+  LO.normalizeInto(restored, JSON.parse(JSON.stringify(s)), ts(2026, 4, 2));
+  assert.deepEqual(restored.fashion.equipped, s.fashion.equipped);
+  assert.deepEqual(LO.fashionStats(restored), LO.fashionStats(s));
+});
+
+test('敌对 AI 挑战有冷却且按概率出现', () => {
+  const s = hero(ts(2026, 5, 2));
+  const now = ts(2026, 5, 2);
+  const first = LO.rivalEncounter(s, { now, random: () => 0.2 });
+  assert.equal(first.ok, true);
+  assert.ok(first.actor && first.actor.name);
+  assert.equal(LO.rivalEncounter(s, { now: now + 1000, random: () => 0.2 }).ok, false, '挑战有冷却');
+  assert.equal(LO.rivalEncounter(s, { now: now + 600000, random: () => 0.9 }).ok, false, '概率不中不会出现');
+});

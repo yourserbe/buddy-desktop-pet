@@ -273,6 +273,7 @@
     const s = o.scale || 1;
     const bob = Math.sin((o.walk || 0) * 10) * 2;
     const face = o.face || 1;
+    const fashion = o.fashion || {};
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(face * s, s);
@@ -282,13 +283,34 @@
     ctx.beginPath();
     ctx.ellipse(0, 16, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
+    // 黑天神之翼：在身体后方展开，随朝向翻转
+    if (fashion.wings === 'dark-wings') {
+      ctx.save();
+      ctx.strokeStyle = '#6d28d9';
+      ctx.lineWidth = 1.2;
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.scale(dir, 1);
+        ctx.fillStyle = '#0b0810';
+        ctx.beginPath();
+        ctx.moveTo(6, -10 + bob);
+        ctx.quadraticCurveTo(28, -34 + bob, 38, -12 + bob);
+        ctx.quadraticCurveTo(30, -14 + bob, 26, 2 + bob);
+        ctx.quadraticCurveTo(22, -6 + bob, 17, 10 + bob);
+        ctx.quadraticCurveTo(13, -2 + bob, 6, 6 + bob);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     // 腿
     const legOff = Math.sin((o.walk || 0) * 10) * 4;
     ctx.fillStyle = '#2b2f3a';
     ctx.fillRect(-7, 6 + (legOff > 0 ? 0 : legOff * 0.4), 5, 10);
     ctx.fillRect(2, 6 + (legOff < 0 ? 0 : -legOff * 0.4), 5, 10);
     // 披风
-    ctx.fillStyle = o.accent || '#ffffff';
+    ctx.fillStyle = fashion.cloak === 'ember-cloak' ? '#7a1f1f' : (o.accent || '#ffffff');
     ctx.globalAlpha *= 0.75;
     ctx.beginPath();
     ctx.moveTo(-9, -8 + bob);
@@ -298,9 +320,20 @@
     ctx.fill();
     ctx.globalAlpha = o.dead ? 0.45 : 1;
     // 躯干
-    ctx.fillStyle = o.color || '#ff7a59';
+    ctx.fillStyle = fashion.armor === 'dark-armor' ? '#14101c' : (o.color || '#ff7a59');
     roundRect(ctx, -9, -10 + bob, 18, 18, 5);
     ctx.fill();
+    // 黑暗神·铠甲的肩甲与胸甲纹路
+    if (fashion.armor === 'dark-armor') {
+      ctx.fillStyle = '#241735';
+      roundRect(ctx, -12, -13 + bob, 8, 9, 3); ctx.fill();
+      roundRect(ctx, 4, -13 + bob, 8, 9, 3); ctx.fill();
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-12, -13 + bob, 8, 2);
+      ctx.fillRect(4, -13 + bob, 8, 2);
+      ctx.strokeStyle = '#6d28d9'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, -7 + bob); ctx.lineTo(0, 3 + bob); ctx.stroke();
+    }
     // 腰带
     ctx.fillStyle = '#1f232d';
     ctx.fillRect(-9, 2 + bob, 18, 3);
@@ -309,19 +342,32 @@
     ctx.beginPath();
     ctx.arc(0, -17 + bob, 7, 0, Math.PI * 2);
     ctx.fill();
-    // 头发 / 头饰
-    ctx.fillStyle = o.hair || '#3a2b22';
+    // 头发 / 头盔
+    ctx.fillStyle = fashion.armor === 'dark-armor' ? '#1c1330' : (o.hair || '#3a2b22');
     ctx.beginPath();
     ctx.arc(0, -19 + bob, 7.4, Math.PI, Math.PI * 2);
     ctx.fill();
+    if (fashion.armor === 'dark-armor') {
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-4, -22 + bob, 8, 2);
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(-6, -17 + bob, 12, 2);
+    }
+    // 霜穹王冠
+    if (fashion.head === 'frost-crown') {
+      ctx.fillStyle = '#b9e2ff';
+      ctx.beginPath();
+      ctx.moveTo(-8, -22 + bob); ctx.lineTo(-5, -29 + bob); ctx.lineTo(0, -24 + bob);
+      ctx.lineTo(5, -29 + bob); ctx.lineTo(8, -22 + bob); ctx.closePath(); ctx.fill();
+    }
     // 手臂 + 武器
     const swing = o.swing || 0;
     ctx.save();
     ctx.translate(8, -6 + bob);
     ctx.rotate(-0.5 + swing * 1.9);
-    ctx.fillStyle = o.color || '#ff7a59';
+    ctx.fillStyle = fashion.armor === 'dark-armor' ? '#1c1330' : (o.color || '#ff7a59');
     ctx.fillRect(-2, 0, 4, 10);
-    drawWeapon(ctx, o.weapon || 'sword', o.accent);
+    drawWeapon(ctx, fashion.weapon === 'night-blade' ? 'darkblade' : (o.weapon || 'sword'), o.accent);
     ctx.restore();
     ctx.restore();
   }
@@ -346,6 +392,16 @@
       ctx.fillRect(-4, -18, 8, 10);
       ctx.fillStyle = '#c0392b';
       ctx.fillRect(-2, -16, 4, 2);
+    } else if (kind === 'darkblade') {
+      ctx.fillStyle = '#0e0b14';
+      ctx.fillRect(-2.5, -27, 5, 33);
+      ctx.fillStyle = '#7c3aed';
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -27); ctx.lineTo(2.5, -27); ctx.lineTo(0, -35); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(-4, -3, 8, 3);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-1, -23, 2, 16);
     } else {
       ctx.fillStyle = '#dfe6f2';
       ctx.beginPath();
@@ -381,7 +437,8 @@
     ctx.restore();
     drawHumanoid(ctx, {
       x: p.x, y: p.y, color: cls.color, accent: cls.accent, face: p.face,
-      walk: p.walk, swing: p.swing, weapon: p.weapon, dead: p.dead
+      walk: p.walk, swing: p.swing, weapon: p.weapon, dead: p.dead,
+      fashion: p.fashion
     });
     // 增益光环
     if (p.buffs && p.buffs.length) {

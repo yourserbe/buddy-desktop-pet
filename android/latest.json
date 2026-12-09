@@ -1,14 +1,14 @@
 {
-  "versionCode": 7,
-  "versionName": "1.4.0",
-  "apkName": "JinHuoJiYuan-1.4.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.4.0-release.apk",
-  "sha256": "f7563b894a8dba2432d82b836445e671f0d010b4252e7aade1dffa28fd051cd1",
-  "size": 1990640,
+  "versionCode": 8,
+  "versionName": "1.5.0",
+  "apkName": "JinHuoJiYuan-1.5.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.5.0-release.apk",
+  "sha256": "4e1556a00579dd7f5bf796908d52044b7db4abd700ca966d0a58486b7065499f",
+  "size": 2014988,
   "publishedAt": "2026-12-09",
   "notes": [
-    "轮回十图：1-10 转各一张专属地图，独立主题、怪物与首领逐层递进",
-    "地图面板按历练之地/轮回十图/特殊战场分组，显示 N 转门槛与解锁进度",
-    "转生后保留轮回权限可直接进入高转地图，挂机收益随地图提升"
+    "钻石时装：黑暗神铠甲/黑天神之翼/夜神裁决等五套外观，购买即穿上且真实改变角色形象与属性",
+    "世界聊天可展开全部消息，AI 侠客自发发言并回应玩家；点击左侧日志即可打开",
+    "敌对 AI 主动挑战，击败掉其装备，战败也掉一件可拾回；盲盒明确显示抽到的奖励"
   ]
 }

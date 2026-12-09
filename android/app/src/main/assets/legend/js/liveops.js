@@ -33,7 +33,7 @@
   function localTime(y, m, d, hh, mm) { return new Date(y, m, d, hh, mm, 0, 0).getTime(); }
   function freshAI(now) {
     return {
-      lastAt: now, globalDialogueAt: 0, nextEncounterAt: 0,
+      lastAt: now, globalDialogueAt: 0, nextEncounterAt: 0, nextRivalAt: 0,
       actors: LIVE.AI_NAMES.map((name, i) => ({ id: `ai-${i + 1}`, name, journey: 1 + i * 3, power: 10 + i * 5, dialogues: {} })).concat([
         { id: 'whale', name: '天穹首富', journey: 1000, power: 10000, whale: true, dialogues: {} }
       ])
@@ -45,7 +45,8 @@
       membership: { expiresAt: 0, lastClaim: '' },
       newcomer: {
         loginDays: [], claimed: {}, day: '', tickets: 0, footprints: 0, draws: 0,
-        killCounter: 0, mapToday: 0, mapIds: [], bossScore: 0, bossClaims: {}, cruise: false
+        killCounter: 0, mapToday: 0, mapIds: [], bossScore: 0, bossClaims: {}, cruise: false,
+        history: []
       },
       activities: {
         month: '', materials: { activity: 0, demonShard: 0, swordDust: 0, armorPlate: 0 },
@@ -59,6 +60,8 @@
       },
       worldBoss: { events: {}, receipts: {} },
       ai: freshAI(now),
+      chat: { messages: [], nextAt: 0 },
+      fashion: { owned: {}, equipped: {} },
       pets: { owned: {}, food: 0, dry: 0 },
       housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null },
       gun: { unlocked: false, owned: false, kills: 0 },
@@ -105,7 +108,11 @@
       claimed: boolMap(nc.claimed), day: String(nc.day || '').slice(0, 10), tickets: integer(nc.tickets, 0, 0, 9999),
       footprints: integer(nc.footprints, 0, 0, 99999), draws: integer(nc.draws, 0, 0, 99999), killCounter: integer(nc.killCounter, 0, 0, 99999),
       mapToday: integer(nc.mapToday, 0, 0, 5), mapIds: Array.isArray(nc.mapIds) ? nc.mapIds.map(String).slice(0, 30) : [],
-      bossScore: integer(nc.bossScore, 0, 0, 9999), bossClaims: boolMap(nc.bossClaims), cruise: Boolean(nc.cruise)
+      bossScore: integer(nc.bossScore, 0, 0, 9999), bossClaims: boolMap(nc.bossClaims), cruise: Boolean(nc.cruise),
+      history: (Array.isArray(nc.history) ? nc.history : []).slice(-8).map((h) => ({
+        label: String(h && h.label || '盲盒奖励').slice(0, 60),
+        pet: Boolean(h && h.pet), at: integer(h && h.at, 0, 0, Number.MAX_SAFE_INTEGER)
+      }))
     };
     const ac = safeObject(src.activities);
     save.activities = {
@@ -156,6 +163,7 @@
     save.ai.lastAt = integer(ai.lastAt, now || Date.now(), 0, Number.MAX_SAFE_INTEGER);
     save.ai.globalDialogueAt = integer(ai.globalDialogueAt, 0, 0, Number.MAX_SAFE_INTEGER);
     save.ai.nextEncounterAt = integer(ai.nextEncounterAt, 0, 0, Number.MAX_SAFE_INTEGER);
+    save.ai.nextRivalAt = integer(ai.nextRivalAt, 0, 0, Number.MAX_SAFE_INTEGER);
     if (Array.isArray(ai.actors)) {
       for (const actor of save.ai.actors) {
         const old = ai.actors.find((a) => a && a.id === actor.id);
@@ -165,6 +173,23 @@
         actor.dialogues = {};
         for (const k of Object.keys(safeObject(old.dialogues))) actor.dialogues[k] = integer(old.dialogues[k], 0, 0, Number.MAX_SAFE_INTEGER);
       }
+    }
+    const chat = safeObject(src.chat);
+    save.chat = {
+      nextAt: integer(chat.nextAt, 0, 0, Number.MAX_SAFE_INTEGER),
+      messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-60).map((m) => ({
+        kind: ['system', 'player', 'ai', 'rival', 'notice'].includes(m && m.kind) ? m.kind : 'system',
+        name: String(m && m.name || '系统').slice(0, 12),
+        text: String(m && m.text || '').slice(0, 140),
+        at: integer(m && m.at, 0, 0, Number.MAX_SAFE_INTEGER)
+      })).filter((m) => m.text)
+    };
+    const fs = safeObject(src.fashion);
+    save.fashion = { owned: boolMap(fs.owned, LIVE.FASHIONS.map((f) => f.id)), equipped: {} };
+    for (const slot of LIVE.FASHION_SLOTS) {
+      const id = String(safeObject(fs.equipped)[slot.id] || '');
+      const piece = LIVE.FASHIONS.find((f) => f.id === id && f.slot === slot.id);
+      if (piece && save.fashion.owned[piece.id]) save.fashion.equipped[slot.id] = piece.id;
     }
     const pe = safeObject(src.pets);
     save.pets = { owned: {}, food: integer(pe.food, 0, 0, 1e9), dry: integer(pe.dry, 0, 0, 600) };
@@ -250,6 +275,18 @@
     nc.claimed[key] = true; nc.tickets += 1; grant(save, { gold: 1500 * day, stone: day });
     return { ok: true, tickets: 1 };
   }
+  function rewardLabel(rewards) {
+    if (!rewards) return '空奖励';
+    if (rewards.pet) {
+      const pet = LIVE.PETS.find((p) => p.id === rewards.pet);
+      return `${pet ? pet.name : rewards.pet}（坐骑已解锁）`;
+    }
+    const parts = [];
+    if (rewards.gold) parts.push(`金币 ${rewards.gold}`);
+    if (rewards.stone) parts.push(`元宝 ${rewards.stone}`);
+    if (rewards.petFood) parts.push(`灵食 ${rewards.petFood}`);
+    return parts.join(' · ') || '空奖励';
+  }
   function drawNewcomer(save, opts) {
     ensureSave(save, opts); const nc = save.newcomer; const r = randomOf(opts);
     if (nc.tickets > 0) nc.tickets -= 1;
@@ -262,7 +299,9 @@
     if (pet) save.pets.owned[pet] = { level: 1 };
     const rewards = pet ? { pet } : (r() < 0.34 ? { gold: 3000 + nc.draws * 100 } : (r() < 0.5 ? { stone: 3 } : { petFood: 2 }));
     grant(save, rewards);
-    return { ok: true, pet, rewards, pity: Math.max(0, 24 - nc.draws) };
+    const label = rewardLabel(rewards);
+    nc.history = (nc.history || []).concat([{ label, pet: Boolean(pet), at: nowOf(opts) }]).slice(-8);
+    return { ok: true, pet, rewards, label, history: nc.history.slice(), pity: Math.max(0, 24 - nc.draws) };
   }
   function onMapUnlocked(save, mapId, opts) {
     ensureSave(save, opts); const nc = save.newcomer;
@@ -607,6 +646,101 @@
     const i = Math.floor(randomOf(opts)() * 12) % 12; save.ai.nextEncounterAt = now + 1200000;
     return { ok: true, actor: save.ai.actors[i], attackRatio: 0.15, noRewards: true };
   }
+
+  /* ───────────── 世界聊天 ───────────── */
+  const CHAT_KINDS = ['system', 'player', 'ai', 'rival', 'notice'];
+  function pushChat(save, entry, opts) {
+    // 聊天是高频写入：只保证结构存在，绝不触发月度重置等存档副作用。
+    if (!save) return null;
+    const now = nowOf(opts);
+    const kind = CHAT_KINDS.includes(entry && entry.kind) ? entry.kind : 'system';
+    const text = String(entry && entry.text || '').trim().slice(0, 140);
+    if (!text) return null;
+    const msg = {
+      kind,
+      name: String(entry && entry.name || (kind === 'system' ? '系统' : '旅人')).slice(0, 12),
+      text, at: integer(entry && entry.at || now, 0, 0, Number.MAX_SAFE_INTEGER)
+    };
+    if (!save.chat) save.chat = { messages: [], nextAt: 0 };
+    save.chat.messages = (save.chat.messages || []).concat([msg]).slice(-60);
+    return msg;
+  }
+  function chatMessages(save) {
+    if (!save || !save.chat) return [];
+    return (save.chat.messages || []).slice();
+  }
+  function tickChat(save, opts) {
+    ensureSave(save, opts); const now = nowOf(opts); const r = randomOf(opts);
+    if (now < (save.chat.nextAt || 0)) return { ok: false, reason: '聊天冷却中' };
+    updateAI(save, opts);
+    const actors = save.ai.actors;
+    const actor = actors[Math.floor(r() * actors.length) % actors.length];
+    const lines = LIVE.WORLD_LINES;
+    const text = lines[Math.floor(r() * lines.length) % lines.length];
+    save.chat.nextAt = now + 18000 + Math.floor(r() * 16000);
+    const entry = pushChat(save, { kind: 'ai', name: actor.name, text }, opts);
+    return { ok: true, entry, actor };
+  }
+  function sendChat(save, text, opts) {
+    ensureSave(save, opts);
+    const clean = String(text == null ? '' : text).trim().slice(0, 80);
+    if (!clean) return { ok: false, reason: '请输入聊天内容' };
+    const mine = pushChat(save, { kind: 'player', name: String(save.name || '我').slice(0, 12), text: clean }, opts);
+    const entries = [mine];
+    const r = randomOf(opts);
+    if (r() < 0.65) {
+      const actors = save.ai.actors;
+      const actor = actors[Math.floor(r() * actors.length) % actors.length];
+      const replies = LIVE.AI_REPLIES;
+      entries.push(pushChat(save, { kind: 'ai', name: actor.name, text: replies[Math.floor(r() * replies.length) % replies.length] }, opts));
+    }
+    return { ok: true, entries };
+  }
+
+  /* ───────────── 钻石时装 ───────────── */
+  function fashionById(id) { return LIVE.FASHIONS.find((f) => f.id === id) || null; }
+  function buyFashion(save, id, opts) {
+    ensureSave(save, opts);
+    const f = fashionById(id);
+    if (!f) return { ok: false, reason: '这件时装不存在' };
+    if (save.fashion.owned[f.id]) return { ok: false, reason: '已经拥有这件时装' };
+    if ((save.diamonds || 0) < f.price) return { ok: false, reason: `钻石不足，需要 ${f.price} 钻石` };
+    save.diamonds -= f.price;
+    save.fashion.owned[f.id] = true;
+    save.fashion.equipped[f.slot] = f.id;
+    pushChat(save, { kind: 'notice', name: '系统', text: `${save.name || '你'} 购入了「${f.name}」，角色形象已更新。` }, opts);
+    return { ok: true, fashion: f, cost: f.price };
+  }
+  function toggleFashion(save, id, opts) {
+    ensureSave(save, opts);
+    const f = fashionById(id);
+    if (!f || !save.fashion.owned[f.id]) return { ok: false, reason: '尚未拥有这件时装' };
+    const wasOn = save.fashion.equipped[f.slot] === f.id;
+    save.fashion.equipped[f.slot] = wasOn ? null : f.id;
+    return { ok: true, fashion: f, equipped: !wasOn };
+  }
+  function fashionStats(save) {
+    const total = {};
+    if (!save || !save.fashion || !save.fashion.equipped) return total;
+    for (const id of Object.keys(save.fashion.equipped)) {
+      const f = fashionById(save.fashion.equipped[id]);
+      if (!f) continue;
+      for (const key of Object.keys(f.stats || {})) total[key] = (total[key] || 0) + f.stats[key];
+    }
+    return total;
+  }
+
+  /** 敌对 AI 挑战：进入野外时按冷却生成，会主动攻击并携带一件可掉落装备。 */
+  function rivalEncounter(save, opts) {
+    ensureSave(save, opts); const now = nowOf(opts); const r = randomOf(opts);
+    if (now < (save.ai.nextRivalAt || 0)) return { ok: false, reason: '挑战冷却中' };
+    if (r() >= 0.45) { save.ai.nextRivalAt = now + 90000; return { ok: false, reason: '本次未遇到挑战者' }; }
+    updateAI(save, opts);
+    const i = Math.floor(r() * 12) % 12;
+    const actor = save.ai.actors[i];
+    save.ai.nextRivalAt = now + 420000;
+    return { ok: true, actor, gearSlot: null };
+  }
   function rollPet(save, rank, opts) {
     const r = randomOf(opts); const chance = rank === 'boss' ? 0.03 : rank === 'elite' ? 0.005 : 0.0008;
     save.pets.dry += 1; let drop = save.pets.dry >= 600 || r() < chance;
@@ -814,7 +948,9 @@
     repairArtifact, pullStoneSword, rechargeSavior, trySaviorRevive,
     createOrder, confirmOrder, cancelOrder, claimMembership, productById,
     bossWindow, tickWorldBoss, recordWorldBossDamage, rankWorldBoss, settleWorldBoss,
-    updateAI, aiRankings, talkAI, encounterAI,
+    updateAI, aiRankings, talkAI, encounterAI, rivalEncounter,
+    pushChat, chatMessages, tickChat, sendChat,
+    fashionById, buyFashion, toggleFashion, fashionStats,
     rollPet, feedPet, mountSpeed,
     buyHome, enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
     currentChapter, storyAction, recordSaviorRevive, storyStatus, completeStory, onKill,

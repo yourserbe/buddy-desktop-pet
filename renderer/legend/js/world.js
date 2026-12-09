@@ -268,6 +268,11 @@
             W.aiAlly = { id: encounter.actor.id, name: encounter.actor.name, x: center.x + 45, y: center.y + 20, atkTimer: 0, face: 1, color: '#65d9d0', accent: '#d6b56d', weapon: 'sword', walk: 0 };
             emit('log', `【偶遇】本地模拟侠客 ${encounter.actor.name} 前来协战；不掉落、不分经验。`, 'system');
           }
+          // 敌对 AI 只在普通野外出现，不干扰限时活动挑战、主线事件与世界 Boss 战。
+          if (LO.rivalEncounter && !map.event && mapId !== 'worldboss') {
+            const rival = LO.rivalEncounter(save, { now: clock(), random: gameRandom });
+            if (rival.ok) spawnRival(rival);
+          }
         }
       }
       emit('mapChanged', mapId);
@@ -382,6 +387,34 @@
       return spawnMonster(L.pick(mobs), spot.x, spot.y, extra);
     }
 
+    /** 敌对 AI 侠客：复用怪物战斗流程，但按玩家战力缩放，身上带一件可掉落装备。 */
+    function spawnRival(encounter) {
+      const s = getSave();
+      const p = W.player;
+      if (!s || !p || !encounter || !encounter.ok || !encounter.actor) return null;
+      const actor = encounter.actor;
+      const spot = freeSpot(150);
+      const lv = Math.max(1, Math.min(200, (s.level || 1) + (actor.whale ? 12 : 2)));
+      const m = spawnMonster('knight', spot.x, spot.y, {
+        rival: true, rivalId: actor.id, rivalName: actor.name, rivalWhale: Boolean(actor.whale)
+      });
+      const hp = Math.max(160, Math.round(p.maxHp * (actor.whale ? 1.65 : 0.95)));
+      m.st = Object.assign({}, m.st, {
+        name: actor.name, lv, hp,
+        atk: Math.max(8, Math.round(p.stats.atk * (actor.whale ? 0.42 : 0.3))),
+        def: Math.max(2, Math.round(p.stats.def * 0.35)),
+        exp: Math.round((10 + lv * 6 + lv * lv * 0.12) * 1.6),
+        gold: Math.round(30 + lv * 8),
+        shape: 'humanoid', color: actor.whale ? '#ff4d6a' : '#b06bff',
+        size: actor.whale ? 1.35 : 1.12, speed: 132, range: 0,
+        rank: 'normal', boss: false
+      });
+      m.hp = m.maxHp = hp;
+      m.loot = L.makeItem(lv, { r: gameRandom, cls: s.cls, quality: actor.whale ? 4 : 2 });
+      emit('log', `【挑战】${actor.name} 找上门来，击败后可拾取他身上的装备。`, 'rival');
+      return m;
+    }
+
     function spawnBoss() {
       const bossId = W.map.boss;
       if (!bossId) return;
@@ -481,6 +514,13 @@
       m.dead = true;
       m.deadT = m.isBoss ? 1.2 : 0.6;
       m.hp = 0;
+      if (m.rival) {
+        if (m.loot) {
+          W.drops.push({ type: 'item', item: m.loot, x: m.x, y: m.y, t: 0 });
+          emit('log', `【挑战获胜】${m.rivalName} 掉下 ${m.loot.name}，装备已落在地上。`, 'drop');
+        }
+        emit('log', `【世界频道】你击败了挑战者 ${m.rivalName}。`, 'rival');
+      }
       const st = m.st;
       save.stats.kills = (save.stats.kills || 0) + 1;
       save.daily.kills = (save.daily.kills || 0) + 1;
@@ -566,6 +606,17 @@
         p.target = null;
         p.lock = null;
         p.moveTo = null;
+        if (from && from.rival) {
+          const slots = Object.keys(save.equip || {}).filter((k) => save.equip[k]);
+          if (slots.length) {
+            const slot = slots[Math.floor(gameRandom() * slots.length) % slots.length];
+            const item = save.equip[slot];
+            save.equip[slot] = null;
+            W.drops.push({ type: 'item', item, x: p.x, y: p.y, t: 0 });
+            refreshStats();
+            emit('log', `【挑战落败】你被 ${from.rivalName} 击倒，${item.name} 掉在地上，可返回捡回。`, 'death');
+          }
+        }
         emit('log', from ? `你被 ${from.st.name} 击倒了，3 秒后原地复活。` : '你被击倒了。', 'death');
         emit('sfx', 'death');
         if (W.siege) {
@@ -1581,7 +1632,11 @@
         else if (it.kind === 'mob') {
           const m = it.ref;
           if (m.dead) ctx.globalAlpha = Math.max(0, m.deadT / 0.6);
-          ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0 });
+          if (m.rival) {
+            ART.drawHumanoid(ctx, { x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: '#ff4d6a', weapon: 'sword', walk: W.time, face: m.face });
+            ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff6b6b';
+            ctx.fillText(`${m.rivalName} · 挑战者`, m.x - cam.x, m.y - cam.y - 36);
+          } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0 });
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
@@ -1591,7 +1646,10 @@
           ART.drawHumanoid(ctx, { x: a.x - cam.x, y: a.y - cam.y, color: a.color, accent: a.accent, weapon: a.weapon, walk: a.walk, face: a.face });
           ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#65d9d0';
           ctx.fillText(`${a.name} · 本地协战`, a.x - cam.x, a.y - cam.y - 36);
-        } else ART.drawPlayer(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
+        } else ART.drawPlayer(ctx, Object.assign({}, it.ref, {
+          x: it.ref.x - cam.x, y: it.ref.y - cam.y,
+          fashion: activeSave && activeSave.fashion ? activeSave.fashion.equipped : null
+        }), W.time);
       }
       // 玩家名字
       const p = W.player;
@@ -1903,7 +1961,7 @@
 
     return {
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
-      usePotion, startSiege, leaveSiege, collect, spawnMonster, cast, manualCast,
+      usePotion, startSiege, leaveSiege, collect, spawnMonster, spawnRival, cast, manualCast,
       routeTarget, routeNearest, routeSiege, setDestination,
       enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget
     };

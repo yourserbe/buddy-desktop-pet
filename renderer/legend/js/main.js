@@ -127,13 +127,18 @@
       LO.dailyLogin(save, { now: now() }); LO.tickWorldBoss(save, { now: now() });
       writeSave();
     }, 60000);
-    let last = performance.now(); let hudAcc = 0; let mapAcc = 0;
+    let last = performance.now(); let hudAcc = 0; let mapAcc = 0; let chatAcc = 0;
     const frame = (time) => {
       const dt = Math.min(0.05, Math.max(0, (time - last) / 1000)); last = time;
       if (save) {
-        world.update(dt); world.render(); hudAcc += dt; mapAcc += dt;
+        world.update(dt); world.render(); hudAcc += dt; mapAcc += dt; chatAcc += dt;
         if (hudAcc >= 0.1) { hudAcc = 0; ui.tickHud(); updateAudioScene(); }
         if (mapAcc >= 0.35) { mapAcc = 0; ui.drawMinimap(); }
+        if (chatAcc >= 5) {
+          chatAcc = 0;
+          const line = LO.tickChat(save, { now: now() });
+          if (line.ok && line.entry) ui.say(line.entry);
+        }
       }
       root.requestAnimationFrame(frame);
     };

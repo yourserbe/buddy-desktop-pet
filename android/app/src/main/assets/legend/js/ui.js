@@ -385,14 +385,32 @@
 
     /* ───────────── 日志 / 公告 / 提示 ───────────── */
 
-    function log(msg, kind) {
+    function appendLogLine(msg, kind, name) {
       const box = $('#log');
       if (!box) return;
       const div = document.createElement('div');
       if (kind) div.className = kind;
-      div.textContent = msg;
+      if (name) {
+        const who = document.createElement('b');
+        who.textContent = `${name}：`;
+        div.appendChild(who);
+      }
+      const text = document.createElement('span');
+      text.textContent = msg;
+      div.appendChild(text);
       box.appendChild(div);
       while (box.children.length > 40) box.removeChild(box.firstChild);
+    }
+    function log(msg, kind) {
+      appendLogLine(msg, kind);
+      const s = getSave();
+      if (s && LG.liveops && LG.liveops.pushChat) LG.liveops.pushChat(s, { kind: 'system', name: '系统', text: msg });
+    }
+    /** 世界频道消息只渲染（事务写入已在 liveops 完成），避免重复入档。 */
+    function say(entry) {
+      if (!entry || !entry.text) return;
+      const cls = entry.kind === 'ai' ? 'level' : entry.kind === 'player' ? 'skill' : entry.kind === 'rival' ? 'boss' : 'system';
+      appendLogLine(entry.text, cls, entry.name);
     }
 
     function banner(msg) {
@@ -918,6 +936,7 @@
         case 'open-month': open('month'); return;
         case 'open-worldboss': open('worldboss'); return;
         case 'open-story': open('story'); return;
+        case 'open-chat': open('chat'); return;
         case 'open-enhance': open('enhance'); return;
         case 'track-target':
           if (world.routeTarget && world.routeTarget()) toast('已锁定目标，正在接近');
@@ -1191,6 +1210,13 @@
         const el = e.target.closest('[data-act]');
         if (el) handle(el.dataset.act, el.dataset.arg);
       });
+      const logBox = $('#log');
+      if (logBox) {
+        logBox.addEventListener('click', () => handle('open-chat'));
+        logBox.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handle('open-chat'); }
+        });
+      }
       const skills = $('#skills');
       skills.addEventListener('click', (e) => {
         const el = e.target.closest('[data-skill]');
@@ -1235,13 +1261,13 @@
       live = LG.createLivePanels({
         getSave, world, hooks, state, store: opts.store, getNow: opts.getNow,
         baseTitles: PANEL_TITLES, esc, icon, itemTitle, itemLines,
-        open, close, closeAll, render, afterChange, toast, log
+        open, close, closeAll, render, afterChange, toast, log, say
       });
     }
 
     return {
       bind, open, close, closeAll, render, refreshTop, renderSkillBar, tickHud, drawMinimap,
-      log, banner, toast, handle, trackModel,
+      log, say, banner, toast, handle, trackModel,
       isOpen: () => Boolean(state.panel),
       stack: () => state.stack.slice()
     };

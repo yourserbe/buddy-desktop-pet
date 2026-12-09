@@ -193,6 +193,13 @@
       if (save.artifacts.sword && save.artifacts.sword.repaired) add({ atk: 420, crit: 6, hit: 6 });
       if (save.artifacts.savior && save.artifacts.savior.repaired) add({ hp: 3600, def: 180, dmgRed: 5 });
     }
+    // 钻石时装：购买并穿戴后直接进入面板，不占用传统装备格。
+    if (LIVE && save.fashion && save.fashion.equipped) {
+      for (const id of Object.keys(save.fashion.equipped)) {
+        const piece = LIVE.FASHIONS && LIVE.FASHIONS.find((f) => f.id === save.fashion.equipped[id]);
+        if (piece) add(piece.stats || {});
+      }
+    }
     // 百分比加成（来自增益）。
     if (extra) {
       for (const key of Object.keys(extra)) {

@@ -397,6 +397,57 @@ function rectHelper(selectors) {
       await evaluate('LG.ui.closeAll()');
     });
 
+    await test('七日盲盒显示抽到内容、世界聊天可发言、钻石时装真实改变外观与属性', async () => {
+      await importHero('mage', 60);
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.newcomer.tickets=3;s.newcomer.history=[];LG.ui.open('seven');})()`);
+      await click('[data-act="live-seven-draw"]');
+      await click('[data-act="live-seven-draw"]');
+      const seven = await evaluate(`(()=>{const s=LG.debug.getSave();return {text:document.querySelector('#panel-body').textContent,history:s.newcomer.history}})()`);
+      assert.equal(seven.history.length, 2);
+      assert.ok(seven.text.includes('上次盲盒'));
+      assert.ok(seven.history[1].label.length > 0);
+      assert.ok(seven.text.includes(seven.history[1].label), '面板必须显示这次抽到的具体奖励');
+      await shot('live-seven-draw-result');
+      await evaluate('LG.ui.closeAll()');
+
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.chat.messages=[];s.chat.nextAt=0;LG.liveops.pushChat(s,{kind:'system',name:'系统',text:'进入地图：深渊魔域'},{now:LG.debug.now()});LG.ui.open('chat');})()`);
+      assert.ok((await evaluate('document.querySelector("#panel-body").textContent')).includes('进入地图：深渊魔域'));
+      await evaluate('document.querySelector("#world-chat-input").value="有人一起打boss吗"');
+      await click('[data-act="live-chat-send"]');
+      const chat = await evaluate(`(()=>{const s=LG.debug.getSave();return {msgs:s.chat.messages.map(m=>m.kind),text:document.querySelector('#panel-body').textContent}})()`);
+      assert.ok(chat.msgs.includes('player'));
+      assert.ok(chat.text.includes('有人一起打boss吗'));
+      const auto = await evaluate(`(()=>{const s=LG.debug.getSave();const r=LG.liveops.tickChat(s,{now:LG.debug.now()+60000,random:()=>0.5});return {ok:r.ok,text:r.entry&&r.entry.text}})()`);
+      assert.equal(auto.ok, true);
+      assert.ok(auto.text && auto.text.length > 0);
+      await shot('live-world-chat');
+      await evaluate('LG.ui.closeAll()');
+
+      await evaluate(`(()=>{const s=LG.debug.getSave();s.diamonds=100000;LG.ui.open('fashion');})()`);
+      const before = await evaluate('LG.logic.computeStats(LG.debug.getSave()).hp');
+      await click('[data-act="live-fashion-buy"][data-arg="dark-armor"]');
+      const fashion = await evaluate(`(()=>{const s=LG.debug.getSave();return {diamonds:s.diamonds,equipped:s.fashion.equipped.armor,hp:LG.logic.computeStats(s).hp,text:document.querySelector('#panel-body').textContent}})()`);
+      assert.equal(fashion.diamonds, 70000);
+      assert.equal(fashion.equipped, 'dark-armor');
+      assert.equal(fashion.hp - before, 1800);
+      assert.ok(fashion.text.includes('已穿戴'));
+      await shot('live-fashion-dark-armor');
+      await evaluate('LG.ui.closeAll()');
+    });
+
+    await test('敌对 AI 主动挑战：击败掉装备，战败也掉一件装备', async () => {
+      await importHero('warrior', 80);
+      const spawn = await evaluate(`(()=>{const w=LG.world,s=LG.debug.getSave();s.settings.autoBattle=true;s.settings.autoSkill=false;s.settings.autoPotion=100;w.loadMap('village');w.W.monsters=[];w.W.obstacles=[];const p=w.W.player;p.x=700;p.y=500;p.moveTo=null;p.manualT=0;p.range=200;p.invuln=999;const m=w.spawnRival({ok:true,actor:s.ai.actors[0]});m.x=p.x+30;m.y=p.y;m.homeX=m.x;m.homeY=m.y;m.hp=1;m.st.atk=0;m.atkTimer=999;m.skillDelay=999;p.target=m;p.lock=m;p.atkTimer=0;return {name:m.rivalName,loot:m.loot.name}})()`);
+      assert.ok(spawn.name && spawn.loot, '挑战者应携带一件可掉落装备');
+      await wait(`LG.debug.getSave().chat.messages.some(m=>m.text.includes('挑战获胜')) || LG.debug.getSave().bag.some(it=>it.name===${JSON.stringify(spawn.loot)})`, 8000);
+      const won = await evaluate(`(()=>{const s=LG.debug.getSave();return {chat:s.chat.messages.some(m=>m.text.includes('挑战获胜')),bag:s.bag.some(it=>it.name===${JSON.stringify(spawn.loot)}),drop:LG.world.W.drops.some(d=>d.item)}})()`);
+      assert.ok(won.chat || won.bag || won.drop, '击败挑战者应真实获得其装备');
+      const lost = await evaluate(`(()=>{const w=LG.world,s=LG.debug.getSave(),p=w.W.player;w.loadMap('village');w.W.monsters=[];w.W.obstacles=[];p.x=900;p.y=800;p.inCamp=false;p.invuln=0;p.hp=1;p.retreating=false;const before=Object.values(s.equip).filter(Boolean).length;const m=w.spawnRival({ok:true,actor:s.ai.actors[1]});m.x=p.x+5;m.y=p.y;m.st.atk=10000000;m.atkTimer=0;m.skillDelay=999;return {before}})()`);
+      await wait(`Object.values(LG.debug.getSave().equip).filter(Boolean).length < ${lost.before}`, 8000);
+      assert.equal(await evaluate(`LG.debug.getSave().chat.messages.some(m=>m.text.includes('挑战落败'))`), true, '战败应真实掉一件装备');
+      await evaluate('LG.ui.closeAll()');
+    });
+
     await test('灭世剑与救世甲由真实战场击杀结算无伤和限时任务', async () => {
       await importHero('mage', 100);
       await evaluate(`(()=>{const s=LG.debug.getSave();s.reborn=3;s.equip.weapon.main.value=900000;s.settings.autoBattle=true;s.settings.autoSkill=false;LG.world.refreshStats();LG.debug.setNow(new Date(2026,10,16,10,0,0).getTime());LG.liveops.ensureMonth(s,LG.debug.now());LG.ui.open('month');LG.ui.handle('live-activity-tab','sword');})()`);

@@ -158,10 +158,75 @@
     boss: ['世界 Boss 的核心隔离了终止协议，注意时间窗。', '伤害相同也会按先后排序，别拖到最后。'],
     equip: ['装备是工具，资格来自你怎样使用它。', '强化不会改变一件装备该守护谁。']
   });
+  /** 钻石时装：购买即穿衣，真实改变角色外观并提供与价格匹配的属性。 */
+  const FASHION_SLOTS = Object.freeze([
+    { id: 'armor', name: '铠甲' }, { id: 'wings', name: '翅膀' }, { id: 'weapon', name: '武器' },
+    { id: 'head', name: '头饰' }, { id: 'cloak', name: '披风' }
+  ]);
+  const FASHIONS = Object.freeze([
+    {
+      id: 'dark-armor', name: '黑暗神·铠甲', slot: 'armor', price: 30000, tier: 5,
+      color: '#14101c', accent: '#a855f7',
+      desc: '玄铁浸过夜色，甲片间隙流动着不肯熄的暗焰。穿上它，你就是这座城最后的黑夜。',
+      stats: { hp: 1800, atk: 260, def: 260, dmgRed: 12 }
+    },
+    {
+      id: 'dark-wings', name: '黑天神之翼', slot: 'wings', price: 50000, tier: 5,
+      color: '#0d0a14', accent: '#7c3aed',
+      desc: '一对从天穹裂隙裁下的黑翼，舒展时连光都不敢靠近。',
+      stats: { hp: 1200, atk: 380, crit: 10, mspd: 30 }
+    },
+    {
+      id: 'night-blade', name: '夜神裁决', slot: 'weapon', price: 40000, tier: 5,
+      color: '#0e0b14', accent: '#c084fc',
+      desc: '刃身没有反光，因为它只负责在敌人意识到之前结束战斗。',
+      stats: { atk: 520, crit: 15, critDmg: 45, hit: 8 }
+    },
+    {
+      id: 'frost-crown', name: '霜穹王冠', slot: 'head', price: 18000, tier: 4,
+      color: '#b9e2ff', accent: '#7fd8ff',
+      desc: '永冻回廊的霜花凝结成冠，戴着它的人不会被热浪动摇。',
+      stats: { hp: 800, mp: 500, def: 110 }
+    },
+    {
+      id: 'ember-cloak', name: '烬火披风', slot: 'cloak', price: 22000, tier: 4,
+      color: '#7a1f1f', accent: '#ff8a5c',
+      desc: '用烬火王座的余烬织成，披风掠过之处，风都是烫的。',
+      stats: { hp: 1000, dmgRed: 7, mspd: 14 }
+    }
+  ]);
+  /** 世界频道自发台词：AI 会按节奏主动发言，不需要玩家点击对话。 */
+  const WORLD_LINES = Object.freeze([
+    '刚从深渊回来，那边的怪比昨天凶多了，组队吗？',
+    '有人在世界 Boss 里抢到第一了吗？那张代金券真香。',
+    '轮回十图越往后越好看，烬火王座的光晃得我睁不开眼。',
+    '新手七日狂欢的盲盒记得抽，我上次开出星轨灵驹了。',
+    '魔神转盘没抽中别灰心，至少还能拿铸片换部件。',
+    '这城市的霓虹灯一直亮着，像是在等谁回来。',
+    '转生别急着冲，先把转生丹和金币备齐。',
+    '刚才被一个AI侠客单挑了，掉了一件装备，心疼。',
+    '主线剧情读到第四章，那段对话我看了两遍。',
+    '挂机记得选最高转的地图，经验差很多。',
+    '谁在收灵食？我包包里堆了一堆。',
+    '天穹枢昨晚又刷新了，街角那个卖枪的商人还在吗？',
+    '别小看减伤词条，高转地图没它站不住。',
+    '今天的世界 Boss 准点刷新，别错过伤害排名。',
+    '我在这区服练了个新号，从头体验一遍还是挺有意思。'
+  ]);
+  /** AI 对玩家发言的自然回应。 */
+  const AI_REPLIES = Object.freeze([
+    '收到，我也正往那边走。',
+    '这句我记下了，一会儿世界频道见。',
+    '哈哈，说得好。我这趟也快打到头了。',
+    '别急，我刚在那边清完一轮，怪很好打。',
+    '同感，这地图的节奏确实比以前顺。',
+    '要搭个伴吗？我战力应该跟得上。',
+    '我先去探路，有情况世界频道喊你。'
+  ]);
   return Object.freeze({
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
     RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, CITY_BUILDINGS,
-    AI_NAMES, PETS, AI_DIALOGUES
+    AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS
   });
 }));

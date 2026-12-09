@@ -6,7 +6,7 @@
   const DATA = LG.DATA; const LIVE = LG.LIVE; const L = LG.logic; const LO = LG.liveops;
   const TITLES = Object.freeze({
     seven: '新手七日狂欢', month: '月度活动', artifacts: '神器与故事', mounts: '坐骑灵兽',
-    worldboss: '世界 Boss', rank: '侠客排行', ai: '本地模拟侠客', housing: '天穹住宅',
+    chat: '世界聊天', fashion: '时装衣橱', worldboss: '世界 Boss', rank: '侠客排行', ai: '本地模拟侠客', housing: '天穹住宅',
     story: '天穹主线', gun: '西南暗巷枪商', stone: '东北石剑庭', servers: '区服与角色', equipDetail: '装备详情'
   });
   function createLivePanels(ctx) {
@@ -29,9 +29,9 @@
     }
     function panelMore() {
       const groups = [
-        ['成长', ['story', 'enhance', 'map', 'artifacts', 'mounts']],
+        ['成长', ['story', 'enhance', 'map', 'artifacts', 'mounts', 'fashion']],
         ['福利', ['daily', 'seven', 'month', 'shop']],
-        ['世界', ['worldboss', 'rank', 'ai', 'siege', 'ach']],
+        ['世界', ['chat', 'worldboss', 'rank', 'ai', 'siege', 'ach']],
         ['系统', ['settings', 'servers']]
       ];
       return `<div class="more-groups">${groups.map(([name, ids]) => `<section><h3 class="sec-title">${name}</h3><div class="more-grid">${ids.map((id) => {
@@ -78,12 +78,53 @@
     }
     function panelSeven() {
       const s = save(); const n = s.newcomer; const day = n.loginDays.length;
+      const history = (n.history || []).slice(-8).reverse();
+      const last = history[0];
+      const drawResult = `<section class="draw-result-card">
+        <div class="row"><span>上次盲盒</span><b>${last ? esc(last.label) : '尚无抽取记录'}</b></div>
+        <p class="muted">奖励已自动入账：金币 / 元宝 / 灵食直接到账；星轨灵驹会解锁对应坐骑。${history.length ? `最近记录：${history.map((h) => esc(h.label)).join('、')}` : ''}</p>
+      </section>`;
       const rewards = Array.from({ length: 7 }, (_, i) => `<div class="list-item${i < day ? '' : ' locked'}"><div class="li-icon">${icon('daily')}</div><div class="li-main"><div class="li-name">累计第 ${i + 1} 登录日</div><div class="li-desc">登录礼已自动入账${i === 6 ? ' · 600 代金券与自动巡航' : ` · 金币 ${2000 * (i + 1)} · 元宝 ${10 * (i + 1)}`}</div></div>${i < day ? '<span class="tag ok">已解锁</span>' : '<span class="tag">未解锁</span>'}</div>`).join('');
       return `${assets()}<div class="relic-stage"><div><p class="eyebrow">SEVEN NATURAL DAYS</p><h3>累计 ${day} / 7 个自然登录日</h3><p>无需连续，不设永久错过。每日首次登录免费盲盒；每 20 击杀与解锁新地图积累足迹。</p></div><div class="wheel-stage"><b>${n.draws}</b><span>累计盲盒</span><small>${Math.max(0, 24 - n.draws)} 抽内必得星轨灵驹</small></div></div>
+        ${drawResult}
         <div class="grid-3"><div class="card"><div class="row"><span>抽奖券</span><b>${n.tickets}</b></div><div class="row"><span>足迹</span><b>${n.footprints}</b></div><button class="btn primary" data-act="live-seven-draw">抽取盲盒</button></div>
         <div class="card"><div class="row"><span>今日击杀</span><b>${n.killCounter}</b></div><div class="row"><span>今日地图足迹</span><b>${n.mapToday}/5</b></div><button class="btn" data-act="live-seven-task" data-arg="footprints">领取足迹任务礼</button></div>
         <div class="card"><div class="row"><span>今日 Boss 积分</span><b>${n.bossScore}/9</b></div><div class="row"><span>3/6/9 分额外票</span><b>自动防重入账</b></div><button class="btn" data-act="live-seven-task" data-arg="boss">领取首领任务礼</button></div></div>
         <div class="panel-actions"><button class="btn primary" data-act="live-seven-draw">免费券优先，否则 10 足迹抽 1 次</button></div>${rewards}`;
+    }
+    const FASHION_LABELS = { hp: '生命', mp: '魔法', atk: '攻击', def: '防御', crit: '暴击', critDmg: '暴伤', dmgRed: '减伤', mspd: '移速', hit: '命中', dodge: '闪避', aspd: '攻速', lifesteal: '吸血', luck: '幸运' };
+    const FASHION_PERCENT = new Set(['crit', 'critDmg', 'dmgRed', 'mspd', 'hit', 'dodge', 'aspd', 'lifesteal']);
+    function panelFashion() {
+      const s = save();
+      const owned = (s.fashion && s.fashion.owned) || {};
+      const equipped = (s.fashion && s.fashion.equipped) || {};
+      const slotNames = Object.fromEntries(LIVE.FASHION_SLOTS.map((x) => [x.id, x.name]));
+      const cards = LIVE.FASHIONS.map((f) => {
+        const has = Boolean(owned[f.id]);
+        const on = equipped[f.slot] === f.id;
+        const stats = Object.keys(f.stats || {}).map((k) => `${FASHION_LABELS[k] || k} +${f.stats[k]}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · ');
+        const act = has ? 'live-fashion-toggle' : 'live-fashion-buy';
+        const label = has ? (on ? '卸下' : '穿上') : `${L.fmt(f.price)} 钻石购买`;
+        return `<div class="list-item${on ? ' on' : ''}"><div class="li-icon" style="background:${f.color};color:${f.accent}">✦</div>
+          <div class="li-main"><div class="li-name">${esc(f.name)} <span class="tag">${slotNames[f.slot] || f.slot}</span>${on ? '<span class="tag ok">已穿戴</span>' : has ? '<span class="tag">已拥有</span>' : ''}</div>
+          <div class="li-desc">${esc(f.desc)}<br><b style="color:var(--gold)">${esc(stats)}</b></div></div>
+          <button class="btn small${has ? '' : ' primary'}" data-act="${act}" data-arg="${f.id}">${label}</button></div>`;
+      }).join('');
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回，已购时装永久保留。</p></div>
+        <div class="wheel-stage"><b>${L.fmt(s.diamonds)}</b><span>当前钻石</span><small>已收集 ${Object.keys(owned).length}/${LIVE.FASHIONS.length} 件</small></div></div>${cards}`;
+    }
+    function panelChat() {
+      const s = save();
+      const list = LO.chatMessages(s).slice(-60).reverse();
+      const clsOf = (k) => k === 'ai' ? 'chat-ai' : k === 'player' ? 'chat-player' : k === 'rival' ? 'chat-rival' : 'chat-system';
+      const rows = list.length ? list.map((m) => {
+        const time = new Date(m.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        return `<div class="chat-line ${clsOf(m.kind)}"><span class="chat-time">${esc(time)}</span><b>${esc(m.name)}</b><span class="chat-text">${esc(m.text)}</span></div>`;
+      }).join('') : '<p class="muted">还没有消息，说一句试试。AI 侠客也会自己在这里聊天。</p>';
+      return `<section class="chat-panel"><p class="muted">系统与战斗公告、AI 侠客自发发言、你的消息都会汇聚在这里。点击游戏内左侧日志也能随时展开。</p>
+        <div class="chat-list">${rows}</div>
+        <div class="chat-compose"><input id="world-chat-input" type="text" maxlength="80" placeholder="发送到世界频道…" aria-label="世界聊天输入" /><button class="btn primary" data-act="live-chat-send">发送</button></div>
+      </section>`;
     }
     function currentActivity() {
       const open = LO.activeActivities(now());
@@ -202,7 +243,7 @@
       return `<p class="muted">3 个本地区服，每区 4 个独立角色槽。切换不会覆盖占用槽；v1 旧 key 保留作兼容备份。</p>${profile.servers.map((server, si) => `<section class="server-row"><h3>${server.name}</h3><div class="grid-3">${server.slots.map((s, i) => `<div class="card"><b>${s ? esc(s.name) : '空角色槽'}</b><p class="muted">${s ? `${DATA.CLASSES[s.cls].name} · ${s.level} 级 · ${s.reborn} 转${s.deletePending ? ' · 七天内待删除' : ''}` : `槽位 ${i + 1}`}</p>${s ? `<button class="btn" data-act="live-server-select" data-arg="${si}:${i}">进入角色</button>` : `<button class="btn primary" data-act="live-server-create" data-arg="${si}:${i}">在此创角</button>`}</div>`).join('')}</div></section>`).join('')}<div class="panel-actions"><button class="btn" data-act="live-server-manage">管理当前区服角色</button></div>`;
     }
     function panels() {
-      return { more: panelMore, shop: panelShop, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
+      return { more: panelMore, shop: panelShop, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, chat: panelChat, fashion: panelFashion, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
     }
     function handle(act, arg) {
       const s = save(); if (!s) return false;
@@ -220,8 +261,20 @@
         case 'live-pay-resume': res = LO.confirmOrder(s, arg, { now: now() }); if (res.ok && ctx.hooks.orderCommitted) ctx.hooks.orderCommitted(res); result(res, '待确认订单已恢复且仅发货一次'); return true;
         case 'live-pay-cancel': result(LO.cancelOrder(s, arg), '订单已取消，未扣代金券'); return true;
         case 'live-member-claim': result(LO.claimMembership(s, { now: now() }), '会员每日礼已到账'); return true;
-        case 'live-seven-draw': result(LO.drawNewcomer(s, { now: now() }), (r) => r.pet ? '获得星轨灵驹，坐骑已解锁' : '盲盒奖励已入账'); return true;
+        case 'live-seven-draw': result(LO.drawNewcomer(s, { now: now() }), (r) => `盲盒开出：${r.label || '奖励已入账'}`); return true;
         case 'live-seven-task': result(LO.claimNewcomerTask(s, arg, { now: now() }), '任务礼与抽奖券已领取'); return true;
+        case 'live-fashion-buy': result(LO.buyFashion(s, arg, { now: now() }), (r) => `已购入并穿上「${r.fashion.name}」，属性已生效`); return true;
+        case 'live-fashion-toggle': result(LO.toggleFashion(s, arg, { now: now() }), (r) => `${r.fashion.name} 已${r.equipped ? '穿上' : '卸下'}`); return true;
+        case 'live-chat-send': {
+          const input = document.getElementById('world-chat-input');
+          res = LO.sendChat(s, input ? input.value : '', { now: now() });
+          if (res.ok) {
+            for (const entry of res.entries) if (ctx.say) ctx.say(entry);
+            if (input) input.value = '';
+            ctx.render(); ctx.toast('已发送到世界频道', 'warn');
+          } else result(res);
+          return true;
+        }
         case 'live-activity-tab': state.activityId = arg; ctx.render(); return true;
         case 'live-month-claim': result(LO.claimMonthTask(s, arg, { now: now() }), '材料与四项活动免费次数已到账'); return true;
         case 'live-activity-action': {
