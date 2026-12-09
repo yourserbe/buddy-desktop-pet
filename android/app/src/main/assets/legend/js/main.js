@@ -125,6 +125,9 @@
       if (!save) return;
       if (L.dailyReset(save)) { ui.toast('新的一天：每日任务已重置', 'warn'); ui.refreshTop(); }
       LO.dailyLogin(save, { now: now() }); LO.tickWorldBoss(save, { now: now() });
+      for (const quest of LO.sideQuestEvent(save, 'level', save.level || 1, { now: now() })) ui.toast(`支线「${quest.name}」完成：${quest.text}`, 'warn');
+      for (const quest of LO.sideQuestEvent(save, 'reborn', save.reborn || 0, { now: now() })) ui.toast(`支线「${quest.name}」完成：${quest.text}`, 'warn');
+      for (const egg of LO.checkEggs(save, 'reborn10', { now: now() })) ui.toast(`彩蛋解锁「${egg.name}」：${egg.text}`, 'warn');
       writeSave();
     }, 60000);
     let last = performance.now(); let hudAcc = 0; let mapAcc = 0; let chatAcc = 0;

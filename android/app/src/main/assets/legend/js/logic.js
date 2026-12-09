@@ -406,11 +406,17 @@
 
   /* ───────────────────────── 技能 ───────────────────────── */
 
-  /** 技能实际倍率（每级 +8%）。 */
-  function skillPower(skillId, level) {
+  /**
+   * 技能实际倍率：每级 +8%，每次转生再 +8%（与职业进阶同步）。
+   * 第三个参数缺省为 0，旧调用与旧存档保持原倍率。
+   */
+  function skillPower(skillId, level, reborn) {
     const sk = SKILLS[skillId];
     if (!sk) return 0;
-    return sk.power * (1 + 0.08 * (Math.max(1, level) - 1));
+    const lvBonus = 1 + 0.08 * (Math.max(1, level) - 1);
+    const rb = clamp(Math.floor(reborn || 0), 0, MAX_REBORN);
+    const rebornBonus = 1 + 0.08 * rb;
+    return sk.power * lvBonus * rebornBonus;
   }
 
   /** 转生 0..4 映射为展示 1..5 阶；更高转生保持第五阶。 */

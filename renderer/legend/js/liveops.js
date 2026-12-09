@@ -43,6 +43,7 @@
     return {
       diamonds: 0, voucherCents: 0, orders: [], firstChargeAt: 0,
       membership: { expiresAt: 0, lastClaim: '' },
+      goldVault: { day: '', claimed: 0, exchanged: 0, onlineClaimed: 0 },
       newcomer: {
         loginDays: [], claimed: {}, day: '', tickets: 0, footprints: 0, draws: 0,
         killCounter: 0, mapToday: 0, mapIds: [], bossScore: 0, bossClaims: {}, cruise: false,
@@ -62,6 +63,8 @@
       ai: freshAI(now),
       chat: { messages: [], nextAt: 0 },
       fashion: { owned: {}, equipped: {} },
+      sideQuests: { progress: {}, claimed: {} },
+      eggs: {}, rivalWins: 0,
       pets: { owned: {}, food: 0, dry: 0 },
       housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null },
       gun: { unlocked: false, owned: false, kills: 0 },
@@ -102,6 +105,12 @@
     })).filter((o) => o.orderId && o.productId);
     const mem = safeObject(src.membership);
     save.membership = { expiresAt: integer(mem.expiresAt, 0, 0, Number.MAX_SAFE_INTEGER), lastClaim: String(mem.lastClaim || '').slice(0, 10) };
+    const gv = safeObject(src.goldVault);
+    save.goldVault = {
+      day: /^\d{4}-\d{2}-\d{2}$/.test(String(gv.day || '')) ? String(gv.day) : '',
+      claimed: integer(gv.claimed, 0, 0, 10), exchanged: integer(gv.exchanged, 0, 0, 1000),
+      onlineClaimed: integer(gv.onlineClaimed, 0, 0, 10)
+    };
     const nc = safeObject(src.newcomer);
     save.newcomer = {
       loginDays: Array.isArray(nc.loginDays) ? nc.loginDays.map((v) => String(v).slice(0, 10)).filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)).filter((v, i, a) => a.indexOf(v) === i).slice(0, 7) : [],
@@ -191,6 +200,14 @@
       const piece = LIVE.FASHIONS.find((f) => f.id === id && f.slot === slot.id);
       if (piece && save.fashion.owned[piece.id]) save.fashion.equipped[slot.id] = piece.id;
     }
+    const sq = safeObject(src.sideQuests);
+    const sqKeys = LIVE.SIDE_QUESTS.flatMap((q) => q.stages.map((_, i) => `${q.id}:${i + 1}`));
+    save.sideQuests = {
+      progress: numMap(sq.progress, sqKeys, 1e9),
+      claimed: boolMap(sq.claimed, sqKeys)
+    };
+    save.eggs = boolMap(src.eggs, LIVE.EASTER_EGGS.map((e) => e.id));
+    save.rivalWins = integer(src.rivalWins, 0, 0, 1e9);
     const pe = safeObject(src.pets);
     save.pets = { owned: {}, food: integer(pe.food, 0, 0, 1e9), dry: integer(pe.dry, 0, 0, 600) };
     for (const p of LIVE.PETS) if (safeObject(pe.owned)[p.id]) save.pets.owned[p.id] = { level: integer(pe.owned[p.id].level, 1, 1, 5) };
@@ -243,6 +260,129 @@
       else if (key === 'petFood') save.pets.food += n;
     }
   }
+  function earnGold(save, n) {
+    grant(save, { gold: n });
+    save.stats.goldEarned = (save.stats.goldEarned || 0) + n;
+  }
+  /** 聚宝盆每日状态：跨天自动重置免费次数、兑换次数与在线礼。 */
+  function vaultOf(save, opts) {
+    ensureSave(save, opts); const gv = save.goldVault; const day = dayKey(nowOf(opts));
+    if (gv.day !== day) { gv.day = day; gv.claimed = 0; gv.exchanged = 0; gv.onlineClaimed = 0; }
+    return gv;
+  }
+  /** 免费金币随等级与转生提高，让高转玩家也有稳定金币来源。 */
+  function vaultGoldAmount(save) {
+    const lv = Math.max(1, save.level || 1); const rb = Math.max(0, save.reborn || 0);
+    return Math.round((2200 + lv * 420 + rb * 3600) * (1 + Math.min(1.5, rb * 0.08)));
+  }
+  function claimGoldVault(save, opts) {
+    const gv = vaultOf(save, opts);
+    if (gv.claimed >= 3) return { ok: false, reason: '今日 3 次免费金币已领完，可用钻石兑换' };
+    const gold = vaultGoldAmount(save);
+    gv.claimed += 1; earnGold(save, gold);
+    const eggs = gv.claimed >= 3 ? checkEggs(save, 'vaultFull', opts) : [];
+    return { ok: true, gold, claimed: gv.claimed, remaining: 3 - gv.claimed, eggs };
+  }
+  function exchangeGold(save, count, opts) {
+    const gv = vaultOf(save, opts); const n = integer(count, 1, 1, 50); const cost = n * 10;
+    if (gv.exchanged + n > 50) return { ok: false, reason: '今日钻石兑换上限 50 次' };
+    if (save.diamonds < cost) return { ok: false, reason: `钻石不足，需要 ${cost} 钻` };
+    const gold = n * 5000;
+    save.diamonds -= cost; gv.exchanged += n; earnGold(save, gold);
+    return { ok: true, count: n, cost, gold, exchanged: gv.exchanged };
+  }
+  /** 在线挂机礼：每累计 10 分钟可领一次金币，按当前地图挂机收益计算。 */
+  function claimOnlineGold(save, opts) {
+    const gv = vaultOf(save, opts);
+    if (gv.onlineClaimed >= 6) return { ok: false, reason: '今日在线金币已领满 6 次' };
+    const rates = L.idleRates(save.mapId);
+    const gold = Math.max(1000, Math.round((rates.gold || 0) * 12));
+    gv.onlineClaimed += 1; earnGold(save, gold);
+    return { ok: true, gold, claimed: gv.onlineClaimed, remaining: 6 - gv.onlineClaimed };
+  }
+  function hash32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  /**
+   * 本地模拟侠客在当前地图的可见位置。
+   * 位置由 id + 地图 + 时间窗确定性推导，无需写入存档；同一时间窗内平滑移动。
+   */
+  function aiMapPositions(save, mapId, opts) {
+    ensureSave(save, opts); const now = nowOf(opts);
+    const span = 60000; const bucket = Math.floor(now / span); const t = (now % span) / span;
+    const seed = hash32(String(mapId || 'town'));
+    const out = [];
+    for (const a of (save.ai.actors || [])) {
+      if (hash32(`${seed}:${a.id}:online`) % 100 < 28) continue;
+      const px = (k) => 180 + (hash32(`${a.id}:${seed}:${k}:${bucket}`) % 1900);
+      const py = (k) => 160 + (hash32(`${a.id}:${seed}:${k}:${bucket}`) % 1250);
+      const sx = px('sx'), sy = py('sy'), ex = px('ex'), ey = py('ey');
+      const ease = t * t * (3 - 2 * t);
+      out.push({
+        id: a.id, name: a.name, whale: Boolean(a.whale),
+        x: Math.round(sx + (ex - sx) * ease), y: Math.round(sy + (ey - sy) * ease),
+        level: Math.max(1, Math.floor((a.journey || 1) % 100)) + Math.floor((a.journey || 1) / 100) * 10
+      });
+    }
+    return out;
+  }
+  /**
+   * 支线任务推进：只推进每条支线当前未完成的阶段，避免跳阶段领奖。
+   * 绝对值型目标（等级、时装数等）直接取当前值覆盖，累计型按真实事件累加。
+   */
+  function sideQuestEvent(save, type, amount, opts) {
+    ensureSave(save, opts);
+    const n = Math.max(0, integer(amount, 1, 0, 1e9));
+    const ABSOLUTE = ['level', 'fashion', 'reborn'];
+    const events = [];
+    for (const q of LIVE.SIDE_QUESTS) {
+      for (let i = 0; i < q.stages.length; i++) {
+        const stage = q.stages[i]; const key = `${q.id}:${i + 1}`;
+        if (save.sideQuests.claimed[key]) continue;
+        if (stage.type !== type) break;
+        const prev = save.sideQuests.progress[key] || 0;
+        const next = ABSOLUTE.includes(type) ? Math.max(prev, n) : prev + n;
+        save.sideQuests.progress[key] = next;
+        if (next >= stage.target) {
+          save.sideQuests.claimed[key] = true;
+          grant(save, stage.reward);
+          events.push({ id: q.id, stage: i + 1, name: q.name, text: stage.text, reward: stage.reward });
+        }
+        break;
+      }
+    }
+    return events;
+  }
+  /** 支线任务当前状态：供追踪器与面板展示。 */
+  function sideQuestStatus(save, opts) {
+    ensureSave(save, opts);
+    return LIVE.SIDE_QUESTS.map((q) => {
+      const stages = q.stages.map((stage, i) => {
+        const key = `${q.id}:${i + 1}`;
+        return Object.assign({}, stage, { key, value: Math.min(stage.target, save.sideQuests.progress[key] || 0), done: Boolean(save.sideQuests.claimed[key]) });
+      });
+      const current = stages.find((s) => !s.done);
+      return Object.assign({}, q, { stages, current: current || null, complete: !current });
+    });
+  }
+  /** 彩蛋解锁：同一彩蛋只触发一次，奖励立即入账并返回完整故事。 */
+  function triggerEgg(save, id, opts) {
+    ensureSave(save, opts);
+    if (save.eggs[id]) return null;
+    const egg = LIVE.EASTER_EGGS.find((e) => e.id === id); if (!egg) return null;
+    save.eggs[id] = true; grant(save, egg.reward); return egg;
+  }
+  function checkEggs(save, type, opts) {
+    const out = [];
+    for (const egg of LIVE.EASTER_EGGS) if (egg.trigger === type) { const hit = triggerEgg(save, egg.id, opts); if (hit) out.push(hit); }
+    return out;
+  }
+  function eggStatus(save, opts) {
+    ensureSave(save, opts);
+    return LIVE.EASTER_EGGS.map((e) => Object.assign({}, e, { unlocked: Boolean(save.eggs[e.id]) }));
+  }
   function dailyLogin(save, opts) {
     ensureSave(save, opts);
     const now = nowOf(opts); const day = dayKey(now); const nc = save.newcomer; const out = [];
@@ -263,6 +403,8 @@
     const a = save.activities;
     if (!a.loginDays.includes(day)) a.loginDays.push(day);
     a.task.login = Math.min(3, a.loginDays.length);
+    const hour = new Date(now).getHours();
+    if (hour >= 22 || hour < 5) for (const egg of checkEggs(save, 'nightLogin', opts)) out.push(`彩蛋解锁：${egg.name}`);
     return out;
   }
   function claimNewcomerTask(save, kind, opts) {
@@ -287,7 +429,7 @@
     if (rewards.petFood) parts.push(`灵食 ${rewards.petFood}`);
     return parts.join(' · ') || '空奖励';
   }
-  function drawNewcomer(save, opts) {
+  function drawNewcomerOne(save, opts) {
     ensureSave(save, opts); const nc = save.newcomer; const r = randomOf(opts);
     if (nc.tickets > 0) nc.tickets -= 1;
     else if (nc.footprints >= 10) nc.footprints -= 10;
@@ -298,16 +440,52 @@
     else if (r() < 0.01 && !save.pets.owned['star-foal']) pet = 'star-foal';
     if (pet) save.pets.owned[pet] = { level: 1 };
     const rewards = pet ? { pet } : (r() < 0.34 ? { gold: 3000 + nc.draws * 100 } : (r() < 0.5 ? { stone: 3 } : { petFood: 2 }));
-    grant(save, rewards);
     const label = rewardLabel(rewards);
+    earnGold(save, rewards.gold || 0);
+    if (rewards.gold) delete rewards.gold;
+    grant(save, rewards);
     nc.history = (nc.history || []).concat([{ label, pet: Boolean(pet), at: nowOf(opts) }]).slice(-8);
     return { ok: true, pet, rewards, label, history: nc.history.slice(), pity: Math.max(0, 24 - nc.draws) };
+  }
+  /** 盲盒单抽 / 十连：按券优先、足迹兜底，逐抽结算且失败不扣后续次数。 */
+  function drawNewcomer(save, opts) {
+    const n = integer(opts && opts.count, 1, 1, 100);
+    if (n === 1) {
+      const one = drawNewcomerOne(save, opts);
+      if (one.ok) one.sideEvents = sideQuestEvent(save, 'draw', 1, opts);
+      return one;
+    }
+    const results = []; let tickets = 0, footprints = 0;
+    for (let i = 0; i < n; i++) {
+      const before = { tickets: save.newcomer.tickets, footprints: save.newcomer.footprints };
+      const one = drawNewcomerOne(save, opts);
+      if (!one.ok) return { ok: results.length > 0, count: results.length, results, tickets, footprints, reason: one.reason };
+      if (save.newcomer.tickets < before.tickets) tickets += 1; else footprints += 1;
+      results.push(one);
+    }
+    const sideEvents = sideQuestEvent(save, 'draw', n, opts);
+    if (n >= 10) sideEvents.push(...sideQuestEvent(save, 'drawTen', 1, opts));
+    const eggs = n >= 10 ? checkEggs(save, 'drawTen', opts) : [];
+    return {
+      ok: true, count: n, results, tickets, footprints, sideEvents, eggs,
+      labels: results.map((r) => r.label), history: save.newcomer.history.slice(),
+      pity: Math.max(0, 24 - save.newcomer.draws)
+    };
+  }
+  /** 批量购买盲盒券：10 钻 1 张，单次最多 50 张。 */
+  function buyNewcomerTickets(save, count, opts) {
+    ensureSave(save, opts); const n = integer(count, 1, 1, 50); const cost = n * 10;
+    if (save.diamonds < cost) return { ok: false, reason: `钻石不足，需要 ${cost} 钻` };
+    if (save.newcomer.tickets + n > 9999) return { ok: false, reason: '抽奖券已达上限' };
+    save.diamonds -= cost; save.newcomer.tickets += n;
+    return { ok: true, count: n, cost, tickets: save.newcomer.tickets };
   }
   function onMapUnlocked(save, mapId, opts) {
     ensureSave(save, opts); const nc = save.newcomer;
     if (!nc.mapIds.includes(mapId) && nc.mapToday < 5) { nc.mapIds.push(mapId); nc.mapToday += 1; nc.footprints += 1; }
     taskEvent(save, 'map', 1);
-    return nc.footprints;
+    const sideEvents = sideQuestEvent(save, 'map', 1, opts);
+    return { footprints: nc.footprints, sideEvents };
   }
   function ensureMonth(save, now) {
     if (!save.activities) return false;
@@ -346,12 +524,13 @@
     return { ok: false, reason: '行动次数不足，可用 10 钻购买 1 次' };
   }
   function buyActivityAction(save, id, opts) {
-    ensureSave(save, opts); const now = nowOf(opts);
+    ensureSave(save, opts); const now = nowOf(opts); const n = integer(opts && opts.count, 1, 1, 100);
     if (!activityOpen(save, id, now)) return { ok: false, reason: '活动未开放' };
-    if (save.diamonds < 10) return { ok: false, reason: '钻石不足，需要 10 钻' };
-    if ((save.activities.bought[id] || 0) >= 100) return { ok: false, reason: '本窗付费次数已达 100 次上限' };
-    save.diamonds -= 10; save.activities.bought[id] += 1; save.activities.paid[id] += 1;
-    return { ok: true, paid: save.activities.paid[id] };
+    const cost = n * 10;
+    if (save.diamonds < cost) return { ok: false, reason: `钻石不足，需要 ${cost} 钻` };
+    if ((save.activities.bought[id] || 0) + n > 100) return { ok: false, reason: '本窗付费次数上限 100 次，已超出' };
+    save.diamonds -= cost; save.activities.bought[id] += n; save.activities.paid[id] += n;
+    return { ok: true, count: n, cost, paid: save.activities.paid[id] };
   }
   function activityActionAvailable(save, id, opts) {
     ensureSave(save, opts); const now = nowOf(opts);
@@ -362,8 +541,8 @@
     if ((a.paid[id] || 0) > 0) return { ok: true, source: 'paid' };
     return { ok: false, reason: '行动次数不足，可领取五周任务礼或用 10 钻购买' };
   }
-  function activityAction(save, id, opts) {
-    ensureSave(save, opts); const now = nowOf(opts); const r = randomOf(opts); const used = consumeActivityAction(save, id, now);
+  function activityActionOne(save, id, opts, now, r) {
+    const used = consumeActivityAction(save, id, now);
     if (!used.ok) return used;
     const a = save.activities; a.task.challenges = (a.task.challenges || 0) + 1; taskEvent(save, 'activity', 1);
     if (opts && opts.noHit) taskEvent(save, 'noHit', 1);
@@ -372,7 +551,7 @@
       a.merchantMiss += 1;
       const found = a.merchantMiss >= 7 || r() < 0.2;
       if (found) { a.merchantMiss = 0; const count = 5 + Math.floor(r() * 6); grant(save, { activity: count }); return { ok: true, found: true, materials: count, miss: 0 }; }
-      grant(save, { gold: 800 }); return { ok: true, found: false, miss: a.merchantMiss, nextPity: 7 - a.merchantMiss };
+      earnGold(save, 800); return { ok: true, found: false, miss: a.merchantMiss, nextPity: 7 - a.merchantMiss };
     }
     if (id === 'demon') return Object.assign({ ok: true }, demonDraw(save, r, opts));
     if (id === 'sword' || id === 'armor') {
@@ -388,6 +567,45 @@
       return { ok: true, points: a.points[id], rewards };
     }
     return { ok: false, reason: '未知活动' };
+  }
+  /** 活动单抽 / 十连：魔神转盘、奇遇商人等共用行动次数，逐抽记录全览。 */
+  function activityAction(save, id, opts) {
+    ensureSave(save, opts); const now = nowOf(opts); const r = randomOf(opts);
+    const n = integer(opts && opts.count, 1, 1, 10);
+    if (n === 1) {
+      const one = activityActionOne(save, id, opts, now, r);
+      if (one.ok) {
+        one.sideEvents = sideQuestEvent(save, 'activity', 1, opts);
+        if (id === 'demon') one.sideEvents.push(...sideQuestEvent(save, 'draw', 1, opts));
+        if ((save.activities.materials.demonShard || 0) >= 80) one.eggs = checkEggs(save, 'demonShard80', opts);
+      }
+      return one;
+    }
+    const results = [];
+    for (let i = 0; i < n; i++) {
+      const one = activityActionOne(save, id, opts, now, r);
+      results.push(one);
+      if (!one.ok) break;
+    }
+    const ok = results.filter((x) => x.ok);
+    if (!ok.length) return results[0] || { ok: false, reason: '无可用行动次数' };
+    const summary = { ok: true, count: ok.length, results, partial: ok.length < n };
+    if (id === 'demon') {
+      summary.shards = ok.reduce((sum, x) => sum + (x.shards || 0), 0);
+      summary.pieces = ok.filter((x) => x.hit && !x.duplicate).map((x) => x.name);
+      summary.duplicates = ok.filter((x) => x.hit && x.duplicate).length;
+    } else if (id === 'merchant') {
+      summary.materials = ok.reduce((sum, x) => sum + (x.materials || 0), 0);
+      summary.found = ok.filter((x) => x.found).length;
+    } else {
+      summary.points = save.activities.points[id] || 0;
+    }
+    summary.sideEvents = sideQuestEvent(save, 'activity', ok.length, opts);
+    if (id === 'demon') {
+      summary.sideEvents.push(...sideQuestEvent(save, 'draw', ok.length, opts));
+      if ((save.activities.materials.demonShard || 0) >= 80) summary.eggs = checkEggs(save, 'demonShard80', opts);
+    }
+    return summary;
   }
   function demonDraw(save, r, opts) {
     const a = save.activities; a.demonPity += 1;
@@ -694,7 +912,9 @@
       const replies = LIVE.AI_REPLIES;
       entries.push(pushChat(save, { kind: 'ai', name: actor.name, text: replies[Math.floor(r() * replies.length) % replies.length] }, opts));
     }
-    return { ok: true, entries };
+    const sideEvents = sideQuestEvent(save, 'chat', 1, opts);
+    const eggs = checkEggs(save, 'chat', opts);
+    return { ok: true, entries, sideEvents, eggs };
   }
 
   /* ───────────── 钻石时装 ───────────── */
@@ -709,7 +929,10 @@
     save.fashion.owned[f.id] = true;
     save.fashion.equipped[f.slot] = f.id;
     pushChat(save, { kind: 'notice', name: '系统', text: `${save.name || '你'} 购入了「${f.name}」，角色形象已更新。` }, opts);
-    return { ok: true, fashion: f, cost: f.price };
+    const ownedCount = Object.keys(save.fashion.owned).length;
+    const sideEvents = sideQuestEvent(save, 'fashion', ownedCount, opts);
+    const eggs = ownedCount >= 3 ? checkEggs(save, 'fashion3', opts) : [];
+    return { ok: true, fashion: f, cost: f.price, sideEvents, eggs };
   }
   function toggleFashion(save, id, opts) {
     ensureSave(save, opts);
@@ -821,7 +1044,9 @@
     const gun = L.makeItem(save.level, { slot: 'weapon', quality: 4, cls: save.cls });
     gun.name = '燧星铳'; gun.gun = true; gun.range = 320; gun.projectileSpeed = 720; gun.radius = 6; gun.damagePower = 1.25;
     const res = L.addItem(save, gun); if (!res.ok) { save.gold += 36000; save.gun.owned = false; return { ok: false, reason: res.reason }; }
-    return { ok: true, item: gun };
+    const sideEvents = sideQuestEvent(save, 'buyGun', 1, { now: Date.now() });
+    const eggs = checkEggs(save, 'buyGun', { now: Date.now() });
+    return { ok: true, item: gun, sideEvents, eggs };
   }
   function currentChapter(save) {
     const chapter = integer(save && save.story && save.story.chapter, 1, 1, 11);
@@ -862,18 +1087,25 @@
     return { ok: true, chapter: ch.id, artifact: ch.artifact || null, next: currentChapter(save) };
   }
   function onKill(save, info, opts) {
-    ensureSave(save, opts); const rank = info.rank || 'normal'; const tpl = info.tpl || ''; const out = { pets: null, story: false };
+    ensureSave(save, opts); const rank = info.rank || 'normal'; const tpl = info.tpl || ''; const out = { pets: null, story: false, sideEvents: [], eggs: [] };
     if (rank === 'normal') {
       save.newcomer.killCounter += 1; if (save.newcomer.killCounter % 20 === 0) save.newcomer.footprints += 1;
       save.activities.task.kills = (save.activities.task.kills || 0) + 1;
+      out.sideEvents.push(...sideQuestEvent(save, 'kill', 1, opts));
     }
     if (rank === 'boss') {
       save.activities.task.bosses = (save.activities.task.bosses || 0) + 1;
       save.newcomer.bossScore += 1;
       for (const score of [3, 6, 9]) if (save.newcomer.bossScore >= score && !save.newcomer.bossClaims[score]) { save.newcomer.bossClaims[score] = true; save.newcomer.tickets += 1; }
       if (!info.event && !info.siege) taskEvent(save, 'boss', 1);
+      out.sideEvents.push(...sideQuestEvent(save, 'boss', 1, opts));
     }
-    if (info.gun) { save.gun.kills += 1; taskEvent(save, 'gun', 1); }
+    if (info.gun) { save.gun.kills += 1; taskEvent(save, 'gun', 1); out.sideEvents.push(...sideQuestEvent(save, 'gunKill', 1, opts)); }
+    if (info.rivalWhale) out.eggs.push(...checkEggs(save, 'whaleDefeat', opts));
+    if (info.rival) {
+      save.rivalWins = (save.rivalWins || 0) + 1;
+      if (save.rivalWins >= 3) out.eggs.push(...checkEggs(save, 'rival3', opts));
+    }
     const ch = currentChapter(save);
     if (ch && ch.kills) {
       let key = null;
@@ -943,7 +1175,8 @@
   function canSwordClear(save, now) { return save.artifacts.sword.repaired && now >= save.artifacts.sword.clearReadyAt; }
   function markSwordClear(save, now) { save.artifacts.sword.clearReadyAt = now + 180000; }
   return Object.freeze({
-    dayKey, monthKey, defaults, normalizeInto, ensureSave, grant, dailyLogin, claimNewcomerTask, drawNewcomer, onMapUnlocked,
+    dayKey, monthKey, defaults, normalizeInto, ensureSave, grant, earnGold, vaultOf, vaultGoldAmount, claimGoldVault, exchangeGold, claimOnlineGold, aiMapPositions,
+    dailyLogin, claimNewcomerTask, drawNewcomer, buyNewcomerTickets, onMapUnlocked,
     ensureMonth, activeActivities, activityOpen, claimMonthTask, buyActivityAction, dailyActionCount, activityActionAvailable, activityAction, exchangeMerchant, exchangeDemon,
     repairArtifact, pullStoneSword, rechargeSavior, trySaviorRevive,
     createOrder, confirmOrder, cancelOrder, claimMembership, productById,
@@ -951,6 +1184,7 @@
     updateAI, aiRankings, talkAI, encounterAI, rivalEncounter,
     pushChat, chatMessages, tickChat, sendChat,
     fashionById, buyFashion, toggleFashion, fashionStats,
+    sideQuestEvent, sideQuestStatus, triggerEgg, checkEggs, eggStatus,
     rollPet, feedPet, mountSpeed,
     buyHome, enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
     currentChapter, storyAction, recordSaviorRevive, storyStatus, completeStory, onKill,

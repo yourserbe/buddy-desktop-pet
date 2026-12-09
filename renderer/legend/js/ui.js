@@ -380,6 +380,13 @@
       for (const n of mm.npcs) dot(n.x, n.y, 3.5, '#7ff0c0');
       for (const d of mm.drops) dot(d.x, d.y, 2.2, d.item ? '#b978ff' : '#7fd8ff');
       for (const m of mm.monsters) dot(m.x, m.y, m.boss ? 4.5 : 2.6, m.boss ? '#ff4d6a' : '#e2566c');
+      for (const p of mm.others || []) {
+        dot(p.x, p.y, p.whale ? 4.2 : 3.2, p.whale ? '#ff9f68' : '#7ff0c0');
+        if (p.whale) {
+          g.strokeStyle = 'rgba(255,159,104,0.8)'; g.lineWidth = 1;
+          g.beginPath(); g.arc(p.x * scale, p.y * scale, 6, 0, Math.PI * 2); g.stroke();
+        }
+      }
       if (mm.player) dot(mm.player.x, mm.player.y, 4, '#ffd166');
     }
 
@@ -600,7 +607,7 @@
         const cost = locked ? { page: 0, gold: 500 } : L.skillCost(id, lv);
         const cap = DATA.SKILL_CAPS[skillIndex] || DATA.MAX_SKILL_LEVEL;
         const maxed = lv >= cap;
-        const power = locked ? sk.power : L.skillPower(id, lv);
+        const power = locked ? sk.power : L.skillPower(id, lv, save.reborn);
         const can = !maxed && (locked ? save.level >= sk.unlock : ((save.mats.page || 0) >= cost.page && save.gold >= cost.gold));
         const label = maxed ? '已满级' : (locked ? `学习（${sk.unlock} 级）` : '升级');
         return `<div class="skill-card">
@@ -612,7 +619,7 @@
           </div>
           <button class="btn${can ? ' primary' : ''}" data-act="skill-up" data-arg="${id}"${can ? '' : ' disabled'}>${label}</button>
         </div>`;
-      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，四技能上限依次为 10/20/30/30/30（按职业技能数取前四项）。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；转生只进阶同源名称与表现，不改变技能 id 和倍率。</p>`;
+      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，四技能上限依次为 10/20/30/30/30（按职业技能数取前四项）。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；每次转生额外 +8% 技能倍率（十转累计 +80%），与技能等级加成叠乘，技能 id 保持不变。</p>`;
     }
 
     function allItems() {

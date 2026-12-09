@@ -55,7 +55,7 @@
       obstacles: [], decos: [], marks: [], npcs: [], buildings: [],
       monsters: [], drops: [], projectiles: [], effects: [], texts: [],
       summon: null, siege: null, siegeTimer: 0, aiAlly: null, activityChallenge: null,
-      worldBossEvent: null, worldBossLeave: 0, returnMap: 'town', liveTick: 0,
+      worldBossEvent: null, worldBossLeave: 0, returnMap: 'town', liveTick: 0, visiblePlayers: [],
       homeId: null, homeState: null, pendingHome: null, path: [], storyTrial: null,
       cds: {}, bossTimer: 0, spawnTimer: 0, keys: {},
       player: null
@@ -169,6 +169,7 @@
       if (!map) return false;
       W.mapId = mapId;
       W.map = map;
+      W.visiblePlayers = [];
       W.theme = ART.theme(map.theme);
       if (map.siege) { W.w = 1800; W.h = 1500; }
       else if (map.width && map.height) { W.w = map.width; W.h = map.height; }
@@ -529,10 +530,12 @@
         save.daily.bossKills = (save.daily.bossKills || 0) + 1;
       }
       if (LO && save.liveopsReady && src === 'player') {
-        const liveResult = LO.onKill(save, { rank: st.rank, tpl: m.tpl, gun: Boolean(save.equip.weapon && save.equip.weapon.gun), event: Boolean(m.event || m.activity), siege: Boolean(W.siege) }, { now: clock(), random: gameRandom });
+        const liveResult = LO.onKill(save, { rank: st.rank, tpl: m.tpl, gun: Boolean(save.equip.weapon && save.equip.weapon.gun), event: Boolean(m.event || m.activity), siege: Boolean(W.siege), rival: Boolean(m.rival), rivalWhale: Boolean(m.rivalWhale) }, { now: clock(), random: gameRandom });
         if (liveResult.pets && liveResult.pets.drop) {
           emit('log', liveResult.pets.duplicate ? '重复灵宠转化为 10 灵食。' : `【灵兽园】获得 ${liveResult.pets.name}，对应坐骑已解锁。`, 'drop');
         }
+        for (const quest of liveResult.sideEvents || []) emit('log', `【支线完成】${quest.name}：${quest.text}`, 'drop');
+        for (const egg of liveResult.eggs || []) emit('log', `【彩蛋解锁】${egg.name}：${egg.text}`, 'drop');
       }
       const ups = L.gainExp(save, st.exp);
       addText(p.x, p.y - 40, `经验 +${st.exp}`, '#7fd8ff', 12);
@@ -642,7 +645,7 @@
       const p = W.player;
       const sk = DATA.SKILLS[id];
       const lv = save.skills[id];
-      const power = L.skillPower(id, lv);
+      const power = L.skillPower(id, lv, save.reborn);
       p.mp -= sk.mp;
       W.cds[id] = sk.cd;
       emit('sfx', id);
@@ -1547,6 +1550,7 @@
       if (LO && save.liveopsReady && W.liveTick >= 1) {
         W.liveTick = 0;
         LO.rechargeSavior(save, clock()); LO.tickWorldBoss(save, { now: clock() }); LO.updateAI(save, { now: clock() });
+        W.visiblePlayers = LO.aiMapPositions ? LO.aiMapPositions(save, W.mapId, { now: clock() }) : [];
       }
       if (W.siege) updateSiege(dt);
       updateLiveMaps(dt);
@@ -1622,6 +1626,7 @@
       const list = [];
       for (const ob of W.obstacles) list.push({ y: ob.y, kind: 'ob', ref: ob });
       for (const m of W.monsters) list.push({ y: m.y, kind: 'mob', ref: m });
+      for (const other of W.visiblePlayers) list.push({ y: other.y, kind: 'other', ref: other });
       for (const n of W.npcs) list.push({ y: n.y, kind: 'npc', ref: n });
       if (W.summon) list.push({ y: W.summon.y, kind: 'sum', ref: W.summon });
       if (W.aiAlly) list.push({ y: W.aiAlly.y, kind: 'ai', ref: W.aiAlly });
@@ -1640,6 +1645,12 @@
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
+        else if (it.kind === 'other') {
+          const other = it.ref;
+          ART.drawHumanoid(ctx, { x: other.x - cam.x, y: other.y - cam.y, color: other.whale ? '#ffb085' : '#7ff0c0', accent: other.whale ? '#ff4d6a' : '#65d9d0', weapon: 'sword', walk: W.time + other.x * 0.01, face: 1 });
+          ctx.font = '11px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = other.whale ? '#ff9f68' : '#9ff5d4';
+          ctx.fillText(`${other.name} Lv.${other.level}`, other.x - cam.x, other.y - cam.y - 36);
+        }
         else if (it.kind === 'sum') ART.drawSummon(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
         else if (it.kind === 'ai') {
           const a = it.ref;
@@ -1947,11 +1958,15 @@
       };
     }
 
-    /** 小地图数据。 */
+    /** 小地图数据：其他玩家为本地模拟侠客，位置由 liveops 按地图与时间确定性推导。 */
     function minimap() {
+      const save = getSave();
+      const others = LO && save && save.liveopsReady && LO.aiMapPositions
+        ? LO.aiMapPositions(save, W.mapId, { now: clock() }) : [];
       return {
         w: W.w, h: W.h,
         player: W.player ? { x: W.player.x, y: W.player.y } : null,
+        others,
         monsters: W.monsters.filter((m) => !m.dead).map((m) => ({ x: m.x, y: m.y, boss: m.st.boss })),
         drops: W.drops.map((d) => ({ x: d.x, y: d.y, item: d.type === 'item' })),
         npcs: W.npcs.map((n) => ({ x: n.x, y: n.y })),

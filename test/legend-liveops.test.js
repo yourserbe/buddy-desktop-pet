@@ -369,7 +369,11 @@ test('发现暗巷只推进第八章行动，完成章节才发枪购买权限�
   assert.equal(LO.storyAction(s, 'enterAlley').ok, true); assert.equal(s.gun.unlocked, false); assert.equal(LO.buyGun(s).ok, false);
   s.story.kills.gunKills = 30; s.story.kills.abyssLord = 1;
   assert.equal(LO.completeStory(s).ok, true); assert.equal(s.gun.unlocked, true); assert.equal(s.gold, 36000);
-  const gun = LO.buyGun(s); assert.equal(gun.ok, true); assert.equal(s.gold, 0);
+  const gun = LO.buyGun(s);
+  assert.equal(gun.ok, true);
+  assert.ok(gun.sideEvents.some((e) => e.id === 'sq-alley'), '买枪推进暗巷支线');
+  assert.ok(gun.eggs.some((e) => e.id === 'egg-era'), '买枪解锁时代变了彩蛋');
+  assert.equal(s.gold, 72000, '支线与彩蛋各返还 36000 金币');
 });
 
 test('每日首次免费行动每活动每窗最多 7 次，返场只消耗共享次数且不刷新库存', () => {
@@ -462,4 +466,72 @@ test('敌对 AI 挑战有冷却且按概率出现', () => {
   assert.ok(first.actor && first.actor.name);
   assert.equal(LO.rivalEncounter(s, { now: now + 1000, random: () => 0.2 }).ok, false, '挑战有冷却');
   assert.equal(LO.rivalEncounter(s, { now: now + 600000, random: () => 0.9 }).ok, false, '概率不中不会出现');
+});
+
+test('聚宝盆：每日免费金币、钻石批量兑换与跨天重置', () => {
+  const s = hero(ts(2026, 6, 1)); s.level = 30; s.reborn = 2; s.gold = 0; s.diamonds = 600;
+  const amount = LO.vaultGoldAmount(s);
+  assert.ok(amount > 20000, '高等级高转免费金币更高');
+  for (let i = 0; i < 3; i += 1) assert.equal(LO.claimGoldVault(s, { now: ts(2026, 6, 1) }).ok, true);
+  assert.equal(s.gold, amount * 3 + 20000, '领满 3 次触发聚宝盆彩蛋额外 20000 金币');
+  assert.ok(s.eggs['egg-vault'], '领满触发彩蛋');
+  assert.equal(LO.claimGoldVault(s, { now: ts(2026, 6, 1) }).ok, false);
+  const ex = LO.exchangeGold(s, 10, { now: ts(2026, 6, 1) });
+  assert.equal(ex.ok, true); assert.equal(ex.cost, 100); assert.equal(ex.gold, 50000);
+  assert.equal(s.diamonds, 530, '彩蛋额外奖励 30 钻');
+  assert.equal(LO.exchangeGold(s, 1, { now: ts(2026, 6, 1) }).ok, true);
+  const gv = LO.vaultOf(s, { now: ts(2026, 6, 2) });
+  assert.equal(gv.claimed, 0); assert.equal(gv.exchanged, 0);
+});
+
+test('盲盒十连逐抽结算，批量购券与保底共用同一计数', () => {
+  const s = hero(ts(2026, 6, 3)); s.newcomer.tickets = 0; s.newcomer.footprints = 0; s.diamonds = 500;
+  const buy = LO.buyNewcomerTickets(s, 50, { now: ts(2026, 6, 3) });
+  assert.equal(buy.ok, true); assert.equal(buy.cost, 500); assert.equal(s.newcomer.tickets, 50);
+  const before = s.newcomer.draws;
+  const ten = LO.drawNewcomer(s, { now: ts(2026, 6, 3), count: 10, random: () => 0.6 });
+  assert.equal(ten.ok, true); assert.equal(ten.count, 10); assert.equal(ten.results.length, 10);
+  assert.equal(ten.labels.length, 10); assert.equal(s.newcomer.draws, before + 10);
+  assert.equal(s.newcomer.tickets, 40);
+  assert.ok(ten.eggs.some((e) => e.id === 'egg-ten'), '十连解锁彩蛋');
+  assert.equal(LO.eggStatus(s, { now: ts(2026, 6, 3) }).find((e) => e.id === 'egg-ten').unlocked, true);
+  assert.equal(s.diamonds, 30, '十连彩蛋返还 30 钻');
+  assert.equal(LO.buyNewcomerTickets(s, 4, { now: ts(2026, 6, 3) }).ok, false, '钻石不足不能继续买');
+});
+
+test('魔神转盘十连与批量购买行动次数统一结算保底与铸片', () => {
+  const s = hero(ts(2026, 6, 8)); s.diamonds = 600;
+  const buy = LO.buyActivityAction(s, 'demon', { now: ts(2026, 6, 8), count: 50 });
+  assert.equal(buy.ok, true); assert.equal(buy.cost, 500); assert.equal(s.activities.paid.demon, 50);
+  const ten = LO.activityAction(s, 'demon', { now: ts(2026, 6, 8), count: 10, random: () => 0.9 });
+  assert.equal(ten.ok, true); assert.equal(ten.results.length, 10);
+  assert.equal(s.activities.demonPity, 10);
+  assert.equal(ten.shards, 10, '十连本身发放 10 铸片');
+  assert.ok(s.activities.materials.demonShard >= 10, '铸片入账，支线奖励可能额外叠加');
+  assert.equal(LO.buyActivityAction(s, 'demon', { now: ts(2026, 6, 8), count: 100 }).ok, false, '超出本窗上限');
+});
+
+test('支线任务按真实行为线性推进，彩蛋只解锁一次', () => {
+  const s = hero(ts(2026, 6, 10)); s.level = 30;
+  const kills = LO.sideQuestEvent(s, 'kill', 40, { now: ts(2026, 6, 10) });
+  assert.ok(kills.some((e) => e.id === 'sq-lantern' && e.stage === 1));
+  assert.equal(LO.sideQuestEvent(s, 'kill', 40, { now: ts(2026, 6, 10) }).length, 0, '已完成阶段不会重复发奖');
+  const levels = LO.sideQuestEvent(s, 'level', s.level, { now: ts(2026, 6, 10) });
+  assert.ok(levels.some((e) => e.id === 'sq-lantern' && e.stage === 2));
+  const status = LO.sideQuestStatus(s, { now: ts(2026, 6, 10) });
+  assert.equal(status.find((q) => q.id === 'sq-lantern').stages[0].done, true);
+  const egg = LO.triggerEgg(s, 'egg-era', { now: ts(2026, 6, 10) });
+  assert.ok(egg && egg.name); assert.equal(LO.triggerEgg(s, 'egg-era', { now: ts(2026, 6, 10) }), null);
+  assert.equal(LO.eggStatus(s, { now: ts(2026, 6, 10) }).filter((e) => e.unlocked).length, 1);
+});
+
+test('本地侠客小地图位置确定性且与地图/时间窗关联', () => {
+  const s = hero(ts(2026, 6, 12, 10, 0));
+  const now = ts(2026, 6, 12, 10, 0, 30);
+  const a = LO.aiMapPositions(s, 'village', { now });
+  const b = LO.aiMapPositions(s, 'village', { now });
+  assert.deepEqual(a, b, '同一时间窗位置一致');
+  assert.ok(a.length >= 3 && a.length <= 13, '当前地图有若干其他玩家');
+  assert.ok(a.every((p) => p.x >= 180 && p.x <= 2080 && p.y >= 160 && p.y <= 1410), '位置在地图内');
+  assert.ok(LO.aiRankings(s, 'power', { now }).some((p) => p.player), '排行榜包含玩家自己');
 });

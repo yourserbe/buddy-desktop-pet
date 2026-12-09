@@ -6,13 +6,14 @@
   const DATA = LG.DATA; const LIVE = LG.LIVE; const L = LG.logic; const LO = LG.liveops;
   const TITLES = Object.freeze({
     seven: '新手七日狂欢', month: '月度活动', artifacts: '神器与故事', mounts: '坐骑灵兽',
+    gold: '聚宝盆', sidequest: '支线任务', eggs: '彩蛋图鉴',
     chat: '世界聊天', fashion: '时装衣橱', worldboss: '世界 Boss', rank: '侠客排行', ai: '本地模拟侠客', housing: '天穹住宅',
     story: '天穹主线', gun: '西南暗巷枪商', stone: '东北石剑庭', servers: '区服与角色', equipDetail: '装备详情'
   });
   function createLivePanels(ctx) {
     const state = {
       shopTab: 'shop', selectedProduct: 'recharge6', activityId: '', rankKind: 'power',
-      lastAI: '', equipSlot: null, homeId: 'apartment'
+      lastAI: '', lastDraw: null, lastActivityDraw: null, equipSlot: null, homeId: 'apartment'
     };
     const now = () => ctx.getNow ? ctx.getNow() : Date.now();
     const save = () => ctx.getSave();
@@ -24,13 +25,17 @@
     function result(res, success) {
       if (!res) return;
       if (!res.ok) ctx.toast(res.reason || '操作未完成', 'bad');
-      else if (success) ctx.toast(typeof success === 'function' ? success(res) : success, 'warn');
+      else {
+        if (success) ctx.toast(typeof success === 'function' ? success(res) : success, 'warn');
+        for (const egg of res.eggs || []) ctx.toast(`彩蛋解锁「${egg.name}」：${egg.text}`, 'warn');
+        for (const ev of res.sideEvents || []) ctx.toast(`支线「${ev.name}」完成：${ev.text}`, 'warn');
+      }
       if (res.ok) ctx.afterChange();
     }
     function panelMore() {
       const groups = [
-        ['成长', ['story', 'enhance', 'map', 'artifacts', 'mounts', 'fashion']],
-        ['福利', ['daily', 'seven', 'month', 'shop']],
+        ['成长', ['story', 'sidequest', 'enhance', 'map', 'artifacts', 'mounts', 'fashion']],
+        ['福利', ['daily', 'gold', 'seven', 'month', 'shop', 'eggs']],
         ['世界', ['chat', 'worldboss', 'rank', 'ai', 'siege', 'ach']],
         ['系统', ['settings', 'servers']]
       ];
@@ -76,21 +81,45 @@
         <p class="payment-notice"><b>本地模拟支付，无真实扣款</b> · 无商户、无提现、无现金收益，订单仅写入本机存档。</p>${content}
         ${pending.length ? `<h3 class="sec-title">可恢复的待确认订单</h3>${pending.map((o) => `<div class="list-item"><div class="li-main"><div class="li-name">${esc(o.orderId)}</div><div class="li-desc">${esc(o.productId)} · 重启后确认不会重复发货</div></div><button class="btn small primary" data-act="live-pay-resume" data-arg="${esc(o.orderId)}">确认</button><button class="btn small" data-act="live-pay-cancel" data-arg="${esc(o.orderId)}">取消</button></div>`).join('')}` : ''}`;
     }
+    function panelGold() {
+      const s = save(); const gv = LO.vaultOf(s, { now: now() }); const amount = LO.vaultGoldAmount(s);
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">GOLD VAULT</p><h3>聚宝盆 · 金币获取</h3><p>金币来自击杀、任务、装备回收与挂机。聚宝盆补充每日固定来源，随等级与转生提高；在线每 10 分钟还可领一次挂机礼。</p></div>${icon('daily')}</div>
+        <div class="grid-3">
+          <div class="card"><h3 class="sec-title">每日免费金币</h3><div class="row"><span>单次可得</span><b>${L.fmt(amount)}</b></div><div class="row"><span>今日剩余</span><b>${3 - gv.claimed} / 3</b></div><button class="btn primary" data-act="live-gold-claim"${gv.claimed >= 3 ? ' disabled' : ''}>领取免费金币</button></div>
+          <div class="card"><h3 class="sec-title">在线挂机礼</h3><div class="row"><span>今日已领</span><b>${gv.onlineClaimed} / 6</b></div><div class="row"><span>结算依据</span><b>当前地图收益</b></div><button class="btn" data-act="live-gold-online"${gv.onlineClaimed >= 6 ? ' disabled' : ''}>领取在线金币</button></div>
+          <div class="card"><h3 class="sec-title">钻石兑换</h3><div class="row"><span>汇率</span><b>10 钻 = 5000 金币</b></div><div class="row"><span>今日已兑</span><b>${gv.exchanged} / 50</b></div><div class="btn-row"><button class="btn small primary" data-act="live-gold-exchange" data-arg="1">×1</button><button class="btn small" data-act="live-gold-exchange" data-arg="10">×10</button><button class="btn small" data-act="live-gold-exchange" data-arg="50">×50</button></div></div>
+        </div><p class="muted">免费次数与在线礼跨自然日重置；钻石兑换每日上限 50 次。所有金币直接入账并计入累计收入统计。</p>`;
+    }
+    function panelSideQuest() {
+      const s = save(); const list = LO.sideQuestStatus(s, { now: now() });
+      const done = list.filter((q) => q.complete).length;
+      const cards = list.map((q) => `<details class="story-card"${q.current ? ' open' : ''}><summary>${esc(q.name)} · ${esc(q.chapter)} ${q.complete ? '<span class="tag ok">已完成</span>' : ''}</summary>
+        <p>${esc(q.intro)}</p>${q.stages.map((st) => `<div class="row"><span>${esc(st.desc)}</span><b>${st.done ? '已完成' : `${Math.floor(st.value)}/${st.target}`}</b></div>`).join('')}
+        ${q.current ? `<p class="muted">完成奖励：${esc(Object.entries(q.current.reward).map(([k, v]) => `${k === 'gems' ? '元宝' : k === 'diamonds' ? '钻石' : k === 'gold' ? '金币' : k === 'stone' ? '强化石' : k === 'voucherCents' ? '代金券' : k}${v}`).join(' · '))}</p>` : `<blockquote>${esc(q.outro)}</blockquote>`}</details>`).join('');
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">SIDE STORIES</p><h3>支线任务 · ${done}/${list.length} 完成</h3><p>四条支线同时推进，只认真实行为：击杀、升级、活动、抽奖、强化、聊天与购买。阶段奖励自动入账，故事文本在完成后解锁。</p></div>${icon('skill')}</div>${cards}`;
+    }
+    function panelEggs() {
+      const list = LO.eggStatus(save(), { now: now() }); const unlocked = list.filter((e) => e.unlocked).length;
+      const rows = list.map((e) => `<div class="list-item${e.unlocked ? '' : ' locked'}"><div class="li-icon">${icon(e.unlocked ? 'artifact' : 'skill')}</div><div class="li-main"><div class="li-name">${e.unlocked ? esc(e.name) : '未知的彩蛋'}</div><div class="li-desc">${e.unlocked ? esc(e.text) : esc(e.hint)}</div></div>${e.unlocked ? '<span class="tag ok">已解锁</span>' : '<span class="tag">待探索</span>'}</div>`).join('');
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">EASTER EGGS</p><h3>彩蛋图鉴 · ${unlocked}/${list.length}</h3><p>未解锁时只显示线索；触发后永久记录完整故事与已到账奖励。彩蛋藏在购买、抽奖、聊天、深夜登录、时装与转生里。</p></div>${icon('artifact')}</div>${rows}`;
+    }
     function panelSeven() {
       const s = save(); const n = s.newcomer; const day = n.loginDays.length;
       const history = (n.history || []).slice(-8).reverse();
       const last = history[0];
+      const ten = state.lastDraw && state.lastDraw.length > 1
+        ? `<div class="draw-grid">${state.lastDraw.map((label, i) => `<span>${i + 1} · ${esc(label)}</span>`).join('')}</div>` : '';
       const drawResult = `<section class="draw-result-card">
         <div class="row"><span>上次盲盒</span><b>${last ? esc(last.label) : '尚无抽取记录'}</b></div>
-        <p class="muted">奖励已自动入账：金币 / 元宝 / 灵食直接到账；星轨灵驹会解锁对应坐骑。${history.length ? `最近记录：${history.map((h) => esc(h.label)).join('、')}` : ''}</p>
+        <p class="muted">奖励已自动入账：金币 / 元宝 / 灵食直接到账；星轨灵驹会解锁对应坐骑。${history.length ? `最近记录：${history.map((h) => esc(h.label)).join('、')}` : ''}</p>${ten}
       </section>`;
       const rewards = Array.from({ length: 7 }, (_, i) => `<div class="list-item${i < day ? '' : ' locked'}"><div class="li-icon">${icon('daily')}</div><div class="li-main"><div class="li-name">累计第 ${i + 1} 登录日</div><div class="li-desc">登录礼已自动入账${i === 6 ? ' · 600 代金券与自动巡航' : ` · 金币 ${2000 * (i + 1)} · 元宝 ${10 * (i + 1)}`}</div></div>${i < day ? '<span class="tag ok">已解锁</span>' : '<span class="tag">未解锁</span>'}</div>`).join('');
       return `${assets()}<div class="relic-stage"><div><p class="eyebrow">SEVEN NATURAL DAYS</p><h3>累计 ${day} / 7 个自然登录日</h3><p>无需连续，不设永久错过。每日首次登录免费盲盒；每 20 击杀与解锁新地图积累足迹。</p></div><div class="wheel-stage"><b>${n.draws}</b><span>累计盲盒</span><small>${Math.max(0, 24 - n.draws)} 抽内必得星轨灵驹</small></div></div>
         ${drawResult}
-        <div class="grid-3"><div class="card"><div class="row"><span>抽奖券</span><b>${n.tickets}</b></div><div class="row"><span>足迹</span><b>${n.footprints}</b></div><button class="btn primary" data-act="live-seven-draw">抽取盲盒</button></div>
+        <div class="grid-3"><div class="card"><div class="row"><span>抽奖券</span><b>${n.tickets}</b></div><div class="row"><span>足迹</span><b>${n.footprints}</b></div><div class="btn-row"><button class="btn primary" data-act="live-seven-draw" data-arg="1">抽 1 次</button><button class="btn" data-act="live-seven-draw" data-arg="10">十连抽</button></div><div class="btn-row"><button class="btn small" data-act="live-buy-tickets" data-arg="1">10 钻 ×1 张</button><button class="btn small" data-act="live-buy-tickets" data-arg="10">100 钻 ×10 张</button><button class="btn small" data-act="live-buy-tickets" data-arg="50">500 钻 ×50 张</button></div></div>
         <div class="card"><div class="row"><span>今日击杀</span><b>${n.killCounter}</b></div><div class="row"><span>今日地图足迹</span><b>${n.mapToday}/5</b></div><button class="btn" data-act="live-seven-task" data-arg="footprints">领取足迹任务礼</button></div>
         <div class="card"><div class="row"><span>今日 Boss 积分</span><b>${n.bossScore}/9</b></div><div class="row"><span>3/6/9 分额外票</span><b>自动防重入账</b></div><button class="btn" data-act="live-seven-task" data-arg="boss">领取首领任务礼</button></div></div>
-        <div class="panel-actions"><button class="btn primary" data-act="live-seven-draw">免费券优先，否则 10 足迹抽 1 次</button></div>${rewards}`;
+        <p class="muted">免费券优先，其次每 10 足迹抽 1 次。十连逐抽结算，上方一次显示全部结果。</p>${rewards}`;
     }
     const FASHION_LABELS = { hp: '生命', mp: '魔法', atk: '攻击', def: '防御', crit: '暴击', critDmg: '暴伤', dmgRed: '减伤', mspd: '移速', hit: '命中', dodge: '闪避', aspd: '攻速', lifesteal: '吸血', luck: '幸运' };
     const FASHION_PERCENT = new Set(['crit', 'critDmg', 'dmgRed', 'mspd', 'hit', 'dodge', 'aspd', 'lifesteal']);
@@ -142,12 +171,14 @@
           ? `未命中 · 魔神铸片 +${last.shards} · 第 ${last.pity} 抽`
           : last.result === 'duplicate' ? `重复 ${last.name} · 魔神铸片 +${last.shards}` : `抽中 ${last.name}，已装进神器系统`;
         const recent = (ac.demonHistory || []).slice(-5).reverse().map((h) => h.result === 'miss' ? `未命中+${h.shards}片` : h.result === 'duplicate' ? `重复+${h.shards}片` : h.name).join('、');
-        body += `<div class="wheel-stage demon-wheel"><b>${ac.demonPity}</b><span>/ 200 未中</span><small>任意一件 0.1% · 第 201 抽必得未拥有部位</small></div><div class="row"><span>上次抽取</span><b>${esc(lastText)}</b></div><div class="row"><span>魔神铸片</span><b>${ac.materials.demonShard}</b></div><p class="muted">未命中也获得 1 魔神铸片；重复部件转 20 铸片；80 铸片可指定兑换。最近记录：${esc(recent || '暂无')}</p><div class="grid-3">${Array.from({ length: 6 }, (_, i) => `<button class="btn" data-act="live-demon-exchange" data-arg="${i}"${s.artifacts.pieces[`demon-${i}`] ? ' disabled' : ''}>${s.artifacts.pieces[`demon-${i}`] ? '已拥有' : `80 铸片换 ${i + 1} 号位`}</button>`).join('')}</div>`;
+        const ten = state.lastActivityDraw && state.lastActivityDraw.length > 1
+          ? `<div class="draw-grid">${state.lastActivityDraw.map((label, i) => `<span>${i + 1} · ${esc(label)}</span>`).join('')}</div><p class="muted">上次十连共获得 ${state.lastActivityDraw.filter((x) => x.indexOf('铸片') === -1).length} 件部件、${state.lastActivityDraw.reduce((sum, x) => { const m = /\+(\d+)片/.exec(x); return sum + (m ? Number(m[1]) : 0); }, 0)} 魔神铸片。</p>` : '';
+        body += `<div class="wheel-stage demon-wheel"><b>${ac.demonPity}</b><span>/ 200 未中</span><small>任意一件 0.1% · 第 201 抽必得未拥有部位</small></div><div class="row"><span>上次抽取</span><b>${esc(lastText)}</b></div><div class="row"><span>魔神铸片</span><b>${ac.materials.demonShard}</b></div><p class="muted">未命中也获得 1 魔神铸片；重复部件转 20 铸片；80 铸片可指定兑换。最近记录：${esc(recent || '暂无')}</p>${ten}<div class="grid-3">${Array.from({ length: 6 }, (_, i) => `<button class="btn" data-act="live-demon-exchange" data-arg="${i}"${s.artifacts.pieces[`demon-${i}`] ? ' disabled' : ''}>${s.artifacts.pieces[`demon-${i}`] ? '已拥有' : `80 铸片换 ${i + 1} 号位`}</button>`).join('')}</div>`;
       } else {
         const key = a.id === 'sword' ? 'swordDust' : 'armorPlate'; const repaired = a.id === 'sword' ? s.artifacts.sword.repaired : s.artifacts.savior.repaired;
         body += `<div class="row"><span>窗内 Boss 积分</span><b>${ac.points[a.id]}/300</b></div><div class="row"><span>${a.id === 'sword' ? '剑尘' : '甲片'}</span><b>${ac.materials[key]}/120</b></div><p class="muted">50/150/300 分分别发 5/10/15 材料，窗内自动防重入账；修复后剩余材料保留。</p><button class="btn" data-act="live-repair" data-arg="${a.id}"${repaired ? ' disabled' : ''}>${repaired ? '已修复' : '使用 120 材料修复'}</button>`;
       }
-      return `<div class="card"><h3>${esc(a.name)} ${open ? '<span class="tag ok">开放中</span>' : '<span class="tag warn">未到日期</span>'}</h3>${body}<div class="panel-actions"><button class="btn primary" data-act="live-activity-action" data-arg="${a.id}"${open ? '' : ' disabled'}>${a.id === 'demon' ? '启动转盘' : a.id === 'merchant' ? '探索遇商' : '开始活动挑战'}</button><button class="btn" data-act="live-buy-action" data-arg="${a.id}">10 钻购买 1 次</button></div></div>`;
+      return `<div class="card"><h3>${esc(a.name)} ${open ? '<span class="tag ok">开放中</span>' : '<span class="tag warn">未到日期</span>'}</h3>${body}<div class="panel-actions"><button class="btn primary" data-act="live-activity-action" data-arg="${a.id}:1"${open ? '' : ' disabled'}>${a.id === 'demon' ? '转盘 1 次' : a.id === 'merchant' ? '探索 1 次' : '挑战 1 次'}</button><button class="btn" data-act="live-activity-action" data-arg="${a.id}:10"${open ? '' : ' disabled'}>十连${a.id === 'demon' ? '转盘' : '探索'}</button></div><div class="panel-actions"><button class="btn small" data-act="live-buy-action" data-arg="${a.id}:1">10 钻买 1 次</button><button class="btn small" data-act="live-buy-action" data-arg="${a.id}:10">100 钻买 10 次</button><button class="btn small" data-act="live-buy-action" data-arg="${a.id}:50">500 钻买 50 次</button></div></div>`;
     }
     function panelMonth() {
       const s = save(); const a = currentActivity();
@@ -243,7 +274,7 @@
       return `<p class="muted">3 个本地区服，每区 4 个独立角色槽。切换不会覆盖占用槽；v1 旧 key 保留作兼容备份。</p>${profile.servers.map((server, si) => `<section class="server-row"><h3>${server.name}</h3><div class="grid-3">${server.slots.map((s, i) => `<div class="card"><b>${s ? esc(s.name) : '空角色槽'}</b><p class="muted">${s ? `${DATA.CLASSES[s.cls].name} · ${s.level} 级 · ${s.reborn} 转${s.deletePending ? ' · 七天内待删除' : ''}` : `槽位 ${i + 1}`}</p>${s ? `<button class="btn" data-act="live-server-select" data-arg="${si}:${i}">进入角色</button>` : `<button class="btn primary" data-act="live-server-create" data-arg="${si}:${i}">在此创角</button>`}</div>`).join('')}</div></section>`).join('')}<div class="panel-actions"><button class="btn" data-act="live-server-manage">管理当前区服角色</button></div>`;
     }
     function panels() {
-      return { more: panelMore, shop: panelShop, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, chat: panelChat, fashion: panelFashion, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
+      return { more: panelMore, shop: panelShop, gold: panelGold, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, chat: panelChat, fashion: panelFashion, sidequest: panelSideQuest, eggs: panelEggs, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
     }
     function handle(act, arg) {
       const s = save(); if (!s) return false;
@@ -261,8 +292,19 @@
         case 'live-pay-resume': res = LO.confirmOrder(s, arg, { now: now() }); if (res.ok && ctx.hooks.orderCommitted) ctx.hooks.orderCommitted(res); result(res, '待确认订单已恢复且仅发货一次'); return true;
         case 'live-pay-cancel': result(LO.cancelOrder(s, arg), '订单已取消，未扣代金券'); return true;
         case 'live-member-claim': result(LO.claimMembership(s, { now: now() }), '会员每日礼已到账'); return true;
-        case 'live-seven-draw': result(LO.drawNewcomer(s, { now: now() }), (r) => `盲盒开出：${r.label || '奖励已入账'}`); return true;
+        case 'live-seven-draw': {
+          const n = Math.max(1, Math.min(100, Number(arg) || 1));
+          result(LO.drawNewcomer(s, { now: now(), count: n }), (r) => {
+            if (n > 1 && r.labels) { state.lastDraw = r.labels.slice(); return `${n} 连抽完成，全部结果已展开`; }
+            state.lastDraw = null; return `盲盒开出：${r.label || '奖励已入账'}`;
+          });
+          return true;
+        }
+        case 'live-buy-tickets': result(LO.buyNewcomerTickets(s, Number(arg) || 1, { now: now() }), (r) => `${r.count} 张抽奖券已到账，花费 ${r.cost} 钻`); return true;
         case 'live-seven-task': result(LO.claimNewcomerTask(s, arg, { now: now() }), '任务礼与抽奖券已领取'); return true;
+        case 'live-gold-claim': result(LO.claimGoldVault(s, { now: now() }), (r) => `聚宝盆到账 ${L.fmt(r.gold)} 金币，今日还剩 ${r.remaining} 次`); return true;
+        case 'live-gold-online': result(LO.claimOnlineGold(s, { now: now() }), (r) => `在线金币到账 ${L.fmt(r.gold)}，今日还剩 ${r.remaining} 次`); return true;
+        case 'live-gold-exchange': result(LO.exchangeGold(s, Number(arg) || 1, { now: now() }), (r) => `${L.fmt(r.gold)} 金币已到账，花费 ${r.cost} 钻`); return true;
         case 'live-fashion-buy': result(LO.buyFashion(s, arg, { now: now() }), (r) => `已购入并穿上「${r.fashion.name}」，属性已生效`); return true;
         case 'live-fashion-toggle': result(LO.toggleFashion(s, arg, { now: now() }), (r) => `${r.fashion.name} 已${r.equipped ? '穿上' : '卸下'}`); return true;
         case 'live-chat-send': {
@@ -278,13 +320,22 @@
         case 'live-activity-tab': state.activityId = arg; ctx.render(); return true;
         case 'live-month-claim': result(LO.claimMonthTask(s, arg, { now: now() }), '材料与四项活动免费次数已到账'); return true;
         case 'live-activity-action': {
-          if (arg === 'sword' || arg === 'armor') {
-            res = ctx.world.startActivityChallenge(arg);
+          const [actId, countArg] = String(arg).split(':'); const count = Math.max(1, Math.min(10, Number(countArg) || 1));
+          if (actId === 'sword' || actId === 'armor') {
+            res = ctx.world.startActivityChallenge(actId);
             if (res.ok) ctx.closeAll();
             result(res, '已进入真实活动战场，击败目标后结算');
           } else {
-            result(LO.activityAction(s, arg, { now: now() }), (r) => {
-              if (arg === 'demon') {
+            result(LO.activityAction(s, actId, { now: now(), count }), (r) => {
+              if (count > 1 && r.results) {
+                state.lastActivityDraw = r.results.map((x) => {
+                  if (actId === 'demon') return !x.hit ? `未命中+${x.shards}片` : x.duplicate ? `重复+${x.shards}片` : x.name;
+                  return x.found ? `材料+${x.materials}` : '未遇商人+800金币';
+                });
+                return `${count} 连完成，全部结果已展开`;
+              }
+              state.lastActivityDraw = null;
+              if (actId === 'demon') {
                 if (r.hit && r.duplicate) return `重复 ${r.name || '魔神部件'}：转为 ${r.shards} 魔神铸片`;
                 if (r.hit) return `抽中魔神部件：${r.name}，已装进神器系统`;
                 return `未命中：魔神铸片 +${r.shards}，第 ${r.pity} 抽`;
@@ -295,7 +346,11 @@
           }
           return true;
         }
-        case 'live-buy-action': result(LO.buyActivityAction(s, arg, { now: now() }), '已用 10 钻购买 1 次'); return true;
+        case 'live-buy-action': {
+          const [actId, countArg] = String(arg).split(':'); const count = Math.max(1, Math.min(100, Number(countArg) || 1));
+          result(LO.buyActivityAction(s, actId, { now: now(), count }), (r) => `已用 ${r.cost} 钻购买 ${r.count} 次行动`);
+          return true;
+        }
         case 'live-exchange': result(LO.exchangeMerchant(s, arg, { now: now() }), '兑换完成'); return true;
         case 'live-demon-exchange': result(LO.exchangeDemon(s, Number(arg)), '指定未拥有部位已兑换，保底未清零'); return true;
         case 'live-repair': result(LO.repairArtifact(s, arg), '神器修复完成，属性与战斗效果已启用'); return true;
