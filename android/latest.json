@@ -1,16 +1,15 @@
 {
-  "versionCode": 12,
-  "versionName": "1.9.0",
-  "apkName": "JinHuoJiYuan-1.9.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.9.0-release.apk",
-  "sha256": "6af7bfe03afcce808af3887281fa450644000af3d0c89228cc585bde2c1d18d0",
-  "size": 2122888,
+  "versionCode": 13,
+  "versionName": "2.0.0",
+  "apkName": "JinHuoJiYuan-2.0.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.0.0-release.apk",
+  "sha256": "81dace3759ccf5800bd036d9325dfcc1b71d4a1d9256b30c27e1d9c5deddd10c",
+  "size": 2122892,
   "publishedAt": "2026-12-10",
   "notes": [
-    "五转后职业进阶全面补齐：六到十阶大幅增强，技能倍率与属性阶跃式提升",
-    "高阶专属特效：十阶光环、技能彗尾与召唤兽进阶细节，画质全面升级",
-    "元宝祈愿池：每日祈愿、在线礼、活跃度宝箱、击杀掉落、境界里程碑、钻石结算六条途径",
-    "新增按键显示 HUD 与 Alt+L 死循环修复",
-    "同步桌面端 v5.2.0"
+    "修复按键显示 HUD 左右键 CPS：全局鼠标轮询，穿透窗口也能准确计数",
+    "新增全键模式：数字键/字母键/修饰键/方向键全覆盖，设置页切换大小窗",
+    "R 键全局重置统计",
+    "同步桌面端 v5.3.0"
   ]
 }
