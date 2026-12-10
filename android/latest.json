@@ -1,16 +1,15 @@
 {
-  "versionCode": 16,
-  "versionName": "2.3.0",
-  "apkName": "JinHuoJiYuan-2.3.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.3.0-release.apk",
-  "sha256": "8c635a3046b6628353510385e37236330c663fcd72a7a39503303b58388292f2",
-  "size": 2185508,
+  "versionCode": 17,
+  "versionName": "2.3.1",
+  "apkName": "JinHuoJiYuan-2.3.1-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.3.1-release.apk",
+  "sha256": "4aaa122af74887ee202ac0b5c314daabb7f66ebc270ed56acee960e5bba1ae0f",
+  "size": 2187408,
   "publishedAt": "2026-12-10",
   "notes": [
-    "实测通关存档并修复主线目标中文名显示",
-    "修复第 12 章星神投影找不到：优先刷出真正首领，不再被普通侍者占位",
-    "满转后开放超越境界 10 阶，主属性每境 +12%、技能倍率每境 +6%",
-    "超越材料支持金币/强化石/技能残页，魔神铸片或钻石二选一",
-    "同步桌面端 v5.6.0"
+    "修复主线追踪卡重复点击导致地图反复重载、角色被传回起点，看起来像画面卡住",
+    "已在目标地图时不再重载，挂机击杀可正常推进",
+    "追踪卡文案改为准确提示，帧循环加异常保护避免永久冻结",
+    "同步桌面端 v5.6.1"
   ]
 }

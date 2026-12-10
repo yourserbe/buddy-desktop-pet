@@ -1826,6 +1826,14 @@
       const p = W.player; return spawnMonster(key, Math.min(W.w - 100, p.x + 280), Math.max(100, p.y - 80), { isBoss: true, story: true, event: true, trial: true });
     }
 
+    const STORY_CHAPTER_MAPS = Object.freeze({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core', 11: 'village', 12: 'starcourt', 13: 'starcourt', 14: 'abyssgate', 15: 'abyssgate', 16: 'starcourt', 17: 'endless', 18: 'endless' });
+
+    /** 当前章节是否已在目标战斗地图；供追踪卡给出准确提示，避免误导连点。 */
+    function atStoryBattleMap(chapterId) {
+      const target = STORY_CHAPTER_MAPS[chapterId];
+      return Boolean(target && W.mapId === target);
+    }
+
     function goStoryTarget() {
       const save = getSave(); const status = LO && LO.storyStatus(save);
       if (!status || status.complete) return { ok: false, reason: '主线已全部完成' };
@@ -1860,11 +1868,18 @@
           return { ok: true, travelling: true };
         }
       }
-      const mapId = ({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core', 11: 'village', 12: 'starcourt', 13: 'starcourt', 14: 'abyssgate', 15: 'abyssgate', 16: 'starcourt', 17: 'endless', 18: 'endless' })[ch.id] || 'village';
-      loadMap(mapId); W.storyTrial = ch.id;
+      const mapId = STORY_CHAPTER_MAPS[ch.id] || 'village';
+      W.storyTrial = ch.id;
+      // v5.6.1：已在目标地图时不再 loadMap。重复重载会清空正在战斗的怪物、
+      // 把角色传回出生点并重置挂机节奏，连点追踪卡看起来就像画面卡住。
+      const alreadyThere = W.mapId === mapId;
+      if (!alreadyThere) {
+        loadMap(mapId);
+        emit('log', `【主线 ${ch.id}/${LIVE.STORY_CHAPTERS.length}】已进入 ${W.map.name}，战斗目标由真实击杀推进。`, 'boss');
+      }
       const boss = spawnStoryBoss(ch); if (boss) { W.player.target = boss; W.player.lock = boss; }
-      emit('log', `【主线 ${ch.id}/${LIVE.STORY_CHAPTERS.length}】已进入 ${W.map.name}，战斗目标由真实击杀推进。`, 'boss');
-      return { ok: true, mapId, chapter: ch.id };
+      if (alreadyThere) emit('log', `已在 ${W.map.name}，目标怪物保持当前战斗状态，继续击杀即可推进。`, 'system');
+      return { ok: true, mapId, chapter: ch.id, alreadyThere };
     }
 
     function updateLiveMaps(dt) {
@@ -2370,7 +2385,7 @@
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
       usePotion, startSiege, leaveSiege, collect, spawnMonster, spawnRival, cast, manualCast,
       routeTarget, routeNearest, routeSiege, setDestination, duelPlayer, duelNearest,
-      enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget
+      enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget, atStoryBattleMap
     };
   }
 

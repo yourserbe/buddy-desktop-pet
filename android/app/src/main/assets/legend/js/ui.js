@@ -276,13 +276,15 @@
         if (kills.length) bits.push(kills.join(' · '));
         if (st.chapter.reborn) bits.push(`转生 ${save.reborn || 0}/${st.chapter.reborn}`);
         if (actions.length) bits.push(`待办 ${actions.join('、')}`);
+        // v5.6.1：已在目标地图时不要再说“前往”，否则玩家会反复点击、反复重载地图。
+        const atBattle = !st.done && !actions.length && world.atStoryBattleMap && world.atStoryBattleMap(st.chapter.id);
         return {
-          key: `story:${st.chapter.id}:${bits.join('|')}:${st.done}`,
-          kind: st.done ? '主线可完成' : '主线任务',
+          key: `story:${st.chapter.id}:${bits.join('|')}:${st.done}:${atBattle}`,
+          kind: st.done ? '主线可完成' : (atBattle ? '主线进行中' : '主线任务'),
           title: `第 ${st.chapter.id} 章 · ${st.chapter.title}`,
           detail: bits.join(' · ') || '目标已达成',
           act: st.done ? 'open-story' : 'live-story-go',
-          step: st.done ? '点击打开主线并领取奖励' : '点击前往当前主线目标'
+          step: st.done ? '点击打开主线并领取奖励' : (atBattle ? '已在目标地图 · 挂机击杀即可推进' : '点击前往当前主线目标')
         };
       }
       if (LG.liveops.rebornStoryStatus) {

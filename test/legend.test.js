@@ -1476,6 +1476,36 @@ test('二周目主线：前往第 12 章目标时直接刷出星神投影，而�
   assert.ok(!bosses.some((m) => m.tpl === 'starAcolyte'), '普通侍者不能被当成主线首领');
 });
 
+test('二周目主线：已在目标地图时重复前往不重载地图、不打断挂机', () => {
+  loadRenderer();
+  for (const name of ['liveops', 'world']) {
+    const file = path.join(ROOT, 'renderer/legend/js', `${name}.js`);
+    vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
+  }
+  const save = geared('warrior', 100);
+  LG.liveops.normalizeInto(save, save, Date.now());
+  save.reborn = 10;
+  save.story.chapter = 13;
+  for (let i = 1; i <= 12; i += 1) save.story.completed[String(i)] = true;
+  save.story.actions.enterStarcourt = true;
+  save.story.actions.refuseAscension = true;
+  save.story.kills.starWarden = 15;
+  const logs = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), changed() {}, sfx() {}, toast() {} }, () => 0.5);
+  const first = world.goStoryTarget();
+  assert.equal(first.ok, true);
+  assert.equal(first.alreadyThere, false, '首次进入目标地图需要重载');
+  assert.equal(world.W.mapId, 'starcourt');
+  const before = { x: world.W.player.x, y: world.W.player.y, monsters: world.W.monsters.length };
+  const second = world.goStoryTarget();
+  assert.equal(second.ok, true);
+  assert.equal(second.alreadyThere, true, '已在目标地图不应再次重载');
+  assert.deepEqual({ x: world.W.player.x, y: world.W.player.y }, { x: before.x, y: before.y }, '不得把角色传回出生点');
+  assert.equal(world.W.monsters.length, before.monsters, '不得清空正在战斗的怪物');
+  assert.equal(logs.filter((m) => m.includes('已进入')).length, 1, '不得重复刷已进入日志');
+  assert.ok(logs.some((m) => m.includes('保持当前战斗状态')), '应给出已在目标地图的提示');
+});
+
 test('侠客对决防卡死：超时停止风筝并最终判定玩家获胜', () => {
   loadRenderer();
   const save = geared('warrior', 40);

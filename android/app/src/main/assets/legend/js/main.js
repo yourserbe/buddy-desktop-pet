@@ -131,17 +131,30 @@
       writeSave();
     }, 60000);
     let last = performance.now(); let hudAcc = 0; let mapAcc = 0; let chatAcc = 0;
+    let frameErrors = 0; let frameWarned = false;
     const frame = (time) => {
       const dt = Math.min(0.05, Math.max(0, (time - last) / 1000)); last = time;
-      if (save) {
-        world.update(dt); world.render(); hudAcc += dt; mapAcc += dt; chatAcc += dt;
-        if (hudAcc >= 0.1) { hudAcc = 0; ui.tickHud(); updateAudioScene(); }
-        if (mapAcc >= 0.35) { mapAcc = 0; ui.drawMinimap(); }
-        if (chatAcc >= 5) {
-          chatAcc = 0;
-          const line = LO.tickChat(save, { now: now() });
-          if (line.ok && line.entry) ui.say(line.entry);
+      // v5.6.1：单帧异常不能终止 requestAnimationFrame 链。任何一次 update/render
+      // 抛错都只跳过该帧并计数，连续异常才提示，避免画面永久冻结、按钮仍可点却不动。
+      try {
+        if (save) {
+          world.update(dt); world.render(); hudAcc += dt; mapAcc += dt; chatAcc += dt;
+          if (hudAcc >= 0.1) { hudAcc = 0; ui.tickHud(); updateAudioScene(); }
+          if (mapAcc >= 0.35) { mapAcc = 0; ui.drawMinimap(); }
+          if (chatAcc >= 5) {
+            chatAcc = 0;
+            const line = LO.tickChat(save, { now: now() });
+            if (line.ok && line.entry) ui.say(line.entry);
+          }
+          if (frameErrors > 0 && frameErrors % 120 === 0 && !frameWarned) {
+            frameWarned = true;
+            ui.toast('检测到短暂渲染异常，已自动恢复；如频繁出现请反馈。', 'warn');
+          }
+          frameErrors = 0;
         }
+      } catch (err) {
+        frameErrors += 1;
+        if (frameErrors === 1 && typeof console !== 'undefined' && console.warn) console.warn('[legend] frame recovered:', err);
       }
       root.requestAnimationFrame(frame);
     };
