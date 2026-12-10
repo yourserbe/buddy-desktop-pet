@@ -854,6 +854,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .tier-sigil b, .tier-sigil span { transform: rotate(-45deg); }
 .tier-sigil b { font-size: 28px; line-height: 1; color: var(--gold); }
 .tier-sigil span { font-size: 9px; color: var(--muted); }
+.tier-sigil.ascend { border-color: var(--cyan); background: radial-gradient(circle at 50% 50%, rgba(103,232,249,0.22), #101a24 70%); box-shadow: 0 0 16px rgba(103,232,249,0.45), inset 0 0 12px rgba(103,232,249,0.25); }
+.tier-sigil.ascend b { color: var(--cyan); text-shadow: 0 0 10px rgba(103,232,249,0.8); }
 .ascension-progress { height: 3px; margin: 12px 0; background: rgba(255,255,255,0.08); }
 .ascension-progress i { display: block; height: 100%; background: var(--cyan); transition: width 200ms var(--ease); }
 .reborn-conditions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

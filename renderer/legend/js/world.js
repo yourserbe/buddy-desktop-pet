@@ -507,9 +507,20 @@
       if (W.texts.length > 60) W.texts.shift();
     }
 
-    function addEffect(kind, x, y, r, color, dur) {
-      W.effects.push({ kind, x, y, r, color, t: 0, dur: dur || 0.4 });
+    function addEffect(kind, x, y, r, color, dur, opts) {
+      const e = { kind, x, y, r, color, t: 0, dur: dur || 0.4 };
+      if (opts && opts.tier) e.tier = opts.tier;
+      W.effects.push(e);
       if (W.effects.length > 80) W.effects.shift();
+    }
+
+    /** 六阶起技能范围与特效持续随阶位增长，同时把阶位传给渲染层做破界强化。 */
+    function fxTier() {
+      return W.player ? (W.player.rank || 1) : 1;
+    }
+
+    function fxScale(tier) {
+      return tier >= 6 ? 1 + 0.12 * (tier - 5) : 1;
     }
 
     function damageMonster(m, res, src) {
@@ -723,6 +734,10 @@
       p.mp -= sk.mp;
       W.cds[id] = sk.cd;
       emit('sfx', id);
+      const tier = fxTier();
+      const scale = fxScale(tier);
+      const fx = tier >= 6 ? { tier } : null;
+      const fxDur = tier >= 6 ? 0.8 : 0.55;
       if (save.settings.skillFx !== false) {
         const target = p.target && !p.target.dead ? p.target : p;
         const kinds = {
@@ -731,18 +746,19 @@
           't-talisman': 'rune', 't-poison': 'rune', 't-summon': 'summonFx', 't-heal': 'healRing',
           'f-fire': 'squareRune', 'f-poison': 'squareRune', 'f-skeleton': 'bones', 'f-renew': 'renew'
         };
-        if (kinds[id]) addEffect(kinds[id], target.x, target.y, sk.radius || 52, sk.color, 0.55);
+        if (kinds[id]) addEffect(kinds[id], target.x, target.y, (sk.radius || 52) * scale, sk.color, fxDur, fx);
+        if (tier >= 6) addEffect('ring', p.x, p.y, 62 * scale, sk.color, 0.8, fx);
       }
       if (sk.type === 'single') {
         const m = p.target;
         if (!m || m.dead) return;
         p.swing = 1;
         if (save.cls === 'warrior') {
-          addEffect('slash', m.x, m.y, 34, sk.color, 0.3);
+          addEffect('slash', m.x, m.y, 34 * scale, sk.color, tier >= 6 ? 0.5 : 0.3, fx);
           damageMonster(m, L.calcDamage(p.stats, m, power), 'player');
         } else {
           W.projectiles.push({
-            x: p.x, y: p.y - 10, tx: m.x, ty: m.y, target: m, speed: 520, color: sk.color, size: 6 + (p.rank || 1) * 0.45, rank: p.rank || 1,
+            x: p.x, y: p.y - 10, tx: m.x, ty: m.y, target: m, speed: 520, color: sk.color, size: (6 + tier * 0.45) * scale, rank: tier, tier,
             onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, power), 'player')
           });
         }
@@ -753,7 +769,7 @@
         const cx = sk.range ? center.x : p.x;
         const cy = sk.range ? center.y : p.y;
         if (sk.dot) {
-          addEffect('poison', cx, cy, sk.radius, sk.color, 1.2);
+          addEffect('poison', cx, cy, sk.radius * scale, sk.color, tier >= 6 ? 1.6 : 1.2, fx);
           for (const m of W.monsters) {
             if (m.dead || Math.hypot(m.x - cx, m.y - cy) > sk.radius) continue;
             m.dotT = sk.dotTime;
@@ -761,8 +777,8 @@
           }
         } else {
           const kind = id === 'm-meteor' ? 'meteor' : (id === 'm-thunder' ? 'bolt' : 'blast');
-          addEffect(kind, cx, cy, sk.radius, sk.color, 0.5);
-          if (id === 'm-meteor') addEffect('blast', cx, cy, sk.radius, sk.color, 0.6);
+          addEffect(kind, cx, cy, sk.radius * scale, sk.color, fxDur, fx);
+          if (id === 'm-meteor') addEffect('blast', cx, cy, sk.radius * scale, sk.color, fxDur + 0.1, fx);
           for (const m of W.monsters.slice()) {
             if (m.dead || Math.hypot(m.x - cx, m.y - cy) > sk.radius) continue;
             damageMonster(m, L.calcDamage(p.stats, m, power), 'player');
@@ -773,7 +789,7 @@
       if (sk.type === 'buff') {
         p.buffs[sk.buff] = sk.duration;
         refreshStats();
-        addEffect('ring', p.x, p.y, 70, sk.color, 0.5);
+        addEffect('ring', p.x, p.y, 70 * scale, sk.color, fxDur, fx);
         if (sk.buff === 'guard' || sk.buff === 'ice') {
           for (const m of W.monsters) {
             if (m.dead) continue;
@@ -798,18 +814,18 @@
           atk: Math.round(p.stats.atk * power), atkTimer: 0, face: 1, hit: 0, target: null,
           kind: sk.summon || 'spirit', rank: p.rank || 1
         };
-        addEffect('ring', W.summon.x, W.summon.y, 50, sk.color, 0.5);
+        addEffect('ring', W.summon.x, W.summon.y, 50 * scale, sk.color, fxDur, fx);
         emit('log', `${sk.summon === 'skeleton' ? '骨架' : '战魂'}应召而来。`, 'skill');
         return;
       }
       if (sk.type === 'heal') {
         const heal = Math.round(p.maxHp * sk.power);
         p.hp = Math.min(p.maxHp, p.hp + heal);
-        addEffect('plus', p.x, p.y - 10, 20, sk.color, 0.6);
+        addEffect('plus', p.x, p.y - 10, 20 * scale, sk.color, fxDur, fx);
         addText(p.x, p.y - 30, `+${heal}`, '#58d68d', 14);
         if (W.summon) {
           W.summon.hp = Math.min(W.summon.maxHp, W.summon.hp + Math.round(W.summon.maxHp * sk.power));
-          addEffect('plus', W.summon.x, W.summon.y - 10, 20, sk.color, 0.6);
+          addEffect('plus', W.summon.x, W.summon.y - 10, 20 * scale, sk.color, fxDur, fx);
         }
       }
     }
@@ -1096,14 +1112,14 @@
               p.swing = 1;
               const gun = Boolean(save.equip.weapon && save.equip.weapon.gun);
               if (save.cls === 'warrior' && !gun) {
-                addEffect('slash', t.x, t.y, 26, '#ffffff', 0.22);
+                addEffect('slash', t.x, t.y, 26 * fxScale(fxTier()), '#ffffff', fxTier() >= 6 ? 0.4 : 0.22, fxTier() >= 6 ? { tier: fxTier() } : null);
                 damageMonster(t, L.calcDamage(p.stats, t, 1), 'player');
                 emit('sfx', 'hit');
               } else {
                 W.projectiles.push({
                   x: p.x, y: p.y - 10, tx: t.x, ty: t.y, target: t, speed: gun ? 720 : 480,
-                  color: gun ? '#f4d58a' : DATA.CLASSES[save.cls].accent, size: gun ? 6 : save.cls === 'talisman' ? 5 : 4,
-                  gun, single: true, pierce: false, kind: gun ? 'gun' : 'basic',
+                  color: gun ? '#f4d58a' : DATA.CLASSES[save.cls].accent, size: (gun ? 6 : save.cls === 'talisman' ? 5 : 4) * fxScale(fxTier()),
+                  gun, single: true, pierce: false, kind: gun ? 'gun' : 'basic', tier: fxTier(),
                   onHit: (mm) => damageMonster(mm, L.calcDamage(p.stats, mm, gun ? 1.25 : 1), 'player')
                 });
                 emit('sfx', 'shoot');

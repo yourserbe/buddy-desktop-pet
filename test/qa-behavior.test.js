@@ -576,6 +576,8 @@ test('QA-IPC-1 constants ↔ preload ↔ ipc handler 三处逐条一致，安全
     IPC.APPS_GAME_DOWNLOAD_PROGRESS, IPC.COMPANION_NAVIGATE, IPC.FILE_INTERACTION_EVENT, IPC.PVP_EVENT,
     // v3.7.1：两个纯推送通道（主进程 → 渲染层），不注册 handler。
     IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT,
+    // v5.2.0：按键 HUD 状态为纯推送（主进程 → 独立 HUD 窗），不注册 handler。
+    IPC.KEY_HUD_STATE,
     // v3.8.2：漫剧下载进度（纯推送到独立进度窗），不注册 handler。
     IPC.STORE_DOWNLOAD_PROGRESS]);
   const channels = Object.values(IPC);
@@ -586,8 +588,8 @@ test('QA-IPC-1 constants ↔ preload ↔ ipc handler 三处逐条一致，安全
         `ipc.js 缺少 handler ${channel}`);
     }
   }
-  assert.equal(channels.length, 108,
-    'IPC 总量 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球）+ 1 v3.8.2（漫剧下载进度推送）+ 2 v4.0.0 + 1 v4.1.0（壁纸声音）');
+  assert.equal(channels.length, 109,
+    'IPC 总量 85 + 2 v3.4.0 + 1 v3.4.4 + 2 v3.5.0 + 9 v3.6.0 + 3 v3.7.1 + 1 v3.8.0（加速悬浮球）+ 1 v3.8.2（漫剧下载进度推送）+ 2 v4.0.0 + 1 v4.1.0（壁纸声音）+ 1 v5.2.0（按键 HUD 推送）');
   const windows = read('main/windows.js');
   const protocol = read('main/index.js');
   for (const line of ['contextIsolation: true', 'nodeIntegration: false', 'sandbox: true']) {

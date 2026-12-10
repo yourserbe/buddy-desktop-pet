@@ -567,3 +567,74 @@ test('住宅装饰可购买、摆放并产生休息加成，旧存档补齐装�
   const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(migrated.housing.decor.owned, s.housing.decor.owned, '装饰藏品随存档保留');
 });
+
+test('元宝祈愿池六条途径：免费/在线/兑换/活跃度/击杀掉落/里程碑', () => {
+  const t = ts(2026, 9, 20);
+  const s = hero(t);
+  s.gems = 0; s.diamonds = 5000; s.level = 60; s.reborn = 6;
+  const cfg = LIVE.GEMS_SHRINE;
+
+  // 1) 免费祈愿：每日 3 次，随等级与转生提高
+  const amount = LO.shrineGemsAmount(s);
+  assert.ok(amount > 30, '高等级高转生单次祈愿高于基础值');
+  assert.equal(LO.claimFreeGems(s, { now: t }).gems, amount);
+  assert.equal(LO.claimFreeGems(s, { now: t }).gems, amount);
+  assert.equal(LO.claimFreeGems(s, { now: t }).gems, amount);
+  assert.equal(LO.claimFreeGems(s, { now: t }).ok, false, '当日第三次后不可再领');
+  assert.equal(s.gems, amount * 3, '三次祈愿真实入账');
+
+  // 2) 在线祈愿：6 次上限，随地图收益结算
+  for (let i = 0; i < cfg.onlinePerDay; i += 1) assert.equal(LO.claimOnlineGems(s, { now: t }).ok, true);
+  assert.equal(LO.claimOnlineGems(s, { now: t }).ok, false);
+
+  // 3) 钻石结算：100 钻 = 200 元宝，每日 10 次，钻石不足失败
+  const before = s.gems;
+  const ex = LO.exchangeGems(s, 5, { now: t });
+  assert.equal(ex.ok, true);
+  assert.equal(ex.cost, 500);
+  assert.equal(ex.gems, 1000);
+  assert.equal(s.gems, before + 1000);
+  assert.equal(s.diamonds, 5000 - 500);
+  assert.equal(LO.exchangeGems(s, 6, { now: t }).ok, false, '超过当日 10 次上限');
+  s.diamonds = 0;
+  assert.equal(LO.exchangeGems(s, 1, { now: t }).ok, false, '钻石不足不发货');
+
+  // 4) 击杀掉落 + 活跃度宝箱：击杀直接掉元宝，累积活跃度后领奖
+  const gemBefore = s.gems;
+  LO.onKill(s, { rank: 'normal', tpl: 'rat' }, { now: t });
+  assert.equal(s.gems, gemBefore + cfg.killDrops.normal, '普通怪击杀直接掉元宝');
+  for (let i = 0; i < 40; i += 1) LO.onKill(s, { rank: 'normal', tpl: 'rat' }, { now: t });
+  const st = LO.shrineStatus(s, { now: t });
+  assert.ok(st.active >= 30, '击杀累积活跃度');
+  assert.equal(LO.claimActiveGems(s, 'a30', { now: t }).ok, true);
+  assert.equal(LO.claimActiveGems(s, 'a30', { now: t }).ok, false, '同档位当日不可重复领取');
+  assert.equal(LO.claimActiveGems(s, 'a240', { now: t }).ok, false, '活跃度不足不发奖');
+
+  // 5) 境界里程碑：达标可领且永久防重，读档不重复
+  assert.equal(LO.claimMilestoneGems(s, 'lv50', { now: t }).ok, true);
+  assert.equal(LO.claimMilestoneGems(s, 'lv50', { now: t }).ok, false);
+  assert.equal(LO.claimMilestoneGems(s, 'rb5', { now: t }).ok, true, '六转满足五转里程碑');
+  assert.equal(LO.claimMilestoneGems(s, 'rb10', { now: t }).ok, false, '六转不满足十转里程碑');
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
+  assert.equal(LO.claimMilestoneGems(migrated, 'lv50', { now: t }).ok, false, '里程碑领取记录随存档保留');
+
+  // 6) 跨自然日：每日项重置，里程碑仍保留
+  const next = ts(2026, 9, 21);
+  const nextStatus = LO.shrineStatus(s, { now: next });
+  assert.equal(nextStatus.freeRemaining, cfg.freePerDay, '次日免费次数重置');
+  assert.equal(nextStatus.onlineRemaining, cfg.onlinePerDay, '次日在线次数重置');
+  assert.equal(nextStatus.exchangeRemaining, cfg.exchangePerDay, '次日兑换次数重置');
+  assert.equal(nextStatus.active, 0, '次日活跃度重置');
+  assert.equal(nextStatus.milestones.find((m) => m.id === 'lv50').claimed, true, '里程碑跨日保留');
+});
+
+test('元宝祈愿池旧存档自动补齐字段，无字段也不会结算失败', () => {
+  const raw = L.newSave('旧档', 'mage');
+  const parsed = JSON.parse(JSON.stringify(raw));
+  delete parsed.gemsShrine;
+  const s = L.normalizeSave(parsed);
+  assert.ok(s.gemsShrine, '旧存档补齐元宝祈愿池字段');
+  assert.deepEqual(s.gemsShrine.activeClaims, {});
+  assert.equal(LO.claimFreeGems(s, { now: ts(2026, 10, 1) }).ok, true);
+  assert.equal(s.gems > 0, true);
+});

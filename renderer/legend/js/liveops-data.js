@@ -13,6 +13,31 @@
     { id: 'gold', name: '金币' }, { id: 'gems', name: '元宝' },
     { id: 'diamonds', name: '钻石' }, { id: 'voucherCents', name: '代金券' }
   ]);
+  /** 元宝祈愿池：六条途径的静态配置。元宝只能通过玩法获得，不能用钻石直接购买。 */
+  const GEMS_SHRINE = Object.freeze({
+    freePerDay: 3,
+    onlinePerDay: 6,
+    exchangePerDay: 10,
+    exchangeDiamonds: 100,
+    exchangeGems: 200,
+    activeSources: Object.freeze({ kill: 1, elite: 2, boss: 5, draw: 3, activity: 2, story: 5, egg: 5 }),
+    killDrops: Object.freeze({ normal: 2, elite: 8, boss: 30 }),
+    activeTiers: Object.freeze([
+      { id: 'a30', points: 30, gems: 50, name: '初识祈愿' },
+      { id: 'a60', points: 60, gems: 100, name: '渐入佳境' },
+      { id: 'a100', points: 100, gems: 200, name: '勤勉不息' },
+      { id: 'a150', points: 150, gems: 400, name: '巡界不倦' },
+      { id: 'a240', points: 240, gems: 800, name: '天穹祈愿' }
+    ]),
+    milestones: Object.freeze([
+      { id: 'lv50', name: '初露锋芒', desc: '角色达到 50 级', kind: 'level', value: 50, gems: 500 },
+      { id: 'lv100', name: '百战成名', desc: '角色达到 100 级', kind: 'level', value: 100, gems: 1500 },
+      { id: 'lv150', name: '巅峰之境', desc: '角色达到 150 级', kind: 'level', value: 150, gems: 3000 },
+      { id: 'rb5', name: '五转轮回', desc: '完成 5 次转生', kind: 'reborn', value: 5, gems: 2000 },
+      { id: 'rb8', name: '八转轮回', desc: '完成 8 次转生', kind: 'reborn', value: 8, gems: 5000 },
+      { id: 'rb10', name: '十转归真', desc: '完成 10 次转生', kind: 'reborn', value: 10, gems: 10000 }
+    ])
+  });
   const RECHARGES = Object.freeze([
     { id: 'recharge6', name: '6 元模拟充值', originalCents: 600, diamonds: 60 },
     { id: 'recharge30', name: '30 元模拟充值', originalCents: 3000, diamonds: 330 },
@@ -303,6 +328,6 @@
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
     RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
     AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
-    SIDE_QUESTS, EASTER_EGGS
+    SIDE_QUESTS, EASTER_EGGS, GEMS_SHRINE
   });
 }));

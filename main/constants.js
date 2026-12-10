@@ -71,6 +71,8 @@ const IPC = Object.freeze({
   // —— 网络能力增量：连通性状态（NET_STATUS 为请求，NET_CHANGED 为推送）——
   NET_STATUS: 'net:status',
   NET_CHANGED: 'net:changed',
+  // —— 按键显示 HUD：主进程全局轮询 WASD → 悬浮窗推送（不注册 handler）——
+  KEY_HUD_STATE: 'keyHud:state',
   // —— 工作便携方式增量：本机软件检测/启动 + 内置工具窗口/保存（均为请求）——
   APPS_DETECT: 'apps:detect',
   APPS_OPEN: 'apps:open',
@@ -465,7 +467,11 @@ function createDefaultSettings() {
       // v4.0.0：悬浮条冻结/穿透模式。true = 固定显示、鼠标穿透（默认，不干扰游戏）；false = 可拖动。
       latencyBarLocked: true,
       // v4.0.0：悬浮条位置（屏幕坐标，空 = 按工作区自动定位）。
-      latencyBarPosition: { x: -1, y: -1 }
+      latencyBarPosition: { x: -1, y: -1 },
+      // v5.2.0：按键显示 HUD（WASD + 左右键 CPS）。默认右上角，全程鼠标穿透不挡游戏。
+      keyHudEnabled: false,
+      // v5.2.0：HUD 位置（屏幕坐标，空 = 按工作区右上角自动定位）。
+      keyHudPosition: { x: -1, y: -1 }
     },
     // 增量：缺字段的旧配置会自动补齐这两组默认值。
     appearance: {

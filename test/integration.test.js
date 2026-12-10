@@ -262,6 +262,8 @@ test('IPC 一致性：常量枚举与主进程注册一一对应（推送事件�
     IPC.COMPANION_NAVIGATE, IPC.FILE_INTERACTION_EVENT, IPC.PVP_EVENT,
     // v3.7.1：纯推送（主进程 → 渲染层），窗口被移动后通知重判穿透 / 更新状态，不是请求通道。
     IPC.PET_PASSTHROUGH_REFRESH, IPC.UPDATER_EVENT,
+    // v5.2.0：按键 HUD 状态为纯推送（主进程 → 独立 HUD 窗），不注册 handler。
+    IPC.KEY_HUD_STATE,
     // v3.8.2：漫剧下载进度推送到独立进度窗，不是请求通道。
     IPC.STORE_DOWNLOAD_PROGRESS
   ].includes(channel));

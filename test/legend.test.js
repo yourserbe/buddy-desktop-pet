@@ -294,10 +294,21 @@ test('符师：新存档、装备命名、四技能与五阶同源进阶', () =>
   for (let reborn = 0; reborn < 5; reborn += 1) {
     assert.equal(L.classRank('talisman', reborn).tier, reborn + 1);
     assert.equal(L.skillName('f-fire', reborn), DATA.SKILL_EVOLUTIONS['f-fire'][reborn]);
-    assert.ok(Math.abs(L.skillPower('f-fire', 1, reborn) - basePower * (1 + 0.08 * reborn)) < 1e-9, '转生进阶真实提升技能倍率');
+    assert.ok(Math.abs(L.skillPower('f-fire', 1, reborn) - basePower * (1 + 0.08 * reborn)) < 1e-9, '前五转每转 +8% 技能倍率');
   }
-  assert.equal(L.classRank('talisman', 10).tier, 5, '六转及以上保持第五阶表现');
-  assert.ok(Math.abs(L.skillPower('f-fire', 5, 10) - basePower * (1 + 0.08 * 4) * 1.8) < 1e-9, '十转累计 +80% 并与等级叠乘');
+  assert.equal(L.classRank('talisman', 5).tier, 5, '五转仍为第五阶');
+  for (let reborn = 6; reborn <= 10; reborn += 1) {
+    assert.equal(L.classRank('talisman', reborn).tier, reborn, '六到十转依次解锁六到十阶');
+    assert.equal(L.skillName('f-fire', reborn), DATA.SKILL_EVOLUTIONS['f-fire'][reborn - 1]);
+  }
+  assert.equal(L.classRank('talisman', 10).next, null, '十阶封顶');
+  assert.equal(DATA.CLASSES.talisman.rankNames.length, 10);
+  assert.equal(DATA.SKILL_EVOLUTIONS['f-fire'].length, 10);
+  assert.ok(Math.abs(L.rebornSkillMultiplier(10) - 2.5) < 1e-9, '十转技能倍率累计 +150%');
+  assert.ok(Math.abs(L.rebornStatMultiplier(10) - 3.5) < 1e-9, '十转基础属性累计 ×3.5');
+  assert.ok(L.rebornSkillMultiplier(6) - L.rebornSkillMultiplier(5) > 0.2, '六转起技能倍率大幅跃迁');
+  assert.ok(L.rebornStatMultiplier(6) - L.rebornStatMultiplier(5) > 0.3, '六转起属性大幅跃迁');
+  assert.ok(Math.abs(L.skillPower('f-fire', 5, 10) - basePower * (1 + 0.08 * 4) * 2.5) < 1e-9, '十转累计 +150% 并与等级叠乘');
 });
 
 test('旧三职业存档 normalize 保持职业、成长与技能兼容', () => {
@@ -1467,7 +1478,7 @@ test('召唤兽拥有独立高阶造型与转生阶数细节', () => {
     assert.ok(art.includes(`function ${name}(`), `缺少 ${name} 绘制函数`);
   }
   assert.ok(art.includes("s.kind === 'skeleton'"), '骨架系应走骸骨战将绘制');
-  assert.ok(art.includes('Math.min(5, rank + 1)'), '阶数应驱动尾数与符文数量');
+  assert.ok(art.includes('Math.min(8, rank + 1)'), '阶数应驱动尾数与符文数量');
   assert.ok(art.includes('cls: p.cls'), '角色绘制应传入职业以生成职业化造型');
 });
 
@@ -1505,4 +1516,35 @@ test('召唤兽 / 八类怪物 / 三职业均可无异常绘制', () => {
     }, 1.2),
     '玩家整体绘制异常'
   );
+});
+
+test('六到十阶拥有破界光环与技能特效强化', () => {
+  const artText = read('renderer/legend/js/art.js');
+  const worldText = read('renderer/legend/js/world.js');
+  const uiText = read('renderer/legend/js/ui.js');
+  for (const name of ['drawAscendAura', 'drawAscendFx', 'ASCEND_COLORS']) {
+    assert.ok(artText.includes(name), `缺少 ${name} 高阶视觉`);
+  }
+  assert.ok(artText.includes('Math.min(10, p.rank || 1)'), '玩家阶位应支持到十阶');
+  assert.ok(artText.includes('tier >= 6'), '特效强化仅对六阶以上生效');
+  assert.ok(worldText.includes('function fxScale(tier)'), '高阶技能范围应有专属缩放');
+  assert.ok(worldText.includes('e.tier = opts.tier'), '施法应把阶位传给渲染层');
+  assert.ok(uiText.includes('六到十转每转 +35%'), '转生面板应说明高阶增强');
+
+  loadRenderer();
+  const art = globalThis.LG.art;
+  for (let tier = 5; tier <= 10; tier += 1) {
+    assert.doesNotThrow(
+      () => art.drawPlayer(fakeCtx(), { x: 120, y: 120, cls: 'warrior', rank: tier, face: 1, walk: 0.6, swing: 0.2, weapon: 'sword', fashion: {} }, 1.4),
+      `${tier} 阶光环绘制异常`
+    );
+    assert.doesNotThrow(
+      () => art.drawEffect(fakeCtx(), { kind: 'blast', x: 120, y: 120, r: 70, color: '#ff7a59', t: 0.3, dur: 0.8, tier }, { x: 0, y: 0, w: 640, h: 480 }),
+      `${tier} 阶技能特效绘制异常`
+    );
+    assert.doesNotThrow(
+      () => art.drawProjectile(fakeCtx(), { x: 120, y: 120, tx: 220, ty: 80, color: '#67e8f9', size: 8, tier }, { x: 0, y: 0 }),
+      `${tier} 阶弹道绘制异常`
+    );
+  }
 });

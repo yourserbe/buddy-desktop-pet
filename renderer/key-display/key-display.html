@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: buddy:; font-src 'self' data:; connect-src 'none'" />
+  <title>Buddy 按键显示</title>
+  <link rel="stylesheet" href="./key-display.css" />
+</head>
+<body>
+  <div class="hud">
+    <div class="topbar" id="topbar">
+      <div class="brand"><i></i>KEY // CPS</div>
+      <span class="drag-tip">拖动标题栏移动</span>
+    </div>
+
+    <div class="content">
+      <section class="panel keys">
+        <div class="caption">01 KEY INPUT</div>
+        <div class="wasd">
+          <span class="corner">MOVEMENT</span>
+          <div class="key" data-key="W">W</div>
+          <div class="key" data-key="A">A</div>
+          <div class="key" data-key="S">S</div>
+          <div class="key" data-key="D">D</div>
+        </div>
+        <div class="combo">ACTIVE <b id="combo">--</b></div>
+      </section>
+
+      <section class="panel rates">
+        <div class="caption">02 CLICK RATE <em>1S</em></div>
+
+        <div class="cps-card left" id="card-left">
+          <div class="btn-visual" id="vis-left"><span>LMB</span></div>
+          <div class="readout">
+            <div class="line"><b class="value" id="cps-left">0</b><span>CPS</span></div>
+            <div class="bar"><i id="bar-left"></i></div>
+            <div class="spark" id="spark-left"></div>
+          </div>
+        </div>
+
+        <div class="cps-card right" id="card-right">
+          <div class="btn-visual" id="vis-right"><span>RMB</span></div>
+          <div class="readout">
+            <div class="line"><b class="value" id="cps-right">0</b><span>CPS</span></div>
+            <div class="bar"><i id="bar-right"></i></div>
+            <div class="spark" id="spark-right"></div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div><span>PEAK</span><b id="peak">0</b></div>
+          <div><span>CLICKS</span><b id="total">0</b></div>
+          <div><span>KEYS</span><b id="keycount">0</b></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script type="module" src="./key-display.js"></script>
+</body>
+</html>

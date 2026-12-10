@@ -6,7 +6,7 @@
   const DATA = LG.DATA; const LIVE = LG.LIVE; const L = LG.logic; const LO = LG.liveops;
   const TITLES = Object.freeze({
     seven: '新手七日狂欢', month: '月度活动', artifacts: '神器与故事', mounts: '坐骑灵兽',
-    gold: '聚宝盆', sidequest: '支线任务', eggs: '彩蛋图鉴',
+    gold: '聚宝盆', gems: '元宝祈愿', sidequest: '支线任务', eggs: '彩蛋图鉴',
     chat: '世界聊天', fashion: '时装衣橱', worldboss: '世界 Boss', rank: '侠客排行', ai: '本地模拟侠客', housing: '天穹住宅',
     story: '天穹主线', gun: '西南暗巷枪商', stone: '东北石剑庭', servers: '区服与角色', equipDetail: '装备详情'
   });
@@ -35,7 +35,7 @@
     function panelMore() {
       const groups = [
         ['成长', ['story', 'sidequest', 'enhance', 'map', 'artifacts', 'mounts', 'fashion']],
-        ['福利', ['daily', 'gold', 'seven', 'month', 'shop', 'eggs']],
+        ['福利', ['daily', 'gold', 'gems', 'seven', 'month', 'shop', 'eggs']],
         ['世界', ['chat', 'worldboss', 'rank', 'ai', 'siege', 'ach']],
         ['系统', ['settings', 'servers']]
       ];
@@ -88,7 +88,29 @@
           <div class="card"><h3 class="sec-title">每日免费金币</h3><div class="row"><span>单次可得</span><b>${L.fmt(amount)}</b></div><div class="row"><span>今日剩余</span><b>${3 - gv.claimed} / 3</b></div><button class="btn primary" data-act="live-gold-claim"${gv.claimed >= 3 ? ' disabled' : ''}>领取免费金币</button></div>
           <div class="card"><h3 class="sec-title">在线挂机礼</h3><div class="row"><span>今日已领</span><b>${gv.onlineClaimed} / 6</b></div><div class="row"><span>结算依据</span><b>当前地图收益</b></div><button class="btn" data-act="live-gold-online"${gv.onlineClaimed >= 6 ? ' disabled' : ''}>领取在线金币</button></div>
           <div class="card"><h3 class="sec-title">钻石兑换</h3><div class="row"><span>汇率</span><b>10 钻 = 5000 金币</b></div><div class="row"><span>今日已兑</span><b>${gv.exchanged} / 50</b></div><div class="btn-row"><button class="btn small primary" data-act="live-gold-exchange" data-arg="1">×1</button><button class="btn small" data-act="live-gold-exchange" data-arg="10">×10</button><button class="btn small" data-act="live-gold-exchange" data-arg="50">×50</button></div></div>
-        </div><p class="muted">免费次数与在线礼跨自然日重置；钻石兑换每日上限 50 次。所有金币直接入账并计入累计收入统计。</p>`;
+        </div><p class="muted">免费次数与在线礼跨自然日重置；钻石兑换每日上限 50 次。所有金币直接入账并计入累计收入统计。元宝来源请见「元宝祈愿」面板。</p>`;
+    }
+    function panelGems() {
+      const s = save(); const st = LO.shrineStatus(s, { now: now() });
+      const tierRows = st.tiers.map((t) => `<div class="list-item${t.claimed ? '' : t.done ? ' ready' : ' locked'}">
+        <div class="li-icon">${icon(t.claimed ? 'daily' : 'artifact')}</div>
+        <div class="li-main"><div class="li-name">${esc(t.name)} · 元宝 ${t.gems}</div><div class="li-desc">今日活跃度 ${L.fmt(t.points)}${t.done ? ' · 已达成' : ` · 还差 ${L.fmt(t.points - st.active)}`}</div></div>
+        ${t.claimed ? '<span class="tag ok">已领取</span>' : `<button class="btn small${t.done ? ' primary' : ''}" data-act="live-gems-active" data-arg="${t.id}"${t.done ? '' : ' disabled'}>领取</button>`}</div>`).join('');
+      const msRows = st.milestones.map((m) => `<div class="list-item${m.claimed ? '' : m.done ? ' ready' : ' locked'}">
+        <div class="li-icon">${icon(m.claimed ? 'daily' : 'medal')}</div>
+        <div class="li-main"><div class="li-name">${esc(m.name)} · 元宝 ${L.fmt(m.gems)}</div><div class="li-desc">${esc(m.desc)} · ${L.fmt(m.progress)} / ${L.fmt(m.value)}</div></div>
+        ${m.claimed ? '<span class="tag ok">已领取</span>' : `<button class="btn small${m.done ? ' primary' : ''}" data-act="live-gems-milestone" data-arg="${m.id}"${m.done ? '' : ' disabled'}>领取</button>`}</div>`).join('');
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">GEM SHRINE</p><h3>元宝祈愿池 · 六条获取途径</h3><p>元宝是硬通货，全部来自真实玩法：每日免费祈愿、在线礼、活跃度宝箱、击杀掉落、境界里程碑与钻石结算。无现金购买，进度全部写进本机存档。</p></div>${icon('diamond')}</div>
+        <div class="grid-3">
+          <div class="card"><h3 class="sec-title">每日免费祈愿</h3><div class="row"><span>单次可得</span><b>${L.fmt(st.freeAmount)} 元宝</b></div><div class="row"><span>今日剩余</span><b>${st.freeRemaining} / 3</b></div><button class="btn primary" data-act="live-gems-free"${st.freeRemaining ? '' : ' disabled'}>免费祈愿</button></div>
+          <div class="card"><h3 class="sec-title">在线祈愿礼</h3><div class="row"><span>今日已领</span><b>${st.onlineClaimed} / 6</b></div><div class="row"><span>结算依据</span><b>当前地图收益 + 转生</b></div><button class="btn" data-act="live-gems-online"${st.onlineRemaining ? '' : ' disabled'}>领取在线元宝</button></div>
+          <div class="card"><h3 class="sec-title">钻石结算</h3><div class="row"><span>汇率</span><b>100 钻 = 200 元宝</b></div><div class="row"><span>今日已兑</span><b>${st.exchanged} / 10</b></div><div class="btn-row"><button class="btn small primary" data-act="live-gems-exchange" data-arg="1"${st.exchangeRemaining ? '' : ' disabled'}>×1</button><button class="btn small" data-act="live-gems-exchange" data-arg="5"${st.exchangeRemaining >= 5 ? '' : ' disabled'}>×5</button><button class="btn small" data-act="live-gems-exchange" data-arg="10"${st.exchangeRemaining >= 10 ? '' : ' disabled'}>×10</button></div></div>
+        </div>
+        <h3 class="sec-title">活跃度宝箱 · 今日 ${L.fmt(st.active)} 点</h3>
+        <p class="muted">击杀普通怪 +1、精英 +2、首领 +5、盲盒 +3、月度活动 +2、主线 +5、彩蛋 +5。击杀同时直接掉落元宝（普通 2 / 精英 8 / 首领 30）。</p>
+        ${tierRows}
+        <h3 class="sec-title">境界里程碑 · 永久一次</h3>${msRows}
+        <p class="muted">每日项跨自然日重置；活跃度宝箱重置后需重新达成。里程碑永久保留领取记录，读档不会重复发放。</p>`;
     }
     function panelSideQuest() {
       const s = save(); const list = LO.sideQuestStatus(s, { now: now() });
@@ -296,7 +318,7 @@
       return `<p class="muted">3 个本地区服，每区 4 个独立角色槽。切换不会覆盖占用槽；v1 旧 key 保留作兼容备份。</p>${profile.servers.map((server, si) => `<section class="server-row"><h3>${server.name}</h3><div class="grid-3">${server.slots.map((s, i) => `<div class="card"><b>${s ? esc(s.name) : '空角色槽'}</b><p class="muted">${s ? `${DATA.CLASSES[s.cls].name} · ${s.level} 级 · ${s.reborn} 转${s.deletePending ? ' · 七天内待删除' : ''}` : `槽位 ${i + 1}`}</p>${s ? `<button class="btn" data-act="live-server-select" data-arg="${si}:${i}">进入角色</button>` : `<button class="btn primary" data-act="live-server-create" data-arg="${si}:${i}">在此创角</button>`}</div>`).join('')}</div></section>`).join('')}<div class="panel-actions"><button class="btn" data-act="live-server-manage">管理当前区服角色</button></div>`;
     }
     function panels() {
-      return { more: panelMore, shop: panelShop, gold: panelGold, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, chat: panelChat, fashion: panelFashion, sidequest: panelSideQuest, eggs: panelEggs, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
+      return { more: panelMore, shop: panelShop, gold: panelGold, gems: panelGems, seven: panelSeven, month: panelMonth, artifacts: panelArtifacts, mounts: panelMounts, chat: panelChat, fashion: panelFashion, sidequest: panelSideQuest, eggs: panelEggs, worldboss: panelWorldBoss, rank: panelRank, ai: panelAI, housing: panelHousing, story: panelStory, gun: panelGun, stone: panelStone, servers: panelServers, equipDetail: panelEquipDetail };
     }
     function handle(act, arg) {
       const s = save(); if (!s) return false;
@@ -327,6 +349,11 @@
         case 'live-gold-claim': result(LO.claimGoldVault(s, { now: now() }), (r) => `聚宝盆到账 ${L.fmt(r.gold)} 金币，今日还剩 ${r.remaining} 次`); return true;
         case 'live-gold-online': result(LO.claimOnlineGold(s, { now: now() }), (r) => `在线金币到账 ${L.fmt(r.gold)}，今日还剩 ${r.remaining} 次`); return true;
         case 'live-gold-exchange': result(LO.exchangeGold(s, Number(arg) || 1, { now: now() }), (r) => `${L.fmt(r.gold)} 金币已到账，花费 ${r.cost} 钻`); return true;
+        case 'live-gems-free': result(LO.claimFreeGems(s, { now: now() }), (r) => `祈愿到账 ${L.fmt(r.gems)} 元宝，今日还剩 ${r.remaining} 次`); return true;
+        case 'live-gems-online': result(LO.claimOnlineGems(s, { now: now() }), (r) => `在线元宝到账 ${L.fmt(r.gems)}，今日还剩 ${r.remaining} 次`); return true;
+        case 'live-gems-exchange': result(LO.exchangeGems(s, Number(arg) || 1, { now: now() }), (r) => `${L.fmt(r.gems)} 元宝已到账，花费 ${r.cost} 钻`); return true;
+        case 'live-gems-active': result(LO.claimActiveGems(s, arg, { now: now() }), (r) => `活跃度宝箱到账 ${L.fmt(r.gems)} 元宝`); return true;
+        case 'live-gems-milestone': result(LO.claimMilestoneGems(s, arg, { now: now() }), (r) => `「${r.milestone.name}」到账 ${L.fmt(r.gems)} 元宝`); return true;
         case 'live-fashion-buy': result(LO.buyFashion(s, arg, { now: now() }), (r) => `已购入并穿上「${r.fashion.name}」，属性已生效`); return true;
         case 'live-fashion-toggle': result(LO.toggleFashion(s, arg, { now: now() }), (r) => `${r.fashion.name} 已${r.equipped ? '穿上' : '卸下'}`); return true;
         case 'live-chat-send': {

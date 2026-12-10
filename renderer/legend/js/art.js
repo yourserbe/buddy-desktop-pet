@@ -72,6 +72,17 @@
         }
       }
     }
+    // 缓慢横移的斜向光束：让地表有呼吸感，但保持极低透明度不抢战斗主体。
+    const t = world.time || 0;
+    for (let i = 0; i < 3; i += 1) {
+      const px = ((t * 18 + i * 460) % (cam.w + 700)) - 350;
+      ctx.fillStyle = grad(ctx, px - 110, 0, px + 110, cam.h, [
+        [0, 'rgba(255,255,255,0)'], [0.5, th.deco2], [1, 'rgba(255,255,255,0)']
+      ]);
+      ctx.globalAlpha = 0.025;
+      poly(ctx, [[px - 80, 0], [px + 30, 0], [px + 180, cam.h], [px + 70, cam.h]]);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -782,9 +793,61 @@
     ctx.restore();
   }
 
+  /** 六阶以上的破界光环：常驻、随阶位变色并随波纹旋转。 */
+  const ASCEND_COLORS = Object.freeze(['#67e8f9', '#ffd166', '#c084fc', '#ff6b7a', '#8be9ff']);
+
+  function drawAscendAura(ctx, p, t, tier, behind) {
+    if (tier < 6) return;
+    const step = Math.min(5, tier - 5);
+    const color = ASCEND_COLORS[step - 1];
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (behind) {
+      ctx.globalAlpha = 0.18 + step * 0.035;
+      ctx.fillStyle = radialGrad(ctx, 0, 8, 2, 42 + step * 4, [
+        [0, color], [1, 'rgba(0,0,0,0)']
+      ]);
+      ctx.beginPath(); ctx.ellipse(0, 10, 42 + step * 5, 16 + step * 2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2 + step * 0.25;
+      ctx.globalAlpha = 0.34 + step * 0.06;
+      for (let i = 0; i < 3; i += 1) {
+        const a = t * (0.5 + i * 0.25) + i * Math.PI * 2 / 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 11, 28 + step * 4 + i * 4, 10 + step + i, 0, a, a + 0.85);
+        ctx.stroke();
+      }
+      // 上升灵纹：高阶越多越密。
+      for (let i = 0; i < 4 + step; i += 1) {
+        const a = t * 1.4 + i * Math.PI * 2 / (4 + step);
+        const rx = Math.cos(a) * (20 + step * 3);
+        const rise = ((t * 26 + i * 17) % 54);
+        softGlow(ctx, rx, 12 - rise, 1.6 + step * 0.25, color, 0.5);
+      }
+    } else {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.4 + step * 0.07;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, -18, 13 + step, -0.2 + t * 0.8, 1.4 + t * 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -18, 13 + step, Math.PI - 0.2 + t * 0.8, Math.PI + 1.4 + t * 0.8);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      for (const dir of [-1, 1]) {
+        starShape(ctx, dir * (12 + step), -26 + Math.sin(t * 3 + dir) * 2, 4, 2.2 + step * 0.3, 0.8, t);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   /** 玩家专属：脚下光环与朝向标记。 */
   function drawPlayer(ctx, p, t) {
     const cls = LG.DATA.CLASSES[p.cls];
+    const rank = Math.max(1, Math.min(10, p.rank || 1));
+    drawAscendAura(ctx, p, t, rank, true);
     ctx.save();
     ctx.strokeStyle = cls.accent;
     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 3);
@@ -792,8 +855,7 @@
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 16, 20, 8, 0, 0, Math.PI * 2);
     ctx.stroke();
-    // 1..5 阶只增加细弧数量，不改变碰撞、属性或 Canvas 布局。
-    const rank = Math.max(1, Math.min(5, p.rank || 1));
+    // 细弧随阶位增加，不改变碰撞或 Canvas 布局；六阶以上另有破界光环。
     ctx.globalAlpha = 0.5;
     for (let i = 1; i < rank; i += 1) {
       ctx.beginPath();
@@ -806,6 +868,7 @@
       walk: p.walk, swing: p.swing, weapon: p.weapon, dead: p.dead,
       cls: p.cls, rank: p.rank, fashion: p.fashion
     });
+    drawAscendAura(ctx, p, t, rank, false);
     // 增益光环
     if (p.buffs && p.buffs.length) {
       ctx.save();
@@ -835,7 +898,7 @@
     ctx.ellipse(0, 14, 12, 4.5, 0, 0, Math.PI * 2);
     ctx.stroke();
     // 旋转符文：随转生阶数增加。
-    for (let i = 0; i < Math.min(5, rank + 1); i += 1) {
+    for (let i = 0; i < Math.min(8, rank + 1); i += 1) {
       const a = t * (0.6 + i * 0.12) + i * Math.PI * 2 / 5;
       const rx = Math.cos(a) * 22;
       const ry = 14 + Math.sin(a) * 7;
@@ -848,7 +911,7 @@
   function drawSpiritBeast(ctx, s, t, rank) {
     const face = s.face || 1;
     const float = Math.sin(t * 3.2) * 2;
-    const tails = Math.min(5, 1 + rank);
+    const tails = Math.min(7, 1 + rank);
     ctx.save();
     ctx.translate(s.x, s.y + float);
     ctx.scale(face, 1);
@@ -1072,7 +1135,7 @@
 
   /** 召唤兽（战魂）：按技能来源绘制灵狐或骸骨战将，阶数决定细节等级。 */
   function drawSummon(ctx, s, t) {
-    const rank = Math.max(1, Math.min(5, s.rank || 1));
+    const rank = Math.max(1, Math.min(10, s.rank || 1));
     if (s.kind === 'skeleton') {
       drawSummonAura(ctx, s, t, '#a855f7', rank);
       drawBoneWarden(ctx, s, t, rank);
@@ -1549,14 +1612,49 @@
 
   /* ───────────────────────── 特效 ───────────────────────── */
 
+  /** 六阶以上技能特效：旋转符环、星芒碎片与放射光束。 */
+  function drawAscendFx(ctx, x, y, e, k) {
+    const tier = Math.min(10, e.tier || 1);
+    if (tier < 6) return;
+    const step = tier - 5;
+    const color = ASCEND_COLORS[step - 1] || e.color;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = (1 - k) * 0.75;
+    ctx.lineWidth = 2 + step * 0.4;
+    ctx.beginPath();
+    ctx.arc(x, y, e.r * (0.7 + 0.45 * k), k * 3, k * 3 + 2.4);
+    ctx.stroke();
+    const shards = 4 + step;
+    for (let i = 0; i < shards; i += 1) {
+      const a = k * 2 + i * Math.PI * 2 / shards;
+      const px = x + Math.cos(a) * e.r * (0.85 + 0.35 * k);
+      const py = y + Math.sin(a) * e.r * (0.85 + 0.35 * k);
+      starShape(ctx, px, py, 4, 3 + step * 0.7, 1.1, a);
+      ctx.fill();
+    }
+    ctx.globalAlpha = (1 - k) * 0.3;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < step + 2; i += 1) {
+      const a = k + i * Math.PI * 2 / (step + 2);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * e.r * 0.35, y + Math.sin(a) * e.r * 0.35);
+      ctx.lineTo(x + Math.cos(a) * e.r * 1.25, y + Math.sin(a) * e.r * 1.25);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /**
    * 绘制特效。
-   * @param {object} e {kind, x, y, r, color, t, dur, a, b}
+   * @param {object} e {kind, x, y, r, color, t, dur, tier}
    */
   function drawEffect(ctx, e, cam) {
     const k = clamp01(e.t / e.dur);
     const x = e.x - cam.x;
     const y = e.y - cam.y;
+    drawAscendFx(ctx, x, y, e, k);
     ctx.save();
     ctx.globalAlpha = 1 - k;
     ctx.strokeStyle = e.color;
@@ -1572,7 +1670,7 @@
       ctx.arc(x, y, e.r, -0.9 + k * 0.5, 0.9 - k * 0.2);
       ctx.stroke();
     } else if (e.kind === 'blast') {
-      ctx.globalAlpha = (1 - k) * 0.55;
+      ctx.globalAlpha = (1 - k) * (e.tier >= 6 ? 0.28 : 0.55);
       ctx.beginPath();
       ctx.arc(x, y, e.r * (0.4 + 0.6 * k), 0, Math.PI * 2);
       ctx.fill();
@@ -1644,6 +1742,30 @@
     ctx.save();
     ctx.globalAlpha = 0.85;
     ctx.fillStyle = p.color;
+    const tier = Math.min(10, p.tier || 1);
+    if (tier >= 6) {
+      const step = tier - 5;
+      const dx = (p.tx || p.x) - p.x;
+      const dy = (p.ty || p.y) - p.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = dx / len;
+      const ny = dy / len;
+      const tail = 20 + step * 8;
+      ctx.save();
+      ctx.globalAlpha = 0.3 + step * 0.05;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.size + step * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(x - nx * tail, y - ny * tail);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = ASCEND_COLORS[step - 1] || p.color;
+      starShape(ctx, x, y, 4, p.size + step * 1.6, p.size * 0.5, len * 0.02);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = p.color;
+    }
     if (p.gun || p.kind === 'gun') {
       ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 14, y + 3); ctx.lineTo(x + 5, y - 1); ctx.stroke();
       ctx.fillRect(x - 2, y - 3, 6, 6);
@@ -1753,6 +1875,7 @@
   LG.art = Object.freeze({
     THEMES, theme, drawGround, drawDeco, drawObstacle, drawCity, drawHome, drawHumanoid, drawPlayer, drawSummon,
     drawMonsterShape, drawMonsterBar, drawEnemyTelegraphs, drawMonsterCast, drawDrop, drawNpc, drawEffect, drawProjectile, drawText, drawNamePlate,
+    drawAscendAura, drawAscendFx, ASCEND_COLORS,
     roundRect, shade, hash2, clamp01
   });
 }(typeof self !== 'undefined' ? self : this));

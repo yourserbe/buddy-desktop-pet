@@ -45,6 +45,7 @@
       diamonds: 0, voucherCents: 0, orders: [], firstChargeAt: 0,
       membership: { expiresAt: 0, lastClaim: '' },
       goldVault: { day: '', claimed: 0, exchanged: 0, onlineClaimed: 0 },
+      gemsShrine: { day: '', freeClaimed: 0, onlineClaimed: 0, exchanged: 0, active: 0, activeClaims: {}, milestones: {} },
       newcomer: {
         loginDays: [], claimed: {}, day: '', tickets: 0, footprints: 0, draws: 0,
         killCounter: 0, mapToday: 0, mapIds: [], bossScore: 0, bossClaims: {}, cruise: false,
@@ -111,6 +112,16 @@
       day: /^\d{4}-\d{2}-\d{2}$/.test(String(gv.day || '')) ? String(gv.day) : '',
       claimed: integer(gv.claimed, 0, 0, 10), exchanged: integer(gv.exchanged, 0, 0, 1000),
       onlineClaimed: integer(gv.onlineClaimed, 0, 0, 10)
+    };
+    const gs = safeObject(src.gemsShrine);
+    save.gemsShrine = {
+      day: /^\d{4}-\d{2}-\d{2}$/.test(String(gs.day || '')) ? String(gs.day) : '',
+      freeClaimed: integer(gs.freeClaimed, 0, 0, LIVE.GEMS_SHRINE.freePerDay),
+      onlineClaimed: integer(gs.onlineClaimed, 0, 0, LIVE.GEMS_SHRINE.onlinePerDay),
+      exchanged: integer(gs.exchanged, 0, 0, LIVE.GEMS_SHRINE.exchangePerDay),
+      active: integer(gs.active, 0, 0, 100000),
+      activeClaims: boolMap(gs.activeClaims, LIVE.GEMS_SHRINE.activeTiers.map((t) => t.id)),
+      milestones: boolMap(gs.milestones, LIVE.GEMS_SHRINE.milestones.map((m) => m.id))
     };
     const nc = safeObject(src.newcomer);
     save.newcomer = {
@@ -312,6 +323,89 @@
     gv.onlineClaimed += 1; earnGold(save, gold);
     return { ok: true, gold, claimed: gv.onlineClaimed, remaining: 6 - gv.onlineClaimed };
   }
+
+  /* ───────────────────────── 元宝祈愿池 ───────────────────────── */
+  /** 元宝六条途径共用一处结算：跨天只重置每日项，里程碑永久保留。 */
+  function shrineOf(save, opts) {
+    ensureSave(save, opts);
+    const gs = save.gemsShrine; const day = dayKey(nowOf(opts));
+    if (gs.day !== day) {
+      gs.day = day; gs.freeClaimed = 0; gs.onlineClaimed = 0;
+      gs.exchanged = 0; gs.active = 0; gs.activeClaims = {};
+    }
+    return gs;
+  }
+  /** 免费祈愿随等级与转生提高，让高转玩家也有稳定元宝来源。 */
+  function shrineGemsAmount(save) {
+    const lv = Math.max(1, save.level || 1); const rb = Math.max(0, save.reborn || 0);
+    return Math.round((30 + lv * 2 + rb * 40) * (1 + Math.min(1, rb * 0.06)));
+  }
+  function claimFreeGems(save, opts) {
+    const gs = shrineOf(save, opts); const cfg = LIVE.GEMS_SHRINE;
+    if (gs.freeClaimed >= cfg.freePerDay) return { ok: false, reason: `今日 ${cfg.freePerDay} 次免费祈愿已领完` };
+    const gems = shrineGemsAmount(save);
+    gs.freeClaimed += 1; grant(save, { gems });
+    return { ok: true, gems, claimed: gs.freeClaimed, remaining: cfg.freePerDay - gs.freeClaimed };
+  }
+  /** 在线祈愿按当前地图挂机收益折算，随转生额外加成。 */
+  function claimOnlineGems(save, opts) {
+    const gs = shrineOf(save, opts); const cfg = LIVE.GEMS_SHRINE;
+    if (gs.onlineClaimed >= cfg.onlinePerDay) return { ok: false, reason: `今日在线祈愿已领满 ${cfg.onlinePerDay} 次` };
+    const rates = L.idleRates(save.mapId);
+    const gems = Math.max(15, Math.round((rates.gold || 0) * 0.15)) + Math.max(0, save.reborn || 0) * 20;
+    gs.onlineClaimed += 1; grant(save, { gems });
+    return { ok: true, gems, claimed: gs.onlineClaimed, remaining: cfg.onlinePerDay - gs.onlineClaimed };
+  }
+  function exchangeGems(save, count, opts) {
+    const gs = shrineOf(save, opts); const cfg = LIVE.GEMS_SHRINE;
+    const n = integer(count, 1, 1, cfg.exchangePerDay);
+    if (gs.exchanged + n > cfg.exchangePerDay) return { ok: false, reason: `今日钻石兑换上限 ${cfg.exchangePerDay} 次` };
+    const cost = n * cfg.exchangeDiamonds;
+    if (save.diamonds < cost) return { ok: false, reason: `钻石不足，需要 ${cost} 钻` };
+    const gems = n * cfg.exchangeGems;
+    save.diamonds -= cost; gs.exchanged += n; grant(save, { gems });
+    return { ok: true, count: n, cost, gems, exchanged: gs.exchanged };
+  }
+  /** 活跃度只由真实行为累积，击杀掉落也在同一处入账，杜绝 UI 重复结算。 */
+  function shrineEvent(save, type, opts) {
+    const gs = shrineOf(save, opts);
+    const points = LIVE.GEMS_SHRINE.activeSources[type] || 0;
+    if (points) gs.active = Math.min(100000, gs.active + points);
+    return gs.active;
+  }
+  function claimActiveGems(save, id, opts) {
+    const gs = shrineOf(save, opts);
+    const tier = LIVE.GEMS_SHRINE.activeTiers.find((t) => t.id === id);
+    if (!tier) return { ok: false, reason: '宝箱档位无效' };
+    if (gs.activeClaims[tier.id]) return { ok: false, reason: '今日该档位已领取' };
+    if (gs.active < tier.points) return { ok: false, reason: `活跃度不足，需要 ${tier.points}` };
+    gs.activeClaims[tier.id] = true; grant(save, { gems: tier.gems });
+    return { ok: true, tier, gems: tier.gems };
+  }
+  function claimMilestoneGems(save, id, opts) {
+    const gs = shrineOf(save, opts);
+    const ms = LIVE.GEMS_SHRINE.milestones.find((m) => m.id === id);
+    if (!ms) return { ok: false, reason: '里程碑无效' };
+    if (gs.milestones[ms.id]) return { ok: false, reason: '该里程碑已领取' };
+    const value = ms.kind === 'level' ? (save.level || 1) : (save.reborn || 0);
+    if (value < ms.value) return { ok: false, reason: `尚未达成：${ms.desc}` };
+    gs.milestones[ms.id] = true; grant(save, { gems: ms.gems });
+    return { ok: true, milestone: ms, gems: ms.gems };
+  }
+  function shrineStatus(save, opts) {
+    const gs = shrineOf(save, opts); const cfg = LIVE.GEMS_SHRINE;
+    return {
+      freeClaimed: gs.freeClaimed, freeRemaining: cfg.freePerDay - gs.freeClaimed, freeAmount: shrineGemsAmount(save),
+      onlineClaimed: gs.onlineClaimed, onlineRemaining: cfg.onlinePerDay - gs.onlineClaimed,
+      exchanged: gs.exchanged, exchangeRemaining: cfg.exchangePerDay - gs.exchanged,
+      active: gs.active,
+      tiers: cfg.activeTiers.map((t) => ({ ...t, claimed: Boolean(gs.activeClaims[t.id]), done: gs.active >= t.points })),
+      milestones: cfg.milestones.map((m) => {
+        const value = m.kind === 'level' ? (save.level || 1) : (save.reborn || 0);
+        return { ...m, progress: Math.min(value, m.value), claimed: Boolean(gs.milestones[m.id]), done: value >= m.value };
+      })
+    };
+  }
   function hash32(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -388,7 +482,10 @@
   }
   function checkEggs(save, type, opts) {
     const out = [];
-    for (const egg of LIVE.EASTER_EGGS) if (egg.trigger === type) { const hit = triggerEgg(save, egg.id, opts); if (hit) out.push(hit); }
+    for (const egg of LIVE.EASTER_EGGS) if (egg.trigger === type) {
+      const hit = triggerEgg(save, egg.id, opts);
+      if (hit) { out.push(hit); shrineEvent(save, 'egg', opts); }
+    }
     return out;
   }
   function eggStatus(save, opts) {
@@ -447,6 +544,7 @@
     else if (nc.footprints >= 10) nc.footprints -= 10;
     else return { ok: false, reason: '需要 1 张抽奖券或 10 足迹' };
     nc.draws += 1;
+    shrineEvent(save, 'draw', opts);
     let pet = null;
     if (nc.draws >= 24 && !save.pets.owned['star-foal']) pet = 'star-foal';
     else if (r() < 0.01 && !save.pets.owned['star-foal']) pet = 'star-foal';
@@ -587,6 +685,7 @@
     if (n === 1) {
       const one = activityActionOne(save, id, opts, now, r);
       if (one.ok) {
+        shrineEvent(save, 'activity', opts);
         one.sideEvents = sideQuestEvent(save, 'activity', 1, opts);
         if (id === 'demon') one.sideEvents.push(...sideQuestEvent(save, 'draw', 1, opts));
         if ((save.activities.materials.demonShard || 0) >= 80) one.eggs = checkEggs(save, 'demonShard80', opts);
@@ -601,6 +700,7 @@
     }
     const ok = results.filter((x) => x.ok);
     if (!ok.length) return results[0] || { ok: false, reason: '无可用行动次数' };
+    shrineEvent(save, 'activity', opts);
     const summary = { ok: true, count: ok.length, results, partial: ok.length < n };
     if (id === 'demon') {
       summary.shards = ok.reduce((sum, x) => sum + (x.shards || 0), 0);
@@ -1156,6 +1256,7 @@
     // 否则玩家无法在本章完成 30 次燧星铳击杀（循环依赖）。此处只保留八转权限。
     if (ch.id === 8) { save.gun.unlocked = true; }
     if (ch.id === 10) { save.title = 'covenant'; save.stats.storyDone = 1; taskEvent(save, 'story', 1); }
+    shrineEvent(save, 'story', { now: Date.now() });
     save.story.chapter = Math.min(11, ch.id + 1);
     return { ok: true, chapter: ch.id, artifact: ch.artifact || null, next: currentChapter(save) };
   }
@@ -1187,7 +1288,12 @@
       else if (rank === 'normal') key = ({ 1: 'normal', 2: 'defense', 3: 'drone', 4: 'statue', 7: 'breaker' })[ch.id] || null;
       if (key && ch.kills[key] != null && save.story.kills[key] < ch.kills[key]) { save.story.kills[key] += 1; out.story = true; }
     }
-    if (!info.event && !info.siege && ['normal', 'elite', 'boss'].includes(rank)) out.pets = rollPet(save, rank, opts);
+    if (!info.event && !info.siege && ['normal', 'elite', 'boss'].includes(rank)) {
+      out.pets = rollPet(save, rank, opts);
+      const drop = LIVE.GEMS_SHRINE.killDrops[rank] || 0;
+      if (drop) { grant(save, { gems: drop }); out.gems = (out.gems || 0) + drop; }
+      shrineEvent(save, rank === 'normal' ? 'kill' : rank, opts);
+    }
     return out;
   }
   function taskEvent(save, type, amount) {
@@ -1249,6 +1355,7 @@
   function markSwordClear(save, now) { save.artifacts.sword.clearReadyAt = now + 180000; }
   return Object.freeze({
     dayKey, monthKey, defaults, normalizeInto, ensureSave, grant, earnGold, vaultOf, vaultGoldAmount, claimGoldVault, exchangeGold, claimOnlineGold, aiMapPositions,
+    shrineOf, shrineGemsAmount, claimFreeGems, claimOnlineGems, exchangeGems, shrineEvent, claimActiveGems, claimMilestoneGems, shrineStatus,
     dailyLogin, claimNewcomerTask, drawNewcomer, buyNewcomerTickets, onMapUnlocked,
     ensureMonth, activeActivities, activityOpen, claimMonthTask, buyActivityAction, dailyActionCount, activityActionAvailable, activityAction, exchangeMerchant, exchangeDemon,
     repairArtifact, pullStoneSword, rechargeSavior, trySaviorRevive,

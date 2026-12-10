@@ -39,6 +39,7 @@ process.on('uncaughtException', (error) => {
 });
 const { ROLE_DIR, PLUGIN_DIR_NAME, IPC, petNameFor } = require('./constants');
 const { createShellBridge } = require('./shell-bridge');
+const { createGlobalKeyState } = require('./key-state');
 const { createFileInteractionService } = require('./file-interaction');
 
 const RENDERER_ROOT = path.resolve(__dirname, '..', 'renderer');
@@ -191,6 +192,30 @@ function applyLatencyBar() {
   }
 }
 
+// v5.2.0：全局 WASD 状态轮询。只读系统按键状态，不拦截/不改写游戏输入。
+const globalKeyState = createGlobalKeyState({
+  onState: (state) => {
+    try {
+      const win = winMgr && typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
+      if (win && !win.isDestroyed() && win.webContents) win.webContents.send(IPC.KEY_HUD_STATE, state);
+    } catch { /* HUD 窗口已销毁时静默 */ }
+  }
+});
+
+/** v5.2.0：按键显示 HUD 跟随 general.keyHudEnabled / position 即时显隐。 */
+function applyKeyHud() {
+  try {
+    if (!winMgr || typeof winMgr.applyKeyHud !== 'function') return;
+    const general = store.getSettings().general || {};
+    const enabled = Boolean(general.keyHudEnabled);
+    winMgr.applyKeyHud(enabled, { position: general.keyHudPosition });
+    if (enabled) globalKeyState.start();
+    else globalKeyState.stop();
+  } catch {
+    /* 设置损坏或窗口不可用时只保留配置，不阻断启动 */
+  }
+}
+
 // 开机自启增量：general.autoLaunch 开关同步系统登录项（settings.json 持久化）。
 // 包装 setSettings：任何设置保存后立即应用，无需新增 IPC 通道。
 function applyAutoLaunch() {
@@ -249,13 +274,13 @@ function applyToggleHotkey() {
   activePhoneHotkey = status.phone ? PHONE_HOTKEY : null;
   // v4.0.0：Alt+L 切换延迟悬浮条「锁定穿透 / 可拖动」。穿透态页面收不到鼠标，
   // 必须有全局热键才能解锁；必须在 registerShortcuts(unregisterAll) 之后注册。
+  // 注意：回调里只能走 setLatencyBarLocked()，绝不能再调用被包装的 store.setSettings ——
+  // 后者会重新注册 Alt+L，而 Windows 在按键仍按住时会立刻再次触发回调，形成死循环。
   try {
     globalShortcut.register('Alt+L', () => {
       try {
         const g = store.getSettings().general || {};
-        // setSettings 会触发 applyLatencyBar()，同步主进程穿透状态；
-        // 悬浮条页面在下次定时轮询 bar:state 时同步锁图标。
-        store.setSettings({ general: { latencyBarLocked: g.latencyBarLocked === false } });
+        setLatencyBarLocked(g.latencyBarLocked === false);
       } catch { /* 设置异常时静默 */ }
     });
   } catch { /* 快捷键被占用时静默，仍可在手机设置里切换 */ }
@@ -273,8 +298,21 @@ store.setSettings = function setSettingsWithEffects(patch) {
   refreshShellBridge();
   applyBoostBall();
   applyLatencyBar();
+  applyKeyHud();
   return result;
 };
+
+/**
+ * Alt+L 专用：只改锁定设置与窗口穿透，不触发「重新注册全部快捷键」等副作用。
+ * 由全局热键回调直接调用，避免回调内重注册 Alt+L 造成递归触发。
+ * @param {boolean} next 下一态是否锁定穿透
+ */
+function setLatencyBarLocked(next) {
+  const value = Boolean(next);
+  baseSetSettings({ general: { latencyBarLocked: value } });
+  applyLatencyBar();
+  return value;
+}
 
 // 定制增量服务：自定义角色 / 主题（均纯本地，无网络请求）。
 const userRoles = createUserRolesService({ dir: path.join(USER_DATA_ROOT, ROLE_DIR) });
@@ -503,6 +541,8 @@ app.whenReady().then(() => {
   deferStartup('boost-ball', 80, () => applyBoostBall());
   // v4.0.0：实时延迟悬浮条，与加速球错开，避免多个透明窗首帧同时创建。
   deferStartup('latency-bar', 140, () => applyLatencyBar());
+  // v5.2.0：按键显示 HUD，与延迟条错开，避免多个透明窗首帧同时创建。
+  deferStartup('key-hud', 200, () => applyKeyHud());
   // Shell 桥接会读写注册表（reg.exe），放到首帧之后。
   deferStartup('shell-bridge', 180, () => refreshShellBridge());
   // 搬运文件恢复会移动窗口，晚于桌宠窗稳定下来。
@@ -558,5 +598,6 @@ app.on('before-quit', () => {
   wallpaperSvc.dispose();
   try { ipc.disposeApiStudio({ store }); } catch { /* ignore */ }
   if (stopNetPolling) stopNetPolling();
+  globalKeyState.stop();
   try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
 });

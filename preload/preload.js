@@ -71,6 +71,7 @@ const IPC = Object.freeze({
   THEME_CHANGED: 'theme:changed',
   NET_STATUS: 'net:status',
   NET_CHANGED: 'net:changed',
+  KEY_HUD_STATE: 'keyHud:state',
   // —— 工作便携方式增量：本机软件检测/启动 + 内置工具窗口/保存（均为请求）——
   APPS_DETECT: 'apps:detect',
   APPS_OPEN: 'apps:open',
@@ -249,6 +250,8 @@ const buddyAPI = Object.freeze({
   // 网络能力增量：联网状态查询 / 状态变化推送
   netStatus: () => invoke(IPC.NET_STATUS),
   onNetChanged: (callback) => on(IPC.NET_CHANGED, callback),
+  // v5.2.0：按键显示 HUD 的全局 WASD 状态推送。
+  onKeyHudState: (callback) => on(IPC.KEY_HUD_STATE, callback),
 
   // 工作便携方式：本机软件检测/启动 + 内置工具（画板/剪辑）
   appsDetect: () => invoke(IPC.APPS_DETECT),

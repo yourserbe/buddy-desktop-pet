@@ -441,7 +441,7 @@ test('IPC：4 个新动作进白名单，未知动作仍 E_INVALID_ARG，通道�
     const game = createGameProgressService({ dir, random: () => 0 });
     writeSave(dir, baseSave({ coins: 10000, diamonds: 1000, stardust: 1000 }));
     registerAll(makeDeps({ gameProgress: game }));
-    assert.equal(Object.values(IPC).length, 108);
+    assert.equal(Object.values(IPC).length, 109);
     const invoke = async (action, payload) => ipcMain.handlers.get(IPC.GAME_ACTION)({}, Object.assign({ action }, payload));
     const ten = await invoke('boxOpen10', { boxId: 'normal', currency: 'coin' });
     assert.equal(ten.ok, true);

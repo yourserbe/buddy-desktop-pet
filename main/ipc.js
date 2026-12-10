@@ -1735,6 +1735,36 @@ function registerAll(deps = {}) {
         return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INTERNAL, message: String(err && err.message || err) } };
       }
     }
+    // v5.2.0：按键显示 HUD 窗口控制（只操作窗口与本地设置，不发起网络请求）。
+    if (typeof p.action === 'string' && p.action.startsWith('keyHud:')) {
+      const wm = deps && deps.winMgr;
+      try {
+        switch (p.action) {
+          case 'keyHud:state': {
+            const settings = store && store.getSettings ? store.getSettings() : {};
+            const g = (settings && settings.general) || {};
+            return {
+              ok: true, action: p.action,
+              enabled: Boolean(g.keyHudEnabled),
+              position: g.keyHudPosition || { x: -1, y: -1 }
+            };
+          }
+          case 'keyHud:dragStart':
+            return { ok: true, action: p.action, ...(wm && wm.keyHudDragStart ? wm.keyHudDragStart() : { started: false }) };
+          case 'keyHud:dragEnd': {
+            const result = wm && wm.keyHudDragEnd ? wm.keyHudDragEnd() : { position: { x: -1, y: -1 } };
+            if (store && typeof store.setSettings === 'function' && result.position) {
+              store.setSettings({ general: { keyHudPosition: result.position } });
+            }
+            return { ok: true, action: p.action, ...result };
+          }
+          default:
+            return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INVALID_ARG, message: '未知按键显示动作' } };
+        }
+      } catch (err) {
+        return { ok: false, action: p.action, error: { code: ERROR_CODES.E_INTERNAL, message: String(err && err.message || err) } };
+      }
+    }
     const svc = networkToolService(deps);
     try {
       return await svc.run(p.action, p);

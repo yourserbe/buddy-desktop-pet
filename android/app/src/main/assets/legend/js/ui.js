@@ -619,7 +619,7 @@
           </div>
           <button class="btn${can ? ' primary' : ''}" data-act="skill-up" data-arg="${id}"${can ? '' : ' disabled'}>${label}</button>
         </div>`;
-      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，四技能上限依次为 10/20/30/30/30（按职业技能数取前四项）。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；每次转生额外 +8% 技能倍率（十转累计 +80%），与技能等级加成叠乘，技能 id 保持不变。</p>`;
+      }).join('') + `<p class="muted">技能残页：${save.mats.page || 0} · 技能倍率每级 +8%，四技能上限依次为 10/20/30/30/30（按职业技能数取前四项）。<br>当前为 ${L.classRank(save.cls, save.reborn).tier} 阶「${esc(L.classRank(save.cls, save.reborn).title)}」形态；前五转每转 +8% 技能倍率，六至十转每转 +22%（十转累计 +150%），与技能等级加成叠乘，技能 id 保持不变。</p>`;
     }
 
     function allItems() {
@@ -686,6 +686,9 @@
       const next = Math.min(DATA.MAX_REBORN, save.reborn + 1);
       const rank = L.classRank(save.cls, save.reborn);
       const nextRank = L.classRank(save.cls, save.reborn + 1);
+      const ascend = rank.tier >= 6;
+      const statGain = save.reborn >= 5 ? 35 : 15;
+      const statTotal = L.rebornStatMultiplier(next).toFixed(2);
       const conditions = [
         { name: '烬火等级', value: `${save.level} / ${DATA.MAX_LEVEL}`, pass: save.level >= DATA.MAX_LEVEL, action: 'track-farm', next: '前往野外战斗升级' },
         { name: '转生丹', value: `${save.mats.pill || 0} / ${cost.pill}`, pass: (save.mats.pill || 0) >= cost.pill, action: 'open-shop', next: '首领掉落，或商城元宝兑换' },
@@ -703,16 +706,16 @@
         : `<div class="card reborn-special"><div class="row"><span>轮回主线 · 第 ${quest.reborn} 转「${esc(quest.step.title)}」</span><b>${quest.done ? '可完成' : '进行中'}</b></div><p class="muted">${esc(quest.step.text)}</p><blockquote>${esc(quest.step.quote)}</blockquote>${quest.objectives.map((o) => `<div class="row"><span>${esc(o.label)}</span><b>${Math.floor(o.value)}/${o.target}</b></div>`).join('')}<div class="btn-row">${quest.done ? '<button class="btn small primary" data-act="reborn">完成轮回主线并转生</button>' : '<button class="btn small" data-open="story">查看天穹主线</button>'}</div></div>`;
       return `<div class="ascension-shell">
         <div class="ascension-hero">
-          <div class="tier-sigil" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
-          <div><p class="eyebrow">SKYBOUND REBIRTH</p><h3>${esc(rank.title)} <span>→ ${esc(nextRank.title)}</span></h3><p>第 ${save.reborn} 转 → 第 ${next} 转 · 基础属性永久 +15%</p></div>
+          <div class="tier-sigil${ascend ? ' ascend' : ''}" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
+          <div><p class="eyebrow">${ascend ? 'BEYOND THE SKY · 破界升阶' : 'SKYBOUND REBIRTH'}</p><h3>${esc(rank.title)} <span>→ ${esc(nextRank.title)}</span></h3><p>第 ${save.reborn} 转 → 第 ${next} 转 · 基础属性永久 +${statGain}%（累计 ×${statTotal}）</p></div>
           <strong>${passed} / 3</strong>
         </div>
         <div class="ascension-progress" aria-label="转生条件进度"><i data-width="${Math.round(passed / 3 * 100)}"></i></div>
         <div class="reborn-conditions">${rows}</div>
         ${questBlock}
         <div class="grid-2 reborn-summary">
-          <div class="card"><h3 class="sec-title">保留</h3><p class="muted">装备、技能等级、材料与全部成就保留。技能随 ${rank.tier} 阶同源进阶，技能 id 与倍率不变。</p></div>
-          <div class="card"><h3 class="sec-title">重置与解锁</h3><p class="muted">等级回到 1 级；达到一转后开放深渊魔域与王城攻城。100 级、10 转规则不变。</p></div>
+          <div class="card"><h3 class="sec-title">保留</h3><p class="muted">装备、技能等级、材料与全部成就保留。技能 id 不变，名称与倍率随 ${rank.tier} 阶同源进阶；六阶起技能特效全面升华。</p></div>
+          <div class="card"><h3 class="sec-title">重置与解锁</h3><p class="muted">等级回到 1 级；前五转属性每转 +15%，六到十转每转 +35% 并解锁破界光环。100 级、10 转规则不变。</p></div>
         </div>
         <div class="btn-row ascension-action"><button class="btn primary" data-act="reborn"${check.ok ? '' : ' aria-disabled="true"'} data-reason="${esc(check.reason)}">${check.ok ? `完成第 ${next} 转` : esc(check.reason)}</button></div>
       </div>`;
@@ -769,7 +772,7 @@
       return `<div class="grid-2">
         <div><h3 class="sec-title">金币商品（持有 ${L.fmt(save.gold)}）</h3>${render(DATA.SHOP.gold, 'gold')}</div>
         <div><h3 class="sec-title">元宝商品（持有 ${L.fmt(save.gems)}）</h3>${render(DATA.SHOP.gem, 'gem')}
-          <p class="muted">元宝来自每日任务、成就与攻城奖励，无法充值。</p></div>
+          <p class="muted">元宝来自元宝祈愿池（每日祈愿、在线礼、活跃度、击杀掉落、境界里程碑）以及每日任务、成就与攻城奖励，无法充值。</p></div>
       </div>`;
     }
 
@@ -1046,7 +1049,9 @@
           const res = L.doReborn(save);
           if (!res.ok) { toast(res.reason, 'bad'); return; }
           banner(`转生成功：第 ${res.reborn} 转`);
-          log(`【转生】你完成了第 ${res.reborn} 次转生，基础属性永久 +15%。`, 'level');
+          const gain = res.reborn > 5 ? 35 : 15;
+          const rank = L.classRank(save.cls, res.reborn);
+          log(`【转生】你完成了第 ${res.reborn} 转（${rank.tier} 阶 ${rank.title}），基础属性永久 +${gain}%。`, 'level');
           if (LG.liveops && LG.liveops.completeRebornStory) {
             const chapter = LG.liveops.completeRebornStory(save, res.reborn);
             if (chapter.ok) log(`【轮回主线】${chapter.step.title} 完成：元宝 +${chapter.reward.gems}、金币 +${L.fmt(chapter.reward.gold)}、强化石 +${chapter.reward.stone}。`, 'level');

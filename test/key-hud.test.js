@@ -1,0 +1,209 @@
+'use strict';
+
+/**
+ * v5.2.0 按键显示 HUD 回归：紧凑窗口、鼠标穿透、拖动持久化、设置页接线。
+ * BrowserWindow / screen / ipcMain 全部用桩，不开真实窗口。
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function loadWithElectron(relativePath, electronMock) {
+  const originalLoad = Module._load;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'electron') return electronMock;
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  try {
+    const resolved = require.resolve(path.join(ROOT, relativePath));
+    delete require.cache[resolved];
+    return require(resolved);
+  } finally {
+    Module._load = originalLoad;
+  }
+}
+
+function makeWindowStub() {
+  const instances = [];
+  class FakeWindow {
+    constructor(options) {
+      this.options = options;
+      this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
+      this.visible = false;
+      this.mouseIgnore = null;
+      this.setBoundsCalls = [];
+      instances.push(this);
+    }
+    setMinimumSize(w, h) { this.min = [w, h]; }
+    setMaximumSize(w, h) { this.max = [w, h]; }
+    loadURL(url) { this.url = url; }
+    once() {}
+    on() {}
+    isDestroyed() { return false; }
+    isVisible() { return this.visible; }
+    show() { this.visible = true; }
+    hide() { this.visible = false; }
+    setIgnoreMouseEvents(value, options) { this.mouseIgnore = { value: Boolean(value), options }; }
+    getBounds() { return { ...this.bounds }; }
+    getPosition() { return [this.bounds.x, this.bounds.y]; }
+    setPosition(x, y) { this.bounds.x = x; this.bounds.y = y; }
+    setBounds(next) {
+      this.bounds = { ...next };
+      this.setBoundsCalls.push({ ...next });
+    }
+  }
+  return { FakeWindow, instances };
+}
+
+function makeIpcMain() {
+  const registry = new Map();
+  return {
+    handlers: registry,
+    handle(channel, fn) { registry.set(channel, fn); },
+    removeHandler(channel) { registry.delete(channel); }
+  };
+}
+
+test('默认设置：按键 HUD 关闭，位置为自动定位哨兵值', () => {
+  const { createDefaultSettings } = require(path.join(ROOT, 'main/constants'));
+  const defaults = createDefaultSettings();
+  assert.equal(defaults.general.keyHudEnabled, false);
+  assert.deepEqual(defaults.general.keyHudPosition, { x: -1, y: -1 });
+});
+
+test('applyKeyHud：384×250 右上角单例窗，不抢焦点且鼠标穿透转发', () => {
+  const { FakeWindow, instances } = makeWindowStub();
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const { createWindowManager } = loadWithElectron('main/windows.js', {
+    BrowserWindow: FakeWindow,
+    screen: {
+      getPrimaryDisplay: () => ({ workArea }),
+      getDisplayNearestPoint: () => ({ workArea }),
+      getCursorScreenPoint: () => ({ x: 100, y: 100 })
+    }
+  });
+  const wm = createWindowManager();
+  assert.deepEqual(wm.applyKeyHud(true, { position: { x: -1, y: -1 } }), { visible: true });
+  const win = instances[0];
+  assert.equal(win.options.width, 384);
+  assert.equal(win.options.height, 250);
+  assert.equal(win.options.focusable, false, '不得抢走游戏键盘焦点');
+  assert.equal(win.options.alwaysOnTop, true);
+  assert.equal(win.options.skipTaskbar, true);
+  assert.equal(win.options.webPreferences.sandbox, true);
+  assert.match(win.url, /key-display\.html$/);
+  assert.equal(win.bounds.x, 1920 - 384 - 18, '默认贴右上角');
+  assert.equal(win.bounds.y, 18);
+  assert.deepEqual(win.mouseIgnore, { value: true, options: { forward: true } }, '必须穿透但转发事件以统计 CPS');
+  assert.equal(win.visible, true);
+
+  wm.applyKeyHud(true, { position: { x: 200, y: 200 } });
+  assert.equal(instances.length, 1, '重复开启必须复用单例');
+  assert.equal(wm.applyKeyHud(false).visible, false);
+  assert.equal(win.visible, false);
+});
+
+test('keyHudDragStart/End：跟随光标、右边界钳制、固定尺寸并回传位置', async () => {
+  const { FakeWindow, instances } = makeWindowStub();
+  const cursor = { x: 100, y: 100 };
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const { createWindowManager } = loadWithElectron('main/windows.js', {
+    BrowserWindow: FakeWindow,
+    screen: {
+      getPrimaryDisplay: () => ({ workArea }),
+      getDisplayNearestPoint: () => ({ workArea }),
+      getCursorScreenPoint: () => ({ x: cursor.x, y: cursor.y })
+    }
+  });
+  const wm = createWindowManager();
+  wm.applyKeyHud(true, { position: { x: 10, y: 20 } });
+  const win = instances[0];
+  assert.equal(wm.keyHudDragStart().started, true);
+  cursor.x = 2500;
+  cursor.y = 400;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(win.bounds.x, 1920 - 384, '右边界必须用固定宽度钳制');
+  assert.equal(win.bounds.height, 250, '拖动不得改变 HUD 尺寸');
+  assert.ok(win.setBoundsCalls.length > 0, '拖动必须走 setBounds 同帧锁尺寸');
+  assert.deepEqual(wm.keyHudDragEnd(), { position: { x: 1536, y: 320 } });
+  wm.keyHudDragStop();
+});
+
+test('store：按键 HUD 开关与位置跨重启保留', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bpet-keyhud-store-'));
+  try {
+    const { createStore } = require(path.join(ROOT, 'main/store'));
+    const store = createStore(dir);
+    store.setSettings({ general: { keyHudEnabled: true, keyHudPosition: { x: 123, y: 77 } } });
+    assert.equal(store.getSettings().general.keyHudEnabled, true);
+    assert.deepEqual(store.getSettings().general.keyHudPosition, { x: 123, y: 77 });
+    const reopened = createStore(dir).getSettings();
+    assert.equal(reopened.general.keyHudEnabled, true);
+    assert.deepEqual(reopened.general.keyHudPosition, { x: 123, y: 77 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('IPC keyHud:* 只操作窗口与本地设置，未知动作被拒绝', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require(path.join(ROOT, 'main/constants'));
+  const saved = [];
+  let general = { keyHudEnabled: true, keyHudPosition: { x: 10, y: 20 } };
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    networkTool: { run: async (action) => ({ ok: true, action }) },
+    winMgr: {
+      send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {},
+      keyHudDragStart: () => ({ started: true }),
+      keyHudDragEnd: () => ({ position: { x: 88, y: 99 } })
+    },
+    store: {
+      getSettings: () => ({ general }),
+      setSettings: (patch) => {
+        saved.push(patch);
+        if (patch.general) general = { ...general, ...patch.general };
+        return patch;
+      },
+      maskSettings: () => ({ hasKey: false })
+    },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) }
+  });
+  const invoke = (action, payload = {}) =>
+    ipcMain.handlers.get(IPC.NETWORK_TOOL_ACTION)({}, { action, ...payload });
+
+  const state = await invoke('keyHud:state');
+  assert.equal(state.data.enabled, true);
+  assert.deepEqual(state.data.position, { x: 10, y: 20 });
+  assert.equal((await invoke('keyHud:dragStart')).data.started, true);
+  await invoke('keyHud:dragEnd');
+  assert.deepEqual(saved[saved.length - 1], { general: { keyHudPosition: { x: 88, y: 99 } } });
+  const bad = await invoke('keyHud:unknown');
+  assert.equal(bad.data.ok, false);
+  assert.equal(bad.data.error.code, 'E_INVALID_ARG');
+});
+
+test('静态契约：设置页开关、主进程接线、HUD 页面 CSP 与零外连均已就位', () => {
+  assert.match(read('renderer/companion/companion.html'), /data-set-toggle="keyHudEnabled"/);
+  assert.match(read('renderer/companion/companion.js'), /keyHudEnabled: Boolean\(general\.keyHudEnabled\)/);
+  assert.match(read('main/index.js'), /deferStartup\('key-hud'/);
+  assert.match(read('main/index.js'), /KEY_HUD_STATE/);
+  assert.match(read('preload/preload.js'), /onKeyHudState: \(callback\) => on\(IPC\.KEY_HUD_STATE, callback\)/);
+  for (const name of ['key-display.html', 'key-display.css', 'key-display.js']) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'renderer', 'key-display', name)), `缺少 ${name}`);
+  }
+  const html = read('renderer/key-display/key-display.html');
+  assert.match(html, /connect-src 'none'/);
+  assert.match(html, /script-src 'self'/);
+  const js = read('renderer/key-display/key-display.js');
+  assert.ok(!/ipcRenderer|require\(|process\./.test(js), 'HUD 不得绕过 preload');
+  assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(/.test(js), 'HUD 不得直接联网');
+});

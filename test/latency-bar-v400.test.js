@@ -221,9 +221,9 @@ test('IPC bar:* 动作只操作窗口与本地设置，未知动作走白名单�
 
 test('v4.0.0 静态契约：渲染层零 ipcRenderer / 零 fetch，两页面 CSP 关闭外连', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '5.1.0');
+  assert.equal(pkg.version, '5.2.0');
   assert.equal(pkg.author, '胡航 (Hu Hang)');
-  assert.ok(read('renderer/companion/companion.js').includes("APP_VERSION = '5.1.0'"));
+  assert.ok(read('renderer/companion/companion.js').includes("APP_VERSION = '5.2.0'"));
   const bar = read('renderer/latency-bar/latency-bar.js');
   const tool = read('renderer/network-tool/network-tool.js');
   for (const [name, source] of [['latency-bar.js', bar], ['network-tool.js', tool]]) {
@@ -235,6 +235,13 @@ test('v4.0.0 静态契约：渲染层零 ipcRenderer / 零 fetch，两页面 CSP
     assert.match(html, /connect-src 'none'/, `${htmlPath} 必须禁止页面直接外连`);
     assert.match(html, /script-src 'self'/, `${htmlPath} 不得允许内联脚本`);
   }
-  assert.ok(read('main/index.js').includes("deferStartup('latency-bar'"), '启动必须错峰创建悬浮条');
-  assert.ok(read('main/index.js').includes("globalShortcut.register('Alt+L'"), '缺少穿透态解锁热键');
+  const indexSrc = read('main/index.js');
+  assert.ok(indexSrc.includes("deferStartup('latency-bar'"), '启动必须错峰创建悬浮条');
+  assert.ok(indexSrc.includes("globalShortcut.register('Alt+L'"), '缺少穿透态解锁热键');
+  const hotkeyBody = indexSrc.match(/globalShortcut\.register\('Alt\+L', \(\) => \{([\s\S]*?)\n    \}\);/);
+  assert.ok(hotkeyBody, '必须能定位 Alt+L 回调');
+  assert.doesNotMatch(hotkeyBody[1], /store\.setSettings/,
+    'Alt+L 回调不得调用会重注册全部快捷键的 store.setSettings（否则按住键时递归触发直至卡死）');
+  assert.match(hotkeyBody[1], /setLatencyBarLocked\(/, 'Alt+L 必须走不重注册快捷键的专用写入路径');
+  assert.match(indexSrc, /function setLatencyBarLocked\(next\)/, '缺少 Alt+L 专用锁定写入函数');
 });

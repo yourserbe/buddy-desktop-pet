@@ -1,14 +1,16 @@
 {
-  "versionCode": 11,
-  "versionName": "1.8.0",
-  "apkName": "JinHuoJiYuan-1.8.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.8.0-release.apk",
-  "sha256": "2881be6b323a8ab37c172a34424b1de9ec71015fd5603563bcdb6642bacbbbce",
-  "size": 2100972,
+  "versionCode": 12,
+  "versionName": "1.9.0",
+  "apkName": "JinHuoJiYuan-1.9.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-1.9.0-release.apk",
+  "sha256": "6af7bfe03afcce808af3887281fa450644000af3d0c89228cc585bde2c1d18d0",
+  "size": 2122888,
   "publishedAt": "2026-12-09",
   "notes": [
-    "召唤兽重绘：灵狐战魂与骸骨战将拥有独立高阶造型，转生阶数提升尾数、冠饰与符文",
-    "八类怪物与三职业角色重绘：分层材质、发光眼、职业盔甲与武器高光",
-    "同步桌面端 v5.1.0 美术升级"
+    "五转后职业进阶全面补齐：六到十阶大幅增强，技能倍率与属性阶跃式提升",
+    "高阶专属特效：十阶光环、技能彗尾与召唤兽进阶细节，画质全面升级",
+    "元宝祈愿池：每日祈愿、在线礼、活跃度宝箱、击杀掉落、境界里程碑、钻石结算六条途径",
+    "新增按键显示 HUD 与 Alt+L 死循环修复",
+    "同步桌面端 v5.2.0"
   ]
 }

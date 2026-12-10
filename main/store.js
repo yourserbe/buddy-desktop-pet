@@ -355,7 +355,12 @@ function createStore(userDataDir) {
         latencyBarLocked: typeof general.latencyBarLocked === 'boolean'
           ? general.latencyBarLocked
           : defaults.general.latencyBarLocked,
-        latencyBarPosition: normalizeLatencyBarPosition(general.latencyBarPosition, defaults.general.latencyBarPosition)
+        latencyBarPosition: normalizeLatencyBarPosition(general.latencyBarPosition, defaults.general.latencyBarPosition),
+        // v5.2.0：按键显示 HUD 开关 / 位置（旧配置缺字段自动补默认）。
+        keyHudEnabled: typeof general.keyHudEnabled === 'boolean'
+          ? general.keyHudEnabled
+          : defaults.general.keyHudEnabled,
+        keyHudPosition: normalizeLatencyBarPosition(general.keyHudPosition, defaults.general.keyHudPosition)
       },
       appearance: {
         type: APPEARANCE_TYPES.includes(appearance.type) ? appearance.type : defaults.appearance.type,
@@ -433,7 +438,7 @@ function createStore(userDataDir) {
         .map((item) => item.trim());
     }
     if (patch.general && typeof patch.general === 'object') {
-      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled', 'latencyBarEnabled', 'latencyBarLocked']) {
+      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled', 'latencyBarEnabled', 'latencyBarLocked', 'keyHudEnabled']) {
         if (Object.prototype.hasOwnProperty.call(patch.general, field)) {
           next.general[field] = Boolean(patch.general[field]);
         }
@@ -460,6 +465,12 @@ function createStore(userDataDir) {
       if (Object.prototype.hasOwnProperty.call(patch.general, 'latencyBarPosition')) {
         next.general.latencyBarPosition = normalizeLatencyBarPosition(
           patch.general.latencyBarPosition, defaults.general.latencyBarPosition
+        );
+      }
+      // v5.2.0：按键 HUD 位置同样只接受有限整数坐标。
+      if (Object.prototype.hasOwnProperty.call(patch.general, 'keyHudPosition')) {
+        next.general.keyHudPosition = normalizeLatencyBarPosition(
+          patch.general.keyHudPosition, defaults.general.keyHudPosition
         );
       }
     }

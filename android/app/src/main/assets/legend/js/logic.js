@@ -109,11 +109,29 @@
 
   /* ───────────────────────── 角色属性 ───────────────────────── */
 
+  /** 五转之后的每一次升阶大幅增强：前五转每转 +15%，六到十转每转 +35%。 */
+  const ASCEND_GATE = 5;
+
+  function rebornStatMultiplier(reborn) {
+    const r = clamp(Math.floor(reborn || 0), 0, MAX_REBORN);
+    return r <= ASCEND_GATE
+      ? 1 + 0.15 * r
+      : 1 + 0.15 * ASCEND_GATE + 0.35 * (r - ASCEND_GATE);
+  }
+
+  /** 技能倍率：前五转每转 +8%，六到十转每转 +22%。 */
+  function rebornSkillMultiplier(reborn) {
+    const r = clamp(Math.floor(reborn || 0), 0, MAX_REBORN);
+    return r <= ASCEND_GATE
+      ? 1 + 0.08 * r
+      : 1 + 0.08 * ASCEND_GATE + 0.22 * (r - ASCEND_GATE);
+  }
+
   /** 职业基础属性（含等级与转生加成）。 */
   function baseStats(cls, level, reborn) {
     const c = CLASSES[cls];
     const lv = Math.max(0, Math.floor(level) - 1);
-    const mul = 1 + 0.15 * Math.max(0, reborn || 0);
+    const mul = rebornStatMultiplier(reborn);
     return {
       hp: Math.round((c.hp + c.hpPer * lv) * mul),
       mp: Math.round((c.mp + c.mpPer * lv) * mul),
@@ -407,31 +425,38 @@
   /* ───────────────────────── 技能 ───────────────────────── */
 
   /**
-   * 技能实际倍率：每级 +8%，每次转生再 +8%（与职业进阶同步）。
-   * 第三个参数缺省为 0，旧调用与旧存档保持原倍率。
+   * 技能实际倍率：每级 +8%，每次转生再叠乘进阶倍率。
+   * 五转后每转 +22%，六到十转形成明显的战力跃迁；旧调用缺省 0 转。
    */
   function skillPower(skillId, level, reborn) {
     const sk = SKILLS[skillId];
     if (!sk) return 0;
     const lvBonus = 1 + 0.08 * (Math.max(1, level) - 1);
-    const rb = clamp(Math.floor(reborn || 0), 0, MAX_REBORN);
-    const rebornBonus = 1 + 0.08 * rb;
-    return sk.power * lvBonus * rebornBonus;
+    return sk.power * lvBonus * rebornSkillMultiplier(reborn);
   }
 
-  /** 转生 0..4 映射为展示 1..5 阶；更高转生保持第五阶。 */
+  /**
+   * 转生到展示阶位的映射：0..4 转对应 1..5 阶，五转仍为第五阶，
+   * 六至十转依次解锁第六到第十阶（旧存档的 1..5 阶表现完全保留）。
+   */
+  function rankIndex(reborn) {
+    const r = clamp(Math.floor(reborn || 0), 0, MAX_REBORN);
+    return r <= 4 ? r : Math.min(r - 1, 9);
+  }
+
   function classRank(cls, reborn) {
     const c = CLASSES[cls] || CLASSES.warrior;
-    const index = clamp(Math.floor(reborn || 0), 0, 4);
-    return { tier: index + 1, title: c.rankNames[index], next: index < 4 ? c.rankNames[index + 1] : null };
+    const max = c.rankNames.length - 1;
+    const index = Math.min(rankIndex(reborn), max);
+    return { tier: index + 1, title: c.rankNames[index], next: index < max ? c.rankNames[index + 1] : null };
   }
 
-  /** 同源技能进阶名，不改变技能 id、解锁、倍率或旧存档。 */
+  /** 同源技能进阶名，不改变技能 id、解锁或旧存档。 */
   function skillName(skillId, reborn) {
     const sk = SKILLS[skillId];
     if (!sk) return '未知技能';
     const names = DATA.SKILL_EVOLUTIONS[skillId];
-    return names ? names[clamp(Math.floor(reborn || 0), 0, 4)] : sk.name;
+    return names ? names[Math.min(rankIndex(reborn), names.length - 1)] : sk.name;
   }
 
   /** 升级到下一级的花费。 */
@@ -996,7 +1021,7 @@
     computeStats, attackInterval, calcDamage,
     rollQuality, makeItem, itemLine, slotById,
     enhanceCost, enhanceChance, tryEnhance, tryBless, recycleValue,
-    rollDrops, skillPower, skillCost, upgradeSkill, classRank, skillName,
+    rollDrops, skillPower, skillCost, upgradeSkill, classRank, skillName, rebornStatMultiplier, rebornSkillMultiplier,
     rebornCost, canReborn, doReborn,
     mapUnlocked, mapLockReason, idleRates, offlineReward,
     createSiege, siegeTarget, siegeOnKill, siegeTick, siegeOnDeath, siegeReward,
