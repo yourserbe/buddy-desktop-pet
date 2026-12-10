@@ -3,13 +3,12 @@
   "versionName": "2.4.0",
   "apkName": "JinHuoJiYuan-2.4.0-release.apk",
   "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.0-release.apk",
-  "sha256": "4aaa122af74887ee202ac0b5c314daabb7f66ebc270ed56acee960e5bba1ae0f",
-  "size": 2187408,
+  "sha256": "9585b98931f3f790e043dc52a08e36d17d36173ffc99cc89e8d4b2ddd871a4e8",
+  "size": 2061649,
   "publishedAt": "2026-12-11",
   "notes": [
-    "三周目「回声纪元」：8 章主线、4 张新地图、零号执行者与最终首领众声·回响之主",
-    "新增回声六器、回声五件时装与「众声的回答」称号，完成三周目解锁 storyDone 3",
-    "修复第 18 章章节标题被称号 id 覆盖的历史问题，二周目三周目标题正确显示",
-    "同步桌面端 v5.7.0"
+    "三周目《回声纪元》：8章主线、4张新地图、零号执行者与最终首领众声·回响之主",
+    "新增回声六器、回声五件时装与「众声的回答」称号",
+    "修复第18章章节标题被称号覆盖的历史问题；同步桌面 v5.7.0"
   ]
 }
