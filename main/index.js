@@ -192,23 +192,37 @@ function applyLatencyBar() {
   }
 }
 
-// v5.2.0：全局 WASD 状态轮询。只读系统按键状态，不拦截/不改写游戏输入。
+// v5.2.0：全局按键/鼠标状态轮询。只读系统输入，不拦截/不改写游戏输入。
 const globalKeyState = createGlobalKeyState({
   onState: (state) => {
     try {
       const win = winMgr && typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
-      if (win && !win.isDestroyed() && win.webContents) win.webContents.send(IPC.KEY_HUD_STATE, state);
+      if (win && !win.isDestroyed() && win.webContents) {
+        const general = store.getSettings().general || {};
+        win.webContents.send(IPC.KEY_HUD_STATE, { ...state, mode: keyHudMode(general) });
+      }
     } catch { /* HUD 窗口已销毁时静默 */ }
   }
 });
 
-/** v5.2.0：按键显示 HUD 跟随 general.keyHudEnabled / position 即时显隐。 */
+/** v5.3.0：紧凑模式 / 全键模式。 */
+function keyHudMode(general) {
+  return general && general.keyHudFullMode ? 'full' : 'compact';
+}
+
+/** v5.2.0：按键显示 HUD 跟随 general.keyHudEnabled / position / mode 即时显隐与换肤。 */
 function applyKeyHud() {
   try {
     if (!winMgr || typeof winMgr.applyKeyHud !== 'function') return;
     const general = store.getSettings().general || {};
     const enabled = Boolean(general.keyHudEnabled);
-    winMgr.applyKeyHud(enabled, { position: general.keyHudPosition });
+    const mode = keyHudMode(general);
+    winMgr.applyKeyHud(enabled, { position: general.keyHudPosition, mode });
+    // 模式变化后立刻同步给页面，不必等待下一次按键状态变化。
+    const win = typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
+    if (enabled && win && !win.isDestroyed() && win.webContents) {
+      win.webContents.send(IPC.KEY_HUD_STATE, { mode });
+    }
     if (enabled) globalKeyState.start();
     else globalKeyState.stop();
   } catch {

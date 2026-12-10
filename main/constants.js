@@ -471,7 +471,9 @@ function createDefaultSettings() {
       // v5.2.0：按键显示 HUD（WASD + 左右键 CPS）。默认右上角，全程鼠标穿透不挡游戏。
       keyHudEnabled: false,
       // v5.2.0：HUD 位置（屏幕坐标，空 = 按工作区右上角自动定位）。
-      keyHudPosition: { x: -1, y: -1 }
+      keyHudPosition: { x: -1, y: -1 },
+      // v5.3.0：全键模式。false = WASD 紧凑窗，true = 全键盘大窗。
+      keyHudFullMode: false
     },
     // 增量：缺字段的旧配置会自动补齐这两组默认值。
     appearance: {

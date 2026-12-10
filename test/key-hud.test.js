@@ -207,3 +207,111 @@ test('静态契约：设置页开关、主进程接线、HUD 页面 CSP 与零�
   assert.ok(!/ipcRenderer|require\(|process\./.test(js), 'HUD 不得绕过 preload');
   assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(/.test(js), 'HUD 不得直接联网');
 });
+
+test('默认设置：全键模式默认关闭', () => {
+  const { createDefaultSettings } = require(path.join(ROOT, 'main/constants'));
+  assert.equal(createDefaultSettings().general.keyHudFullMode, false);
+});
+
+test('key-state：全键状态解析 + 鼠标左右键按下边沿计数 + R 全局重置', () => {
+  const { createGlobalKeyState, KEY_DEFS, POWER_SHELL_SCRIPT } = require(path.join(ROOT, 'main/key-state'));
+  const line = (pressed = {}) => KEY_DEFS.map((k) => `${k.token}=${pressed[k.label] ? 1 : 0}`).join(',');
+  const states = [];
+  const tracker = createGlobalKeyState({ onState: (s) => states.push(s), logger: { warn() {} } });
+
+  assert.match(POWER_SHELL_SCRIPT, /LMB = 0x1/, '轮询脚本必须包含鼠标左键');
+  assert.match(POWER_SHELL_SCRIPT, /RMB = 0x2/, '轮询脚本必须包含鼠标右键');
+  assert.match(POWER_SHELL_SCRIPT, /Start-Sleep -Milliseconds 25/, '高频率轮询保证 CPS 精度');
+
+  tracker.parseLine(line());
+  assert.equal(states.length, 0, '全 0 初始状态不推送');
+
+  tracker.parseLine(line({ LMB: true, W: true }));
+  assert.equal(states.length, 1);
+  assert.equal(states[0].W, true);
+  assert.deepEqual(states[0].clicks, { left: 1, right: 0 }, '左键按下算一次点击');
+
+  tracker.parseLine(line({ LMB: true, W: true }));
+  assert.equal(states.length, 1, '按住不放不重复计数，也不推送');
+
+  tracker.parseLine(line({ W: true }));
+  assert.equal(states.length, 2, '左键松开推送一次状态');
+  tracker.parseLine(line({ LMB: true, RMB: true, W: true }));
+  assert.equal(states.length, 3);
+  assert.deepEqual(states[2].clicks, { left: 1, right: 1 }, '左右键同时点击各计一次');
+
+  tracker.parseLine(line({ R: true }));
+  assert.equal(states[3].reset, true, 'R 键按下触发全局重置');
+  tracker.parseLine(line({ R: true }));
+  assert.equal(states.length, 4, 'R 按住不重复推送');
+
+  tracker.parseLine(line({ '1': true, '[': true, ',': true, '.': true, '↑': true }));
+  assert.equal(states[4]['1'], true);
+  assert.equal(states[4]['['], true);
+  assert.equal(states[4][','], true, '逗号键名不破坏 CSV 解析');
+  assert.equal(states[4]['↑'], true);
+});
+
+test('全键模式：720×430 单例窗、模式切换不重建窗口', () => {
+  const { FakeWindow, instances } = makeWindowStub();
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const { createWindowManager } = loadWithElectron('main/windows.js', {
+    BrowserWindow: FakeWindow,
+    screen: {
+      getPrimaryDisplay: () => ({ workArea }),
+      getDisplayNearestPoint: () => ({ workArea }),
+      getCursorScreenPoint: () => ({ x: 100, y: 100 })
+    }
+  });
+  const wm = createWindowManager();
+  wm.applyKeyHud(true, { position: { x: -1, y: -1 }, mode: 'compact' });
+  const win = instances[0];
+  assert.equal(win.options.width, 384);
+  assert.equal(win.options.height, 250);
+
+  wm.applyKeyHud(true, { mode: 'full' });
+  assert.equal(instances.length, 1, '切换模式必须复用同一窗口');
+  assert.equal(win.bounds.width, 720, '模式切换后逻辑尺寸同步');
+  assert.equal(win.bounds.x, 1920 - 720, '全键窗自动贴右上角');
+  assert.equal(win.bounds.height, 430);
+  assert.equal(win.min[0], 720);
+  assert.equal(win.max[1], 430);
+
+  wm.applyKeyHud(true, { mode: 'compact' });
+  assert.equal(win.bounds.width, 384, '切回紧凑模式恢复小窗');
+  assert.equal(win.bounds.height, 250);
+  wm.applyKeyHud(false);
+});
+
+test('IPC keyHud:state：返回当前布局模式', async () => {
+  const ipcMain = makeIpcMain();
+  const { IPC } = require(path.join(ROOT, 'main/constants'));
+  let general = { keyHudEnabled: true, keyHudPosition: { x: 10, y: 20 } };
+  loadWithElectron('main/ipc.js', { ipcMain }).registerAll({
+    networkTool: { run: async (action) => ({ ok: true, action }) },
+    winMgr: { send: () => {}, moveBy: () => {}, drop: () => ({}), restore: () => {}, hideToTray: () => {}, openPanel: () => {} },
+    store: { getSettings: () => ({ general }), setSettings: () => ({}), maskSettings: () => ({ hasKey: false }) },
+    files: { status: () => ({ count: 0 }), search: () => [], rebuild: async () => ({ count: 0 }), open: async () => {} },
+    todos: { list: () => [], add: () => ({}), toggle: () => ({}), remove: () => {} },
+    ai: { chat: async () => ({}) }
+  });
+  const invoke = (action) => ipcMain.handlers.get(IPC.NETWORK_TOOL_ACTION)({}, { action });
+  assert.equal((await invoke('keyHud:state')).data.mode, 'compact');
+  general = { ...general, keyHudFullMode: true };
+  assert.equal((await invoke('keyHud:state')).data.mode, 'full');
+});
+
+test('静态契约 v5.3.0：全键布局、全局鼠标计数、设置页开关均已接线', () => {
+  const html = read('renderer/key-display/key-display.html');
+  assert.match(html, /id="fullkey"/, 'HUD 页面必须包含全键盘容器');
+  assert.match(html, /data-mode="compact"/);
+  const js = read('renderer/key-display/key-display.js');
+  assert.match(js, /FULL_ROWS/, '必须声明全键布局');
+  assert.match(js, /payload\.clicks/, 'CPS 必须来自主进程全局推送');
+  assert.ok(!/addEventListener\('mousedown'/.test(js), '穿透窗口不得依赖本地 mousedown');
+  const mainIndex = read('main/index.js');
+  assert.match(mainIndex, /keyHudFullMode/, '主进程必须读取全键模式设置');
+  assert.match(mainIndex, /\{ \.\.\.state, mode: keyHudMode\(general\) \}/, '状态推送必须带模式');
+  assert.match(read('renderer/companion/companion.html'), /data-set-toggle="keyHudFullMode"/);
+  assert.match(read('renderer/companion/companion.js'), /keyHudFullMode: Boolean\(general\.keyHudFullMode\)/);
+});

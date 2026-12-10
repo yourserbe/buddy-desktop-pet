@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./key-display.css" />
 </head>
 <body>
-  <div class="hud">
+  <div class="hud" id="hud" data-mode="compact">
     <div class="topbar" id="topbar">
       <div class="brand"><i></i>KEY // CPS</div>
       <span class="drag-tip">拖动标题栏移动</span>
@@ -16,14 +16,15 @@
 
     <div class="content">
       <section class="panel keys">
-        <div class="caption">01 KEY INPUT</div>
-        <div class="wasd">
+        <div class="caption">01 KEY INPUT <em id="mode-label">WASD</em></div>
+        <div class="wasd" id="wasd">
           <span class="corner">MOVEMENT</span>
           <div class="key" data-key="W">W</div>
           <div class="key" data-key="A">A</div>
           <div class="key" data-key="S">S</div>
           <div class="key" data-key="D">D</div>
         </div>
+        <div class="fullkey" id="fullkey" aria-label="全键盘"></div>
         <div class="combo">ACTIVE <b id="combo">--</b></div>
       </section>
 

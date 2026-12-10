@@ -58,11 +58,15 @@ const LATENCY_BAR_HEIGHT = 34;
 /** 按键显示 HUD 页面（v5.2.0）。 */
 const KEY_HUD_URL = 'buddy://app/key-display/key-display.html';
 /**
- * 按键 HUD 固定逻辑尺寸：小窗默认贴屏幕右上角，全程鼠标穿透，
+ * 按键 HUD 逻辑尺寸：紧凑窗 / 全键窗，默认贴屏幕右上角，全程鼠标穿透，
  * 不遮挡游戏画面与点击。渲染层 CSS 按同尺寸排版。
  */
 const KEY_HUD_WIDTH = 384;
 const KEY_HUD_HEIGHT = 250;
+const KEY_HUD_SIZES = Object.freeze({
+  compact: { width: KEY_HUD_WIDTH, height: KEY_HUD_HEIGHT },
+  full: { width: 720, height: 430 }
+});
 /**
  * 悬浮球逻辑尺寸（DIP，与创建窗口和页面 CSS 一致）。
  *
@@ -173,6 +177,8 @@ function createWindowManager() {
   let latencyDragOrigin = null;
   /** @type {BrowserWindow|null} 按键显示 HUD 单例窗（v5.2.0）。 */
   let keyHudWindow = null;
+  /** @type {'compact'|'full'} 当前 HUD 布局模式（v5.3.0）。 */
+  let keyHudMode = 'compact';
   /** @type {ReturnType<typeof setInterval>|null} 按键 HUD 拖拽跟随定时器。 */
   let keyHudDragTimer = null;
   /** @type {{offsetX:number,offsetY:number}|null} 按键 HUD 拖拽起点。 */
@@ -494,20 +500,23 @@ function createWindowManager() {
    * @param {{x?:number,y?:number}|null} savedPos 持久化位置
    * @returns {BrowserWindow}
    */
-  function createKeyHudWindow(savedPos) {
+  function createKeyHudWindow(savedPos, mode) {
     const existing = getKeyHudWindow();
     if (existing) return existing;
+    const activeMode = KEY_HUD_SIZES[mode] ? mode : 'compact';
+    const size = KEY_HUD_SIZES[activeMode];
+    keyHudMode = activeMode;
     const workArea = getWorkArea();
     const hasSaved = savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y)
       && savedPos.x !== -1 && savedPos.y !== -1 // -1 是「自动定位」哨兵值
       && savedPos.x >= -8192 && savedPos.x <= 16384 && savedPos.y >= -8192 && savedPos.y <= 16384;
-    const x = clamp(Math.round(hasSaved ? savedPos.x : workArea.x + workArea.width - KEY_HUD_WIDTH - 18),
-      workArea.x, workArea.x + workArea.width - KEY_HUD_WIDTH);
+    const x = clamp(Math.round(hasSaved ? savedPos.x : workArea.x + workArea.width - size.width - 18),
+      workArea.x, workArea.x + workArea.width - size.width);
     const y = clamp(Math.round(hasSaved ? savedPos.y : workArea.y + 18),
-      workArea.y, workArea.y + workArea.height - KEY_HUD_HEIGHT);
+      workArea.y, workArea.y + workArea.height - size.height);
     keyHudWindow = new BrowserWindow({
-      width: KEY_HUD_WIDTH,
-      height: KEY_HUD_HEIGHT,
+      width: size.width,
+      height: size.height,
       x,
       y,
       transparent: true,
@@ -522,8 +531,8 @@ function createWindowManager() {
       show: false,
       webPreferences: webPreferences()
     });
-    keyHudWindow.setMinimumSize(KEY_HUD_WIDTH, KEY_HUD_HEIGHT);
-    keyHudWindow.setMaximumSize(KEY_HUD_WIDTH, KEY_HUD_HEIGHT);
+    keyHudWindow.setMinimumSize(size.width, size.height);
+    keyHudWindow.setMaximumSize(size.width, size.height);
     keyHudWindow.loadURL(KEY_HUD_URL);
     keyHudWindow.setIgnoreMouseEvents(true, { forward: true });
     keyHudWindow.on('closed', () => {
@@ -533,14 +542,27 @@ function createWindowManager() {
     return keyHudWindow;
   }
 
-  /** 按设置显示 / 隐藏按键 HUD。 @returns {{visible:boolean}} */
+  /** 按设置显示 / 隐藏按键 HUD，并在模式变化时切换窗口尺寸。 @returns {{visible:boolean}} */
   function applyKeyHud(enabled, opts = {}) {
     if (!enabled) {
       keyHudDragStop();
       if (getKeyHudWindow()) keyHudWindow.hide();
       return { visible: false };
     }
-    const win = createKeyHudWindow(opts.position);
+    const mode = KEY_HUD_SIZES[opts.mode] ? opts.mode : 'compact';
+    const win = createKeyHudWindow(opts.position, mode);
+    const size = KEY_HUD_SIZES[mode];
+    if (keyHudMode !== mode) {
+      keyHudDragStop();
+      keyHudMode = mode;
+      win.setMinimumSize(size.width, size.height);
+      win.setMaximumSize(size.width, size.height);
+      const bounds = win.getBounds();
+      const area = getWorkArea();
+      const nextX = clamp(bounds.x, area.x, area.x + area.width - size.width);
+      const nextY = clamp(bounds.y, area.y, area.y + area.height - size.height);
+      win.setBounds({ x: nextX, y: nextY, width: size.width, height: size.height });
+    }
     if (!win.isVisible()) win.show();
     return { visible: true };
   }
@@ -563,7 +585,9 @@ function createWindowManager() {
     if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) return { started: false };
     const offsetX = cursor.x - bounds.x;
     const offsetY = cursor.y - bounds.y;
-    const safeX = offsetX >= -20 && offsetX <= bounds.width + 20 ? offsetX : Math.round(KEY_HUD_WIDTH / 2);
+    const width = KEY_HUD_SIZES[keyHudMode]?.width || bounds.width;
+    const height = KEY_HUD_SIZES[keyHudMode]?.height || bounds.height;
+    const safeX = offsetX >= -20 && offsetX <= bounds.width + 20 ? offsetX : Math.round(width / 2);
     const safeY = offsetY >= -20 && offsetY <= bounds.height + 20 ? offsetY : 12;
     keyHudDragOrigin = { offsetX: safeX, offsetY: safeY };
     keyHudDragTimer = setInterval(() => {
@@ -571,9 +595,9 @@ function createWindowManager() {
       const point = screen.getCursorScreenPoint();
       if (!target || !keyHudDragOrigin) { keyHudDragStop(); return; }
       const area = getWorkAreaForPoint(point.x, point.y);
-      const nextX = clamp(point.x - keyHudDragOrigin.offsetX, area.x, area.x + area.width - KEY_HUD_WIDTH);
-      const nextY = clamp(point.y - keyHudDragOrigin.offsetY, area.y, area.y + area.height - KEY_HUD_HEIGHT);
-      safeSetPosition(target, nextX, nextY, 'keyHudDrag', { width: KEY_HUD_WIDTH, height: KEY_HUD_HEIGHT });
+      const nextX = clamp(point.x - keyHudDragOrigin.offsetX, area.x, area.x + area.width - width);
+      const nextY = clamp(point.y - keyHudDragOrigin.offsetY, area.y, area.y + area.height - height);
+      safeSetPosition(target, nextX, nextY, 'keyHudDrag', { width, height });
     }, DRAG_TICK_SAFE_MS);
     if (typeof keyHudDragTimer.unref === 'function') keyHudDragTimer.unref();
     return { started: true, position: { x: bounds.x, y: bounds.y } };

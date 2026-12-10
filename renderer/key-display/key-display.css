@@ -37,6 +37,9 @@ html, body {
   overflow: hidden;
 }
 
+/* v5.3.0：全键模式使用 720×430 大窗（含 4px 边距）。 */
+.hud[data-mode="full"] { width: 712px; height: 422px; }
+
 .topbar {
   display: flex;
   align-items: center;
@@ -78,6 +81,12 @@ html, body {
   grid-template-columns: 138px 1fr;
   gap: 10px;
   height: 195px;
+}
+
+.hud[data-mode="full"] .content {
+  grid-template-columns: 450px 1fr;
+  gap: 14px;
+  height: 375px;
 }
 
 .caption {
@@ -140,6 +149,64 @@ html, body {
 @keyframes keyPulse {
   0% { box-shadow: 0 0 0 0 rgba(44, 232, 255, 0.75); }
   100% { box-shadow: 0 0 0 18px rgba(44, 232, 255, 0); }
+}
+
+/* ── v5.3.0 全键模式 ───────────────────────────────────────── */
+.fullkey { display: none; }
+.hud[data-mode="full"] .wasd { display: none; }
+.hud[data-mode="full"] .fullkey {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  width: 450px;
+  height: 328px;
+  padding: 10px 6px;
+  border: 1px solid rgba(44, 232, 255, 0.10);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(44, 232, 255, 0.07), transparent 65%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.014) 0 5px, transparent 5px 10px);
+}
+
+.frow { display: flex; justify-content: center; gap: 4px; }
+
+.fkey {
+  width: 32px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cyan);
+  border: 1px solid rgba(44, 232, 255, 0.35);
+  border-radius: 3px;
+  background: linear-gradient(160deg, rgba(44, 232, 255, 0.10), rgba(5, 10, 20, 0.88));
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 0 8px rgba(44, 232, 255, 0.06) inset;
+  transition: transform 60ms ease, color 60ms ease, background 80ms ease, box-shadow 80ms ease;
+}
+
+.fkey.wide { min-width: 48px; padding: 0 6px; }
+.fkey.space { min-width: 150px; }
+.fkey.arrow { color: var(--lime); border-color: rgba(184, 255, 60, 0.38); }
+
+.fkey.active {
+  color: #04121a;
+  background: linear-gradient(160deg, var(--cyan), #0aa9c9);
+  border-color: #b8fbff;
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 0 16px rgba(44, 232, 255, 0.8), 0 0 32px rgba(44, 232, 255, 0.35);
+}
+
+.fkey.arrow.active {
+  background: linear-gradient(160deg, var(--lime), #6fae15);
+  border-color: #e6ffb8;
+  box-shadow: 0 0 16px rgba(184, 255, 60, 0.8), 0 0 32px rgba(184, 255, 60, 0.35);
+}
+
+.fkey.pulse { animation: fkeyPulse 280ms ease-out; }
+
+@keyframes fkeyPulse {
+  0% { box-shadow: 0 0 0 0 rgba(44, 232, 255, 0.6); }
+  100% { box-shadow: 0 0 0 12px rgba(44, 232, 255, 0); }
 }
 
 .combo {
@@ -269,4 +336,3 @@ html, body {
 .stats div { display: flex; align-items: baseline; justify-content: center; gap: 4px; }
 .stats span { font-size: 7px; letter-spacing: 1px; color: var(--muted); }
 .stats b { font-size: 12px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-
