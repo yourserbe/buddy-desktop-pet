@@ -186,6 +186,33 @@
     { id: 'se-c', name: '天穹别院', x: 1250, y: 710, w: 105, h: 210, z: 225, kind: 'blade' }
   ]);
   const AI_NAMES = ['祁澜', '洛遥', '闻九', '霍岚', '陆沉', '叶灯', '沈桥', '顾川', '林汐', '唐枢', '苏原', '白衡'];
+
+  /*
+   * 侠客 AI 的职业化配置。每名 AI 固定一个职业，四职业均有代表，
+   * 排行榜、地图名牌与实战技能全部读取同一份数据，避免“榜上战力”与“实战强度”脱节。
+   */
+  const AI_CLASS_ASSIGN = Object.freeze({
+    'ai-1': 'warrior', 'ai-2': 'mage', 'ai-3': 'taoist', 'ai-4': 'talisman',
+    'ai-5': 'warrior', 'ai-6': 'talisman', 'ai-7': 'mage', 'ai-8': 'taoist',
+    'ai-9': 'warrior', 'ai-10': 'mage', 'ai-11': 'taoist', 'ai-12': 'talisman',
+    whale: 'warrior'
+  });
+  /** 性格：技能选择偏好、开盾时机与追击距离的差异来源。 */
+  const AI_TRAITS = Object.freeze({
+    aggressive: Object.freeze({ name: '猛攻', aggression: 1.18, guardAt: 0.18, kite: 0.35, skillBias: 1.2 }),
+    tactical: Object.freeze({ name: '稳健', aggression: 0.94, guardAt: 0.55, kite: 0.9, skillBias: 1 }),
+    berserk: Object.freeze({ name: '狂战', aggression: 1.25, guardAt: 0.1, kite: 0.25, skillBias: 1.35 }),
+    patient: Object.freeze({ name: '伺机', aggression: 0.88, guardAt: 0.42, kite: 1.1, skillBias: 0.9 })
+  });
+  /** 各职业的战斗风格：射程、身板系数与风筝倾向。 */
+  const AI_COMBAT_STYLE = Object.freeze({
+    warrior: Object.freeze({ name: '近战压制', range: 66, hpMul: 1.22, atkMul: 0.96, defMul: 1.28, speed: 148, kite: 0.1, skills: Object.freeze(['aiWarSlash', 'aiWarWhirl', 'aiWarGuard', 'aiWarRage']) }),
+    mage: Object.freeze({ name: '远程爆发', range: 214, hpMul: 0.84, atkMul: 1.2, defMul: 0.78, speed: 140, kite: 0.9, skills: Object.freeze(['aiMageFire', 'aiMageMeteor', 'aiMageIce', 'aiMageThunder']) }),
+    taoist: Object.freeze({ name: '召唤续航', range: 176, hpMul: 1.02, atkMul: 1, defMul: 1, speed: 146, kite: 0.55, skills: Object.freeze(['aiTaoTalisman', 'aiTaoPoison', 'aiTaoSummon', 'aiTaoHeal']) }),
+    talisman: Object.freeze({ name: '符篆控场', range: 196, hpMul: 0.95, atkMul: 1.1, defMul: 0.92, speed: 146, kite: 0.72, skills: Object.freeze(['aiTalFire', 'aiTalPoison', 'aiTalSkeleton', 'aiTalRenew']) })
+  });
+  /** 十二名侠客的性格轮换，whale 固定猛攻。 */
+  const AI_TRAIT_ASSIGN = Object.freeze(['aggressive', 'tactical', 'berserk', 'patient', 'tactical', 'aggressive', 'patient', 'berserk', 'aggressive', 'patient', 'tactical', 'berserk']);
   const PETS = Object.freeze([
     { id: 'star-foal', name: '星轨灵驹', color: '#65d9d0' },
     { id: 'ember-fox', name: '烬尾狐', color: '#d6b56d' },
@@ -327,7 +354,8 @@
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
     RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
-    AI_NAMES, PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
+    AI_NAMES, AI_CLASS_ASSIGN, AI_TRAITS, AI_COMBAT_STYLE, AI_TRAIT_ASSIGN,
+    PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
     SIDE_QUESTS, EASTER_EGGS, GEMS_SHRINE
   });
 }));

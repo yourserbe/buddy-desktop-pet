@@ -171,6 +171,7 @@
       W.mapId = mapId;
       W.map = map;
       W.visiblePlayers = []; W.duels = {}; W.duelCooldown = {};
+      if (W.player) { W.player.poisonT = 0; W.player.poisonDmg = 0; W.player.poisonSrc = null; }
       W.theme = ART.theme(map.theme);
       if (map.siege) { W.w = 1800; W.h = 1500; }
       else if (map.width && map.height) { W.w = map.width; W.h = map.height; }
@@ -323,28 +324,151 @@
       };
     }
 
-    function startEnemyCast(m, tgt) {
-      const ids = DATA.MONSTERS[m.tpl].skills || [];
-      if (!ids.length || m.casting || m.skillDelay > 0) return false;
+    /** AI 技能决策：残血自保 → 召唤协同 → 大招爆发 → 持续毒 → 主攻循环。 */
+    function selectAISkill(m, tgt) {
+      const ai = m.ai;
+      if (!ai || !ai.skills.length) return null;
+      const ids = ai.skills;
       const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
-      const reach = m.st.range ? m.st.range : 34 + m.st.size * 10;
-      if (d > Math.max(260, reach + 40)) return false;
+      const hpRatio = m.hp / m.maxHp;
+      const ready = (id) => (ai.skillCds[id] || 0) <= 0;
+      const byKind = (kind) => ids.find((id) => {
+        const sk = DATA.ENEMY_SKILLS[id];
+        return sk && sk.kind === kind && ready(id);
+      });
+      if (hpRatio < 0.58) {
+        const heal = byKind('heal');
+        if (heal && gameRandom() < 0.55 + (0.58 - hpRatio)) return heal;
+      }
+      if (hpRatio < ai.guardAt) {
+        const guard = byKind('buff');
+        if (guard && gameRandom() < 0.72) return guard;
+      }
+      if ((!ai.pet || ai.pet.dead) && gameRandom() < 0.42 * ai.skillBias) {
+        const summon = byKind('summon');
+        if (summon) return summon;
+      }
+      const burst = ids.find((id) => {
+        const sk = DATA.ENEMY_SKILLS[id];
+        return sk && sk.kind === 'attack' && sk.power >= 2 && ready(id) && d <= sk.radius * 0.85;
+      });
+      if (burst && gameRandom() < 0.5 + 0.25 * ai.aggression) return burst;
+      const dot = ids.find((id) => {
+        const sk = DATA.ENEMY_SKILLS[id];
+        return sk && sk.dot && ready(id) && d <= sk.radius;
+      });
+      if (dot && gameRandom() < 0.4 * ai.skillBias) return dot;
       for (let step = 0; step < ids.length; step += 1) {
-        const index = (m.skillCursor + step) % ids.length;
+        const index = (ai.cursor + step) % ids.length;
         const id = ids[index];
         const sk = DATA.ENEMY_SKILLS[id];
-        if (!sk || (m.skillCds[id] || 0) > 0) continue;
-        m.skillCursor = (index + 1) % ids.length;
-        // 快照只在读条开始写入一次；之后目标移动，落点也绝不跟随。
-        m.casting = {
-          id, name: sk.name, remaining: sk.windup, duration: sk.windup, progress: 0,
-          radius: sk.radius, x: tgt.x, y: tgt.y, color: sk.color
-        };
-        m.atkTimer = Math.max(m.atkTimer, sk.windup);
-        if (m.st.boss) emit('log', `${m.st.name} 开始施放【${sk.name}】，离开固定预警圈可躲避。`, 'boss');
-        return true;
+        if (!sk || sk.kind !== 'attack' || !ready(id)) continue;
+        if (d > Math.max(sk.radius + 50, ai.profile.range + 60)) continue;
+        ai.cursor = (index + 1) % ids.length;
+        return id;
       }
-      return false;
+      return null;
+    }
+
+    /** AI 召唤物：继承主人部分攻击与生命，不掉落装备也不计入战绩。 */
+    function spawnAIPet(owner, sk, power) {
+      if (owner.ai && owner.ai.pet && !owner.ai.pet.dead) return owner.ai.pet;
+      const pet = spawnMonster('knight', owner.x + 26, owner.y + 18, {
+        aiPet: true, petOwner: owner, rivalName: owner.rivalName, homeX: owner.x, homeY: owner.y
+      });
+      pet.st = Object.assign({}, pet.st, {
+        name: `${owner.rivalName}·战魂`, lv: owner.st.lv,
+        hp: Math.max(80, Math.round(owner.maxHp * 0.26)),
+        atk: Math.max(5, Math.round(owner.st.atk * power)),
+        def: Math.max(1, Math.round(owner.st.def * 0.5)),
+        exp: 0, gold: 0, shape: 'humanoid', color: sk.color,
+        size: 0.72, speed: owner.st.speed * 1.08, range: 0, rank: 'normal', boss: false
+      });
+      pet.hp = pet.maxHp = pet.st.hp;
+      pet.skillCds = {}; pet.skillDelay = 0; pet.skillCursor = 0;
+      pet.ai = { skills: [], buffs: {}, kite: 0, aggression: 1 };
+      if (owner.ai) owner.ai.pet = pet;
+      addEffect('ring', pet.x, pet.y, 62, sk.color, 0.55);
+      return pet;
+    }
+
+    /** AI 走位：远程保持射程风筝，残血后撤，近战贴身；读条期间不动。 */
+    function updateAITactics(m, tgt, dt) {
+      const ai = m.ai;
+      if (!ai || m.casting || m.returning) return;
+      if (ai.pet && ai.pet.dead) ai.pet = null;
+      const buffs = ai.buffs || {};
+      let changed = false;
+      for (const key of Object.keys(buffs)) {
+        buffs[key] -= dt;
+        if (buffs[key] <= 0) { delete buffs[key]; changed = true; }
+      }
+      if (changed || ai.dirtyBuffs) {
+        const guard = buffs.guard ? 35 : 0;
+        const ice = buffs.ice ? 30 : 0;
+        m.st.dmgRed = (ai.base && ai.base.dmgRed || 0) + guard + ice;
+        m.st.atk = Math.round((ai.base && ai.base.atk || m.st.atk) * (buffs.rage ? 1.25 : 1));
+        ai.dirtyBuffs = Boolean(changed);
+      }
+      const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
+      const ideal = ai.profile.range;
+      const hpRatio = m.hp / m.maxHp;
+      const sp = m.st.speed * (m.slowT > 0 ? 0.5 : 1);
+      let mode = null;
+      if (ai.kite > 0.3 && d < ideal * 0.55) mode = 'kite';
+      else if (hpRatio < 0.3 && ai.kite > 0.5 && d < ideal * 0.9) mode = 'retreat';
+      else if (d > ideal * 0.92) mode = 'chase';
+      if (mode === 'chase') { moveToward(m, tgt.x, tgt.y, sp, dt); return; }
+      if (mode === 'kite' || mode === 'retreat') {
+        const ang = Math.atan2(m.y - tgt.y, m.x - tgt.x);
+        const factor = mode === 'retreat' ? Math.min(1, ai.kite) : Math.min(0.85, ai.kite * 0.8);
+        const nx = m.x + Math.cos(ang) * sp * factor * dt;
+        const ny = m.y + Math.sin(ang) * sp * factor * dt;
+        if (nx > 30 && nx < W.w - 30 && ny > 30 && ny < W.h - 30 && !hitsObstacle(nx, ny, m.st.size * 12)) {
+          m.x = nx; m.y = ny; m.face = tgt.x >= m.x ? 1 : -1;
+        }
+      }
+    }
+
+    function startEnemyCast(m, tgt) {
+      if (m.aiPet) return false;
+      const ai = m.ai;
+      const ids = ai ? ai.skills : (DATA.MONSTERS[m.tpl].skills || []);
+      if (!ids.length || m.casting || m.skillDelay > 0) return false;
+      let id = null;
+      if (ai) id = selectAISkill(m, tgt);
+      else {
+        for (let step = 0; step < ids.length; step += 1) {
+          const index = (m.skillCursor + step) % ids.length;
+          const candidate = ids[index];
+          const sk = DATA.ENEMY_SKILLS[candidate];
+          if (!sk || (m.skillCds[candidate] || 0) > 0) continue;
+          m.skillCursor = (index + 1) % ids.length;
+          id = candidate;
+          break;
+        }
+      }
+      if (!id) return false;
+      const sk = DATA.ENEMY_SKILLS[id];
+      if (!sk || (m.skillCds[id] || 0) > 0) return false;
+      const selfCast = Boolean(ai) && ['heal', 'buff', 'summon'].includes(sk.kind);
+      const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
+      if (!selfCast && d > Math.max(260, sk.radius + 60)) return false;
+      const index = ids.indexOf(id);
+      const name = ai && ai.names[index] ? ai.names[index] : sk.name;
+      if (ai) { ai.lastSkill = id; ai.combo += 1; }
+      // 快照只在读条开始写入一次；之后目标移动，落点也绝不跟随。
+      m.casting = {
+        id, name, remaining: sk.windup, duration: sk.windup, progress: 0,
+        radius: sk.radius, x: selfCast ? m.x : tgt.x, y: selfCast ? m.y : tgt.y,
+        color: sk.color, kind: sk.kind || 'attack'
+      };
+      m.atkTimer = Math.max(m.atkTimer, sk.windup);
+      if (m.st.boss) emit('log', `${m.st.name} 开始施放【${name}】，离开固定预警圈可躲避。`, 'boss');
+      else if (ai && (selfCast || sk.power >= 2)) {
+        emit('log', `【对决】${m.st.name} 起手【${name}】${selfCast ? '。' : '，离开预警圈可躲避！'}`, 'rival');
+      }
+      return true;
     }
 
     function resolveEnemyCast(m) {
@@ -354,13 +478,44 @@
       // 先清除状态再造成伤害，复活或死亡引发的同步逻辑不可能让本圈重复结算。
       m.casting = null;
       if (!sk) return;
-      m.skillCds[c.id] = sk.cd * (m.st.boss ? BOSS_PHASE_CD[m.phase - 1] : 1);
+      const cds = m.ai ? m.ai.skillCds : m.skillCds;
+      cds[c.id] = sk.cd * (m.st.boss ? BOSS_PHASE_CD[m.phase - 1] : 1);
       const power = sk.power * (m.st.boss ? BOSS_PHASE_POWER[m.phase - 1] : 1);
       const src = { atk: m.st.atk, crit: m.st.boss ? 8 : 4, critDmg: 150, hit: 5 };
       const p = W.player;
+      const kind = c.kind || sk.kind || 'attack';
+      if (kind === 'heal') {
+        const amount = Math.round(m.maxHp * power);
+        m.hp = Math.min(m.maxHp, m.hp + amount);
+        addEffect('ring', m.x, m.y, c.radius, c.color, 0.5);
+        addText(m.x, m.y - 36, `+${amount}`, '#b9ffcf', 13);
+        emit('log', `【对决】${m.st.name} 以【${c.name}】恢复 ${amount} 点生命。`, 'rival');
+        return;
+      }
+      if (kind === 'buff') {
+        if (m.ai && DATA.BUFFS[sk.buff]) {
+          m.ai.buffs[sk.buff] = 6;
+          m.ai.dirtyBuffs = true;
+        }
+        addEffect('ring', m.x, m.y, c.radius, c.color, 0.5);
+        emit('log', `【对决】${m.st.name} 开启【${c.name}】，接下来更难打了。`, 'rival');
+        return;
+      }
+      if (kind === 'summon') {
+        const pet = spawnAIPet(m, sk, power);
+        if (pet) emit('log', `【对决】${m.st.name} 召唤战魂协同作战。`, 'rival');
+        return;
+      }
       addEffect('blast', c.x, c.y, c.radius, c.color, 0.45);
       if (p && !p.dead && Math.hypot(p.x - c.x, p.y - c.y) <= c.radius) {
         damagePlayer(L.calcDamage(src, p.stats, power, gameRandom), m);
+        if (sk.dot && !p.dead) {
+          p.poisonT = sk.dotTime;
+          p.poisonDmg = Math.max(1, Math.round(m.st.atk * sk.dot));
+          p.poisonAcc = 0;
+          p.poisonSrc = m;
+          addText(p.x, p.y - 42, '中毒', sk.color, 12);
+        }
       }
       const sum = W.summon;
       if (sum && sum.hp > 0 && Math.hypot(sum.x - c.x, sum.y - c.y) <= c.radius) {
@@ -392,31 +547,84 @@
       return spawnMonster(L.pick(mobs), spot.x, spot.y, extra);
     }
 
-    /** 敌对 AI 侠客：复用怪物战斗流程，但按玩家战力缩放，身上带一件可掉落装备。 */
-    function spawnRival(encounter) {
-      const s = getSave();
+    /** 无事务层环境下的降级档案：仍按职业给出完整技能与属性，不改变战斗流程。 */
+    function fallbackAIProfile(actor, save) {
       const p = W.player;
-      if (!s || !p || !encounter || !encounter.ok || !encounter.actor) return null;
-      const actor = encounter.actor;
-      const spot = freeSpot(150);
-      const lv = Math.max(1, Math.min(200, (s.level || 1) + (actor.whale ? 12 : 2)));
+      const cls = (actor && (DATA.CLASSES[actor.cls] ? actor.cls : null)) || 'warrior';
+      const c = DATA.CLASSES[cls];
+      const style = (LIVE && LIVE.AI_COMBAT_STYLE && LIVE.AI_COMBAT_STYLE[cls]) || { name: '近战压制', range: c.range, speed: 140, kite: 0.2, skills: c.skills.map((id, i) => `ai${i}`) };
+      const stats = L.computeStats(save);
+      const lv = Math.max(1, Math.min(200, (save.level || 1) + (actor && actor.whale ? 12 : 2)));
+      const skills = style.skills.filter((id) => DATA.ENEMY_SKILLS[id]);
+      return {
+        id: (actor && actor.id) || 'ai', name: (actor && actor.name) || '侠客',
+        whale: Boolean(actor && actor.whale), cls, clsName: c.name, glyph: c.glyph,
+        color: c.accent || c.color, rankTitle: c.rankNames[0], reborn: 0, level: lv,
+        power: Math.round(stats.power * 0.95), playerPower: Math.round(stats.power), ratio: 0.95,
+        difficulty: { id: 'even', name: '势均力敌', color: '#ffd166' },
+        trait: 'tactical', traitName: '稳健', styleName: style.name,
+        range: style.range, speed: style.speed, kite: style.kite,
+        aggression: 1, guardAt: 0.4, skillBias: 1,
+        stats: {
+          hp: Math.max(160, Math.round((p ? p.maxHp : stats.hp) * 0.95)),
+          atk: Math.max(8, Math.round(stats.atk * 0.32)),
+          def: Math.max(2, Math.round(stats.def * 0.35))
+        },
+        skills, skillNames: skills.map((id) => DATA.ENEMY_SKILLS[id].name)
+      };
+    }
+
+    /**
+     * 按 AI 职业战力档案生成对手。属性、技能、射程与性格全部来自事务层，
+     * 让排行榜战力与实战强度一致；但仍复用怪物战斗流程，保留可躲避的读条预警。
+     */
+    function buildAIOpponent(profile, spot, opts) {
+      const o = opts || {};
+      if (!profile || !spot) return null;
+      const lv = Math.max(1, Math.min(240, profile.level + profile.reborn * 10));
       const m = spawnMonster('knight', spot.x, spot.y, {
-        rival: true, rivalId: actor.id, rivalName: actor.name, rivalWhale: Boolean(actor.whale)
+        rival: true, duel: Boolean(o.duel), rivalId: profile.id, rivalName: profile.name,
+        rivalCls: profile.cls, rivalClsName: profile.clsName, rivalPower: profile.power,
+        rivalWhale: Boolean(profile.whale), rivalProfile: profile
       });
-      const hp = Math.max(160, Math.round(p.maxHp * (actor.whale ? 1.65 : 0.95)));
-      m.st = Object.assign({}, m.st, {
-        name: actor.name, lv, hp,
-        atk: Math.max(8, Math.round(p.stats.atk * (actor.whale ? 0.42 : 0.3))),
-        def: Math.max(2, Math.round(p.stats.def * 0.35)),
-        exp: Math.round((10 + lv * 6 + lv * lv * 0.12) * 1.6),
-        gold: Math.round(30 + lv * 8),
-        shape: 'humanoid', color: actor.whale ? '#ff4d6a' : '#b06bff',
-        size: actor.whale ? 1.35 : 1.12, speed: 132, range: 0,
+      const st = Object.assign({}, m.st, {
+        name: `${profile.name}·${profile.clsName}`, lv,
+        hp: profile.stats.hp, atk: profile.stats.atk, def: profile.stats.def,
+        exp: Math.round((12 + lv * 7 + lv * lv * 0.14) * 1.35),
+        gold: Math.round(40 + lv * 10),
+        shape: 'humanoid', color: profile.color,
+        size: profile.whale ? 1.34 : 1.14,
+        speed: profile.speed, range: profile.cls === 'warrior' ? 0 : Math.max(60, profile.range - 28),
         rank: 'normal', boss: false
       });
-      m.hp = m.maxHp = hp;
-      m.loot = L.makeItem(lv, { r: gameRandom, cls: s.cls, quality: actor.whale ? 4 : 2 });
-      emit('log', `【挑战】${actor.name} 找上门来，击败后可拾取他身上的装备。`, 'rival');
+      m.st = st;
+      m.hp = m.maxHp = st.hp;
+      m.skillCds = Object.fromEntries(profile.skills.map((id) => [id, 0]));
+      m.skillDelay = 0.8;
+      m.skillCursor = 0;
+      m.ai = {
+        profile, cls: profile.cls, skills: profile.skills.slice(),
+        names: profile.skillNames.slice(), skillCds: m.skillCds,
+        cursor: 0, kite: profile.kite, aggression: profile.aggression,
+        guardAt: profile.guardAt, skillBias: profile.skillBias,
+        buffs: {}, base: { atk: st.atk, dmgRed: st.dmgRed || 0 }, dirtyBuffs: false,
+        pet: null, lastSkill: null, combo: 0
+      };
+      const quality = profile.whale ? 4 : profile.ratio >= 1.05 ? 3 : 2;
+      m.loot = L.makeItem(lv, { r: gameRandom, cls: profile.cls, quality });
+      return m;
+    }
+
+    /** 敌对 AI 侠客：按自身战力与职业生成真实对手，身上带一件可掉落装备。 */
+    function spawnRival(encounter) {
+      const s = getSave();
+      if (!s || !encounter || !encounter.ok || !encounter.actor) return null;
+      const profile = (LO && LO.aiCombatProfile ? LO.aiCombatProfile(s, encounter.actor, { now: clock() }) : null)
+        || fallbackAIProfile(encounter.actor, s);
+      const m = buildAIOpponent(profile, freeSpot(150), { duel: false });
+      if (!m) return null;
+      emit('log', `【挑战】${profile.clsName}·${profile.name}（${profile.difficulty.name} · ${profile.traitName}）找上门来。`, 'rival');
+      emit('log', `【对决】${profile.name} 的【${profile.skillNames.join('、')}】已就绪，注意读条走位。`, 'rival');
       return m;
     }
 
@@ -437,31 +645,24 @@
       }
       const cd = W.duelCooldown[id] || 0;
       if (cd > W.time) return { ok: false, reason: `${other.name} 刚刚战败，正在恢复` };
-      const lv = Math.max(1, Math.min(220, Number(other.level) || s.level || 1));
-      const gap = Math.max(-6, Math.min(10, lv - (s.level || 1)));
-      const hp = Math.max(180, Math.round(p.maxHp * (1 + gap * 0.055) * (other.whale ? 1.35 : 1)));
+      if (LO && LO.updateAI) LO.updateAI(s, { now: clock() });
+      const actor = (s.ai && s.ai.actors ? s.ai.actors.find((a) => a.id === id) : null) || {
+        id, name: other.name, journey: (Number(other.level) || 1) + (s.reborn || 0) * 100,
+        power: L.computeStats(s).power * (other.whale ? 1.35 : 0.95), whale: Boolean(other.whale),
+        cls: other.cls, trait: 'tactical'
+      };
+      const profile = (LO && LO.aiCombatProfile ? LO.aiCombatProfile(s, actor, { now: clock() }) : null)
+        || fallbackAIProfile(actor, s);
       const spot = {
         x: Math.max(40, Math.min(W.w - 40, other.x)),
         y: Math.max(40, Math.min(W.h - 40, other.y))
       };
-      const m = spawnMonster('knight', spot.x, spot.y, {
-        rival: true, duel: true, rivalId: id, rivalName: other.name, rivalWhale: Boolean(other.whale)
-      });
-      m.st = Object.assign({}, m.st, {
-        name: other.name, lv, hp,
-        atk: Math.max(8, Math.round(p.stats.atk * (0.24 + gap * 0.012) * (other.whale ? 1.25 : 1))),
-        def: Math.max(2, Math.round(p.stats.def * (0.3 + gap * 0.01))),
-        exp: Math.round((12 + lv * 7 + lv * lv * 0.14) * 1.25),
-        gold: Math.round(40 + lv * 10),
-        shape: 'humanoid', color: other.whale ? '#ff4d6a' : '#b06bff',
-        size: other.whale ? 1.32 : 1.14, speed: 136, range: 0,
-        rank: 'normal', boss: false
-      });
-      m.hp = m.maxHp = hp;
-      m.loot = L.makeItem(lv, { r: gameRandom, cls: s.cls, quality: other.whale ? 4 : 3 });
+      const m = buildAIOpponent(profile, spot, { duel: true });
+      if (!m) return { ok: false, reason: '对手数据尚未就绪' };
       W.duels[id] = m;
       p.lock = m; p.target = m; p.moveTo = null; W.path = []; p.manualT = 0;
-      emit('log', `【挑战】你向 ${other.name}（Lv.${lv}）发起挑战，击败后可拾取他的装备。`, 'rival');
+      emit('log', `【挑战】你向 ${profile.clsName}·${profile.name}（${profile.difficulty.name} · ${profile.traitName}）发起挑战。`, 'rival');
+      emit('log', `【对决】${profile.name} 的【${profile.skillNames.join('、')}】已就绪。`, 'rival');
       if (LO && s.liveopsReady && LO.pushChat) {
         LO.pushChat(s, { kind: 'notice', name: '系统', text: `${s.name || '你'} 向 ${other.name} 发起挑战！` }, { now: clock() });
       }
@@ -595,6 +796,9 @@
       m.deadT = m.isBoss ? 1.2 : 0.6;
       m.hp = 0;
       if (m.rival) {
+        if (m.ai && m.ai.pet && !m.ai.pet.dead) {
+          m.ai.pet.dead = true; m.ai.pet.deadT = 0.4; m.ai.pet.hp = 0;
+        }
         if (m.loot) {
           W.drops.push({ type: 'item', item: m.loot, x: m.x, y: m.y, t: 0 });
           emit('log', `【挑战获胜】${m.rivalName} 掉下 ${m.loot.name}，装备已落在地上。`, 'drop');
@@ -605,6 +809,10 @@
           if (LO && save.liveopsReady && LO.pushChat) {
             LO.pushChat(save, { kind: 'notice', name: '系统', text: `${save.name || '你'} 击败了 ${m.rivalName}！` }, { now: clock() });
           }
+        }
+        if (LO && save.liveopsReady && LO.aiArenaResult) {
+          const r = LO.aiArenaResult(save, true, { now: clock(), actor: { name: m.rivalName, clsName: m.rivalClsName } });
+          emit('log', `【竞技】击败 ${m.rivalName}，连胜 ${r.streak} 场，积分 ${r.rating}。`, 'rival');
         }
       }
       const st = m.st;
@@ -703,6 +911,10 @@
             W.drops.push({ type: 'item', item, x: p.x, y: p.y, t: 0 });
             refreshStats();
             emit('log', `【挑战落败】你被 ${from.rivalName} 击倒，${item.name} 掉在地上，可返回捡回。`, 'death');
+          }
+          if (LO && save.liveopsReady && LO.aiArenaResult) {
+            const r = LO.aiArenaResult(save, false, { now: clock(), actor: { name: from.rivalName, clsName: from.rivalClsName } });
+            emit('log', `【竞技】败给 ${from.rivalName}，连胜中断，积分 ${r.rating}。`, 'rival');
           }
         }
         emit('log', from ? `你被 ${from.st.name} 击倒了，3 秒后原地复活。` : '你被击倒了。', 'death');
@@ -1061,6 +1273,16 @@
         if (W.cds[key] > 0) W.cds[key] = Math.max(0, W.cds[key] - dt);
       }
       autoPotion();
+      // 侠客毒符的持续伤害：按秒结算，走位无法躲开已经中的毒。
+      if (p.poisonT > 0) {
+        p.poisonT -= dt;
+        p.poisonAcc = (p.poisonAcc || 0) + dt;
+        if (p.poisonAcc >= 1) {
+          p.poisonAcc -= 1;
+          if (p.poisonDmg && p.poisonSrc) damagePlayer({ dmg: p.poisonDmg, crit: false, miss: false }, p.poisonSrc);
+          if (p.poisonT <= 0 || p.dead) { p.poisonT = 0; p.poisonDmg = 0; p.poisonSrc = null; }
+        }
+      }
 
       const speed = DATA.CLASSES[save.cls].speed * (1 + (p.stats.mspd || 0) / 100) * (LO && save.liveopsReady ? LO.mountSpeed(save) : 1);
       const oldX = p.x; const oldY = p.y;
@@ -1273,6 +1495,10 @@
           continue;
         }
         if (!tgt) { cancelEnemyCast(m); continue; }
+        if (m.aiPet && m.petOwner && !m.petOwner.dead) {
+          m.homeX = m.petOwner.x; m.homeY = m.petOwner.y;
+        }
+        if (m.ai) updateAITactics(m, tgt, dt);
         const dHome = Math.hypot(m.x - m.homeX, m.y - m.homeY);
         if (dHome > LEASH || (tgt === p && p.dead)) {
           cancelEnemyCast(m);
@@ -1734,16 +1960,36 @@
           const m = it.ref;
           if (m.dead) ctx.globalAlpha = Math.max(0, m.deadT / 0.6);
           if (m.rival) {
-            ART.drawHumanoid(ctx, { x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: '#ff4d6a', weapon: 'sword', walk: W.time, face: m.face });
-            ART.drawNamePlate(ctx, { x: m.x - cam.x, y: m.y - cam.y - 26, name: m.rivalName, level: m.st.lv, tone: m.rivalWhale ? '#ff6b82' : '#c9a0ff', badge: m.duel ? '对决中' : '挑战者', active: true });
+            const prof = m.ai && m.ai.profile;
+            const weapon = m.rivalCls === 'mage' ? 'staff' : (m.rivalCls === 'taoist' || m.rivalCls === 'talisman' ? 'talisman' : 'sword');
+            ART.drawHumanoid(ctx, {
+              x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: prof ? prof.color : '#ff4d6a',
+              weapon, cls: m.rivalCls, rank: prof ? prof.reborn + 1 : 1, walk: W.time, face: m.face
+            });
+            ART.drawNamePlate(ctx, {
+              x: m.x - cam.x, y: m.y - cam.y - 26, name: m.rivalName, level: m.st.lv,
+              clsName: m.rivalClsName, tone: prof ? prof.color : (m.rivalWhale ? '#ff6b82' : '#c9a0ff'),
+              badge: prof ? `${prof.difficulty.name} · ${Math.round(prof.power)} 战力${m.duel ? ' · 对决中' : ''}` : (m.duel ? '对决中' : '挑战者'),
+              active: true
+            });
           } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0, elite: m.isBoss || m.st.rank === 'elite', eliteColor: m.isBoss ? '#ff4d6a' : '#ffd166' });
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
         else if (it.kind === 'other') {
           const other = it.ref;
-          ART.drawHumanoid(ctx, { x: other.x - cam.x, y: other.y - cam.y, color: other.whale ? '#ffb085' : '#7ff0c0', accent: other.whale ? '#ff4d6a' : '#65d9d0', weapon: 'sword', walk: W.time + other.x * 0.01, face: 1 });
-          ART.drawNamePlate(ctx, { x: other.x - cam.x, y: other.y - cam.y - 26, name: other.name, level: other.level, tone: other.whale ? '#ff9f68' : '#9ff5d4', badge: other.whale ? '首富' : '可挑战' });
+          const clsDef = DATA.CLASSES[other.cls];
+          const weapon = other.cls === 'mage' ? 'staff' : (other.cls === 'taoist' || other.cls === 'talisman' ? 'talisman' : 'sword');
+          ART.drawHumanoid(ctx, {
+            x: other.x - cam.x, y: other.y - cam.y, color: other.color || (other.whale ? '#ffb085' : '#7ff0c0'),
+            accent: clsDef ? clsDef.accent : (other.whale ? '#ff4d6a' : '#65d9d0'),
+            weapon, cls: other.cls, rank: 1, walk: W.time + other.x * 0.01, face: 1
+          });
+          ART.drawNamePlate(ctx, {
+            x: other.x - cam.x, y: other.y - cam.y - 26, name: other.name, level: other.level,
+            clsName: other.clsName, tone: other.color || (other.whale ? '#ff9f68' : '#9ff5d4'),
+            badge: other.whale ? '首富 · 可挑战' : `${other.clsName || '侠客'} · 可挑战`
+          });
         }
         else if (it.kind === 'sum') ART.drawSummon(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
         else if (it.kind === 'ai') {

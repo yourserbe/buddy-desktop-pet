@@ -1807,7 +1807,7 @@
   function drawNamePlate(ctx, o) {
     const x = o.x; const y = o.y;
     const tone = o.tone || '#7ff0c0';
-    const label = `${o.name} Lv.${o.level}`;
+    const label = `${o.name} Lv.${o.level}${o.clsName ? ' · ' + o.clsName : ''}`;
     ctx.save();
     ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';

@@ -247,7 +247,30 @@
     skyLance: Object.freeze({ id: 'skyLance', name: '天穹枪', cd: 7, windup: 1.2, radius: 100, power: 1.7, color: '#ffe9a8' }),
     sunflare: Object.freeze({ id: 'sunflare', name: '日耀', cd: 7.5, windup: 1.4, radius: 112, power: 1.75, color: '#d6b56d' }),
     decree: Object.freeze({ id: 'decree', name: '神谕', cd: 8, windup: 1.6, radius: 124, power: 1.8, color: '#f4d58a' }),
-    throneVerdict: Object.freeze({ id: 'throneVerdict', name: '王座裁决', cd: 7.5, windup: 2.2, radius: 150, power: 2.2, color: '#ffd166' })
+    throneVerdict: Object.freeze({ id: 'throneVerdict', name: '王座裁决', cd: 7.5, windup: 2.2, radius: 150, power: 2.2, color: '#ffd166' }),
+
+    /*
+     * 侠客 AI 职业技能。与野怪共用读条 / 固定落点 / 可躲避机制，
+     * 但按职业分工：武者近战压制、术士远程爆发、道士召唤续航、符师毒符控场。
+     * kind 决定结算方式；skillRef 指向同源玩家技能，展示名随转生阶位进阶。
+     * 所有 windup 均 >= 0.9 秒，手机上仍可看清预警并走位。
+     */
+    aiWarSlash: Object.freeze({ id: 'aiWarSlash', name: '裂地斩', cd: 3.2, windup: 0.95, radius: 82, power: 1.8, color: '#ffb066', kind: 'attack', skillRef: 'w-slash' }),
+    aiWarWhirl: Object.freeze({ id: 'aiWarWhirl', name: '旋风斩', cd: 8, windup: 1.2, radius: 110, power: 1.35, color: '#ff7a59', kind: 'attack', skillRef: 'w-whirl' }),
+    aiWarGuard: Object.freeze({ id: 'aiWarGuard', name: '铁壁', cd: 18, windup: 1, radius: 92, power: 0.35, color: '#ffd166', kind: 'buff', buff: 'guard', skillRef: 'w-guard' }),
+    aiWarRage: Object.freeze({ id: 'aiWarRage', name: '浴血', cd: 24, windup: 1.1, radius: 92, power: 0.25, color: '#ff4d6a', kind: 'buff', buff: 'rage', skillRef: 'w-rage' }),
+    aiMageFire: Object.freeze({ id: 'aiMageFire', name: '火球术', cd: 2.8, windup: 0.95, radius: 86, power: 1.7, color: '#ff8a3c', kind: 'attack', skillRef: 'm-fire' }),
+    aiMageMeteor: Object.freeze({ id: 'aiMageMeteor', name: '流星火雨', cd: 10, windup: 1.6, radius: 132, power: 2.2, color: '#ff6a3c', kind: 'attack', skillRef: 'm-meteor' }),
+    aiMageIce: Object.freeze({ id: 'aiMageIce', name: '冰霜护甲', cd: 20, windup: 1.1, radius: 100, power: 0.3, color: '#7fd8ff', kind: 'buff', buff: 'ice', skillRef: 'm-ice' }),
+    aiMageThunder: Object.freeze({ id: 'aiMageThunder', name: '雷暴', cd: 17, windup: 1.8, radius: 116, power: 3.4, color: '#c9a2ff', kind: 'attack', skillRef: 'm-thunder' }),
+    aiTaoTalisman: Object.freeze({ id: 'aiTaoTalisman', name: '灵魂火符', cd: 2.8, windup: 0.95, radius: 84, power: 1.6, color: '#7ff0c0', kind: 'attack', skillRef: 't-talisman' }),
+    aiTaoPoison: Object.freeze({ id: 'aiTaoPoison', name: '施毒术', cd: 10, windup: 1.2, radius: 112, power: 0.6, color: '#9be564', kind: 'attack', dot: 0.5, dotTime: 6, skillRef: 't-poison' }),
+    aiTaoSummon: Object.freeze({ id: 'aiTaoSummon', name: '召唤战魂', cd: 30, windup: 1.3, radius: 96, power: 0.65, color: '#58d68d', kind: 'summon', skillRef: 't-summon' }),
+    aiTaoHeal: Object.freeze({ id: 'aiTaoHeal', name: '群体治愈', cd: 20, windup: 1.2, radius: 100, power: 0.3, color: '#b9ffcf', kind: 'heal', skillRef: 't-heal' }),
+    aiTalFire: Object.freeze({ id: 'aiTalFire', name: '离焰火符', cd: 2.6, windup: 0.95, radius: 84, power: 1.75, color: '#ffb45e', kind: 'attack', skillRef: 'f-fire' }),
+    aiTalPoison: Object.freeze({ id: 'aiTalPoison', name: '蚀骨毒篆', cd: 10, windup: 1.2, radius: 118, power: 0.55, color: '#65d9a0', kind: 'attack', dot: 0.5, dotTime: 7, skillRef: 'f-poison' }),
+    aiTalSkeleton: Object.freeze({ id: 'aiTalSkeleton', name: '召唤骨架', cd: 30, windup: 1.3, radius: 96, power: 0.72, color: '#d9e7df', kind: 'summon', skillRef: 'f-skeleton' }),
+    aiTalRenew: Object.freeze({ id: 'aiTalRenew', name: '回春灵符', cd: 19, windup: 1.1, radius: 100, power: 0.26, color: '#65d9d0', kind: 'heal', skillRef: 'f-renew' })
   });
 
   /**

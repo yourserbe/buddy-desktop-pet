@@ -638,3 +638,52 @@ test('元宝祈愿池旧存档自动补齐字段，无字段也不会结算失�
   assert.equal(LO.claimFreeGems(s, { now: ts(2026, 10, 1) }).ok, true);
   assert.equal(s.gems > 0, true);
 });
+
+test('侠客 AI 四职业固定分配，旧存档自动补齐职业与竞技战绩', () => {
+  const now = ts(2026, 11, 1);
+  const s = hero(now);
+  const classes = new Set(s.ai.actors.map((a) => LO.aiClassOf(a)));
+  assert.equal(classes.size, 4, '四职业都有 AI 代表');
+  assert.equal(LO.aiClassOf(s.ai.actors[0]), 'warrior');
+  assert.equal(LO.aiClassOf(s.ai.actors[3]), 'talisman');
+  const raw = JSON.parse(JSON.stringify(s));
+  raw.ai.actors.forEach((a) => { delete a.cls; delete a.trait; });
+  delete raw.aiArena;
+  const migrated = L.normalizeSave(raw);
+  assert.equal(LO.aiClassOf(migrated.ai.actors[3]), 'talisman', '旧档按固定 id 恢复职业');
+  assert.ok(migrated.aiArena && migrated.aiArena.rating === 1000, '旧档补齐竞技战绩');
+});
+
+test('AI 战力档案：战力越高实战属性越强，职业技能与阶位名同源', () => {
+  const now = ts(2026, 11, 2);
+  const s = hero(now); s.level = 60; s.reborn = 3;
+  const weak = Object.assign({}, s.ai.actors[0], { power: 100, journey: 60 });
+  const strong = Object.assign({}, s.ai.actors[0], { power: 100000, journey: 560 });
+  const a = LO.aiCombatProfile(s, weak, { now });
+  const b = LO.aiCombatProfile(s, strong, { now });
+  assert.ok(b.stats.atk > a.stats.atk && b.stats.hp > a.stats.hp, '战力越高实战属性越强');
+  assert.equal(b.cls, a.cls);
+  assert.deepEqual(b.skills, a.skills, '同一侠客职业技能固定');
+  assert.equal(b.skillNames[0], L.skillName('w-slash', b.reborn), '技能名随转生阶位进阶');
+  assert.notEqual(b.rankTitle, a.rankTitle, '转生阶位体现在称号');
+  assert.equal(b.difficulty.id, 'extreme', '压倒性战力识别为碾压局');
+  assert.equal(LO.aiDifficulty(100, 1000).id, 'easy');
+  assert.ok(LO.aiRankings(s, 'power', { now }).every((r) => r.clsName), '排行榜显示职业');
+  assert.ok(LO.aiMapPositions(s, 'village', { now }).every((p) => p.clsName), '地图玩家显示职业');
+});
+
+test('竞技战绩：胜负、连胜、积分与最近记录真实结算并随存档保留', () => {
+  const now = ts(2026, 11, 3);
+  const s = hero(now);
+  const actor = { name: '祁澜', clsName: '武者' };
+  let r = LO.aiArenaResult(s, true, { now, actor });
+  assert.equal(r.streak, 1); assert.equal(r.rating, 1012);
+  r = LO.aiArenaResult(s, true, { now: now + 1000, actor });
+  assert.equal(r.streak, 2); assert.equal(r.best, 2); assert.equal(r.rating, 1024);
+  r = LO.aiArenaResult(s, false, { now: now + 2000, actor });
+  assert.equal(r.streak, 0); assert.equal(r.best, 2); assert.equal(r.rating, 1016);
+  assert.equal(s.aiArena.history.length, 3);
+  assert.equal(s.aiArena.history[2].win, false);
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
+  assert.equal(migrated.aiArena.best, 2, '战绩随存档保留');
+});

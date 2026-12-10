@@ -1548,3 +1548,60 @@ test('六到十阶拥有破界光环与技能特效强化', () => {
     );
   }
 });
+
+function aiRivalWorld(cls, actorId, randomValue) {
+  loadRenderer();
+  const save = geared('warrior', 60);
+  save.settings.autoBattle = false; save.settings.autoSkill = false; save.settings.autoPotion = 0;
+  const logs = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), changed() {}, sfx() {}, toast() {}, announce() {} }, () => randomValue === undefined ? 0.5 : randomValue);
+  world.loadMap('activity:sword');
+  world.W.monsters = []; world.W.obstacles = [];
+  const p = world.W.player;
+  p.x = 900; p.y = 500; p.hp = p.maxHp; p.invuln = 0; p.inCamp = false;
+  const m = world.spawnRival({ ok: true, actor: { id: actorId, name: '洛遥', cls, trait: 'tactical', power: 9999, journey: 260 } });
+  return { world, save, p, m, logs };
+}
+
+test('侠客 AI 按职业携带技能、保持射程并真实读条施法', () => {
+  const { world, p, m } = aiRivalWorld('mage', 'ai-2');
+  assert.ok(m && m.ai, '敌对侠客应生成职业化档案');
+  assert.equal(m.ai.cls, 'mage');
+  assert.deepEqual(m.ai.skills, globalThis.LG.LIVE.AI_COMBAT_STYLE.mage.skills);
+  assert.ok(m.st.range > 100 && m.ai.kite > 0.5, '术士保持远程并会风筝');
+  m.x = p.x + 120; m.y = p.y; m.target = p; m.atkTimer = 999; m.skillDelay = 0;
+  world.update(0.01);
+  assert.ok(m.casting, '术士应进入技能读条');
+  assert.ok(m.ai.skills.includes(m.casting.id), '施放的是本职业技能而非野怪技能');
+  assert.ok(m.casting.name && m.casting.duration > 0, '技能带展示名与可躲避读条');
+});
+
+test('侠客 AI 残血优先治疗、道士召唤战魂、远程被近身后拉开距离', () => {
+  const heal = aiRivalWorld('taoist', 'ai-3');
+  heal.m.x = heal.p.x + 120; heal.m.y = heal.p.y;
+  heal.m.homeX = heal.m.x; heal.m.homeY = heal.m.y;
+  heal.m.hp = heal.m.maxHp * 0.3;
+  heal.m.target = heal.p; heal.m.casting = null; heal.m.skillDelay = 0; heal.m.atkTimer = 999;
+  for (const id of heal.m.ai.skills) heal.m.ai.skillCds[id] = 0;
+  let healed = false;
+  for (let i = 0; i < 60 && !healed; i += 1) {
+    heal.world.update(0.02);
+    if (heal.m.casting && DATA.ENEMY_SKILLS[heal.m.casting.id].kind === 'heal') healed = true;
+  }
+  assert.ok(healed, '残血时应优先读条治疗');
+
+  const summon = aiRivalWorld('taoist', 'ai-3', 0.2);
+  summon.m.x = summon.p.x + 120; summon.m.y = summon.p.y;
+  summon.m.homeX = summon.m.x; summon.m.homeY = summon.m.y;
+  summon.m.target = summon.p; summon.m.casting = null; summon.m.skillDelay = 0; summon.m.atkTimer = 999;
+  for (const id of summon.m.ai.skills) summon.m.ai.skillCds[id] = 0;
+  for (let i = 0; i < 140 && !summon.m.ai.pet; i += 1) summon.world.update(0.02);
+  assert.ok(summon.m.ai.pet && !summon.m.ai.pet.dead, '道士侠客应召唤战魂协同作战');
+  assert.equal(summon.m.ai.pet.rivalName, summon.m.rivalName);
+
+  const kite = aiRivalWorld('mage', 'ai-2');
+  kite.m.x = kite.p.x + 40; kite.m.y = kite.p.y;
+  kite.m.target = kite.p; kite.m.casting = null; kite.m.skillDelay = 999;
+  kite.world.update(0.1);
+  assert.ok(Math.hypot(kite.m.x - kite.p.x, kite.m.y - kite.p.y) > 45, '远程侠客被贴身后应拉开距离');
+});

@@ -35,8 +35,12 @@
   function freshAI(now) {
     return {
       lastAt: now, globalDialogueAt: 0, nextEncounterAt: 0, nextRivalAt: 0,
-      actors: LIVE.AI_NAMES.map((name, i) => ({ id: `ai-${i + 1}`, name, journey: 1 + i * 3, power: 10 + i * 5, dialogues: {} })).concat([
-        { id: 'whale', name: '天穹首富', journey: 1000, power: 10000, whale: true, dialogues: {} }
+      actors: LIVE.AI_NAMES.map((name, i) => ({
+        id: `ai-${i + 1}`, name, journey: 1 + i * 3, power: 10 + i * 5,
+        cls: LIVE.AI_CLASS_ASSIGN[`ai-${i + 1}`] || 'warrior',
+        trait: LIVE.AI_TRAIT_ASSIGN[i] || 'tactical', dialogues: {}
+      })).concat([
+        { id: 'whale', name: '天穹首富', journey: 1000, power: 10000, whale: true, cls: 'warrior', trait: 'aggressive', dialogues: {} }
       ])
     };
   }
@@ -67,6 +71,8 @@
       fashion: { owned: {}, equipped: {} },
       sideQuests: { progress: {}, claimed: {} },
       eggs: {}, rivalWins: 0,
+      // 竞技战绩：与本地 AI 切磋的胜负、连胜和积分，纯本机存档。
+      aiArena: { wins: 0, losses: 0, streak: 0, best: 0, rating: 1000, history: [] },
       pets: { owned: {}, food: 0, dry: 0 },
       housing: { owned: {}, current: null, lastRestAt: 0, racks: {}, displays: {}, returnDoor: null, decor: { owned: {}, placed: {} } },
       gun: { unlocked: false, owned: false, kills: 0 },
@@ -191,6 +197,9 @@
         if (!old) continue;
         actor.journey = clamp(Number.isFinite(Number(old.journey)) ? Number(old.journey) : actor.journey, 0, 100000);
         actor.power = clamp(Number.isFinite(Number(old.power)) ? Number(old.power) : actor.power, 0, 1e15);
+        // 职业与性格按 id 固定，旧档缺字段时也保持同一套人设。
+        actor.cls = DATA.CLASS_IDS.includes(old.cls) ? old.cls : LIVE.AI_CLASS_ASSIGN[actor.id] || actor.cls;
+        actor.trait = LIVE.AI_TRAITS[old.trait] ? old.trait : actor.trait;
         actor.dialogues = {};
         for (const k of Object.keys(safeObject(old.dialogues))) actor.dialogues[k] = integer(old.dialogues[k], 0, 0, Number.MAX_SAFE_INTEGER);
       }
@@ -220,6 +229,16 @@
     };
     save.eggs = boolMap(src.eggs, LIVE.EASTER_EGGS.map((e) => e.id));
     save.rivalWins = integer(src.rivalWins, 0, 0, 1e9);
+    const arena = safeObject(src.aiArena);
+    save.aiArena = {
+      wins: integer(arena.wins, 0, 0, 1e9), losses: integer(arena.losses, 0, 0, 1e9),
+      streak: integer(arena.streak, 0, 0, 1e9), best: integer(arena.best, 0, 0, 1e9),
+      rating: integer(arena.rating, 1000, 0, 1e9),
+      history: (Array.isArray(arena.history) ? arena.history : []).slice(-20).map((h) => ({
+        win: Boolean(h && h.win), name: String(h && h.name || '侠客').slice(0, 12),
+        cls: String(h && h.cls || '').slice(0, 16), at: integer(h && h.at, 0, 0, Number.MAX_SAFE_INTEGER)
+      }))
+    };
     const pe = safeObject(src.pets);
     save.pets = { owned: {}, food: integer(pe.food, 0, 0, 1e9), dry: integer(pe.dry, 0, 0, 600) };
     for (const p of LIVE.PETS) if (safeObject(pe.owned)[p.id]) save.pets.owned[p.id] = { level: integer(pe.owned[p.id].level, 1, 1, 5) };
@@ -426,8 +445,10 @@
       const py = (k) => 160 + (hash32(`${a.id}:${seed}:${k}:${bucket}`) % 1250);
       const sx = px('sx'), sy = py('sy'), ex = px('ex'), ey = py('ey');
       const ease = t * t * (3 - 2 * t);
+      const cls = aiClassOf(a);
       out.push({
-        id: a.id, name: a.name, whale: Boolean(a.whale),
+        id: a.id, name: a.name, whale: Boolean(a.whale), cls, clsName: DATA.CLASSES[cls].name,
+        color: DATA.CLASSES[cls].accent || DATA.CLASSES[cls].color,
         x: Math.round(sx + (ex - sx) * ease), y: Math.round(sy + (ey - sy) * ease),
         level: Math.max(1, Math.floor((a.journey || 1) % 100)) + Math.floor((a.journey || 1) / 100) * 10
       });
@@ -955,9 +976,108 @@
     whale.journey = Math.max(whale.journey, Math.min(1000, jp + 10)); ai.lastAt = now;
     return ai.actors;
   }
+  /** 侠客职业：旧存档按固定 id 映射，保证人设永不漂移。 */
+  function aiClassOf(actor) {
+    const cls = actor && actor.cls;
+    if (DATA.CLASS_IDS.includes(cls)) return cls;
+    return (actor && LIVE.AI_CLASS_ASSIGN[actor.id]) || 'warrior';
+  }
+
+  /** 战力差分级：挑战前就能看出对手分量。 */
+  function aiDifficulty(power, playerPower) {
+    const ratio = (Number(power) || 1) / Math.max(1, Number(playerPower) || 1);
+    if (ratio < 0.72) return { id: 'easy', name: '切磋', color: '#58d68d' };
+    if (ratio < 1.05) return { id: 'even', name: '势均力敌', color: '#ffd166' };
+    if (ratio < 1.45) return { id: 'hard', name: '强敌', color: '#ff8a5c' };
+    return { id: 'extreme', name: '碾压', color: '#ff4d6a' };
+  }
+
+  /**
+   * 由 AI 自身战力与职业生成实战档案。
+   * 属性以玩家面板为基准做软性缩放，战力比是主因，职业技能决定打法差异，
+   * 因此排行榜上的战力与实战强度一致，同时不会出现一击秒杀的碾压局。
+   */
+  function aiCombatProfile(save, actor, opts) {
+    ensureSave(save, opts);
+    if (!actor) return null;
+    const cls = aiClassOf(actor);
+    const c = DATA.CLASSES[cls];
+    const style = LIVE.AI_COMBAT_STYLE[cls] || LIVE.AI_COMBAT_STYLE.warrior;
+    const traitId = LIVE.AI_TRAITS[actor.trait] ? actor.trait : 'tactical';
+    const trait = LIVE.AI_TRAITS[traitId];
+    const power = Math.max(1, Math.round(Number(actor.power) || 1));
+    const playerStats = L.computeStats(save);
+    const playerPower = Math.max(1, playerStats.power || 1);
+    const raw = power / playerPower;
+    const ratio = clamp(raw, 0.5, 1.85);
+    const journey = Math.max(0, Math.floor(Number(actor.journey) || 0));
+    const reborn = clamp(Math.floor(journey / 100), 0, DATA.MAX_REBORN);
+    const level = clamp(journey % 100 || 1, 1, DATA.MAX_LEVEL);
+    const stats = {
+      hp: Math.max(120, Math.round(playerStats.hp * Math.pow(ratio, 0.92) * style.hpMul)),
+      mp: Math.max(60, Math.round(playerStats.mp * 0.9 * style.hpMul)),
+      atk: Math.max(6, Math.round(playerStats.atk * Math.pow(ratio, 1.05) * style.atkMul * Math.pow(trait.aggression, 0.2))),
+      def: Math.max(2, Math.round(playerStats.def * Math.pow(ratio, 0.88) * style.defMul)),
+      crit: clamp(Math.round((playerStats.crit || 5) + reborn * 0.8 + (traitId === 'berserk' ? 4 : 0)), 0, 65),
+      critDmg: clamp(Math.round(150 + reborn * 2), 150, 260),
+      hit: clamp(Math.round(3 + reborn), 0, 40),
+      dodge: clamp(Math.round(3 + reborn * 0.6 + (cls === 'mage' ? 3 : 0)), 0, 45),
+      dmgRed: clamp(Math.round((playerStats.dmgRed || 0) * 0.6 + (cls === 'warrior' ? 3 : 0)), 0, 45)
+    };
+    const skills = style.skills.slice();
+    const skillNames = skills.map((id) => {
+      const sk = DATA.ENEMY_SKILLS[id];
+      return sk && sk.skillRef ? L.skillName(sk.skillRef, reborn) : (sk ? sk.name : id);
+    });
+    return {
+      id: actor.id, name: actor.name, whale: Boolean(actor.whale),
+      cls, clsName: c.name, glyph: c.glyph, color: c.accent || c.color,
+      rankTitle: L.classRank(cls, reborn).title,
+      reborn, level, journey, power, playerPower,
+      ratio: Math.round(raw * 100) / 100, difficulty: aiDifficulty(power, playerPower),
+      trait: traitId, traitName: trait.name, styleName: style.name,
+      range: style.range, speed: style.speed,
+      kite: clamp(style.kite * trait.kite, 0, 1.2),
+      aggression: trait.aggression, guardAt: trait.guardAt, skillBias: trait.skillBias,
+      stats, hp: stats.hp, skills, skillNames
+    };
+  }
+
+  /** 一场 AI 切磋的战绩结算：胜负、连胜、积分与最近二十场记录。 */
+  function aiArenaResult(save, win, opts) {
+    ensureSave(save, opts);
+    const a = save.aiArena;
+    const won = Boolean(win);
+    const delta = won ? 12 : -8;
+    if (won) { a.wins += 1; a.streak += 1; a.best = Math.max(a.best, a.streak); }
+    else { a.losses += 1; a.streak = 0; }
+    a.rating = clamp(a.rating + delta, 0, 1e9);
+    const actor = (opts && opts.actor) || {};
+    a.history.push({
+      win: won, name: String(actor.name || '侠客').slice(0, 12),
+      cls: String(actor.clsName || '').slice(0, 16), at: nowOf(opts)
+    });
+    a.history = a.history.slice(-20);
+    return { ok: true, win: won, delta, rating: a.rating, streak: a.streak, best: a.best, wins: a.wins, losses: a.losses };
+  }
+
   function aiRankings(save, kind, opts) {
-    updateAI(save, opts); const list = save.ai.actors.map((a) => ({ id: a.id, name: a.name, journey: a.journey, power: Math.round(a.power), whale: Boolean(a.whale), reborn: Math.floor(a.journey / 100), level: Math.max(1, Math.floor(a.journey % 100)) }));
-    list.push({ id: save.slotId || 'player', name: save.name, journey: save.reborn * 100 + save.level, power: L.computeStats(save).power, player: true, reborn: save.reborn, level: save.level });
+    updateAI(save, opts); const list = save.ai.actors.map((a) => {
+      const cls = aiClassOf(a);
+      const reborn = Math.floor(a.journey / 100);
+      return {
+        id: a.id, name: a.name, journey: a.journey, power: Math.round(a.power), whale: Boolean(a.whale),
+        cls, clsName: DATA.CLASSES[cls].name, glyph: DATA.CLASSES[cls].glyph,
+        rankTitle: L.classRank(cls, reborn).title, traitName: LIVE.AI_TRAITS[a.trait] ? LIVE.AI_TRAITS[a.trait].name : '稳健',
+        reborn, level: Math.max(1, Math.floor(a.journey % 100))
+      };
+    });
+    list.push({
+      id: save.slotId || 'player', name: save.name, journey: save.reborn * 100 + save.level,
+      power: L.computeStats(save).power, player: true, reborn: save.reborn, level: save.level,
+      cls: save.cls, clsName: DATA.CLASSES[save.cls].name, glyph: DATA.CLASSES[save.cls].glyph,
+      rankTitle: L.classRank(save.cls, save.reborn).title, traitName: '本人'
+    });
     return list.sort((a, b) => kind === 'level' ? (b.journey - a.journey || a.id.localeCompare(b.id)) : (b.power - a.power || a.id.localeCompare(b.id)));
   }
   function talkAI(save, id, category, opts) {
@@ -1361,7 +1481,8 @@
     repairArtifact, pullStoneSword, rechargeSavior, trySaviorRevive,
     createOrder, confirmOrder, cancelOrder, claimMembership, productById,
     bossWindow, tickWorldBoss, recordWorldBossDamage, rankWorldBoss, settleWorldBoss,
-    updateAI, aiRankings, talkAI, encounterAI, rivalEncounter,
+    updateAI, aiClassOf, aiDifficulty, aiCombatProfile, aiArenaResult,
+    aiRankings, talkAI, encounterAI, rivalEncounter,
     pushChat, chatMessages, tickChat, sendChat,
     fashionById, buyFashion, toggleFashion, fashionStats,
     sideQuestEvent, sideQuestStatus, triggerEgg, checkEggs, eggStatus,
