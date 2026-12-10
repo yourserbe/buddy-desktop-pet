@@ -1,16 +1,17 @@
 {
-  "versionCode": 14,
-  "versionName": "2.1.0",
-  "apkName": "JinHuoJiYuan-2.1.0-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.1.0-release.apk",
-  "sha256": "42878cc07b14e82431915ee0817d7d19d241534ffbd998421cb18614fbfb2ea9",
-  "size": 2147964,
+  "versionCode": 15,
+  "versionName": "2.2.0",
+  "apkName": "JinHuoJiYuan-2.2.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.2.0-release.apk",
+  "sha256": "78397843e42154759c964e97d134fe92153960f3a2ebff60e0daa2e000f4cf86",
+  "size": 2177776,
   "publishedAt": "2026-12-10",
   "notes": [
-    "侠客 AI 职业化：武者/术士/道士/符师四职业，排行榜与实战同源",
-    "AI 战力档案：按自身战力与职业生成属性，强敌更强",
-    "智能战斗：残血治疗开盾、召唤战魂、范围爆发、毒符持续伤害与远程风筝",
-    "新增竞技战绩：胜负连胜积分与最近二十场记录",
-    "同步桌面端 v5.4.0"
+    "按键 HUD 支持 Alt+K 取消虚化拖动，锁定后保存位置",
+    "修复钻石时装三件彩蛋，新增星神/渊魔主题时装与三件套效果",
+    "二周目 8 章主线：星神、恶魔与第三位无名，新增终焉之主最终首领",
+    "二周目末段奖励星神血脉与恶魔之翼，新增星神/终焉神器套装",
+    "修复手机版挑战 AI 卡死：合法坐标、防无限风筝与治疗循环、超时强制结算",
+    "同步桌面端 v5.5.0"
   ]
 }

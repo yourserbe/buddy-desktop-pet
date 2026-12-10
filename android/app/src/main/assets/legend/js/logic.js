@@ -211,11 +211,18 @@
       if (save.artifacts.sword && save.artifacts.sword.repaired) add({ atk: 420, crit: 6, hit: 6 });
       if (save.artifacts.savior && save.artifacts.savior.repaired) add({ hp: 3600, def: 180, dmgRed: 5 });
     }
-    // 钻石时装：购买并穿戴后直接进入面板，不占用传统装备格。
+    // 钻石时装：购买并穿戴后直接进入面板，不占用传统装备格；同系列三件另有套装属性。
     if (LIVE && save.fashion && save.fashion.equipped) {
+      const setCounts = {};
       for (const id of Object.keys(save.fashion.equipped)) {
         const piece = LIVE.FASHIONS && LIVE.FASHIONS.find((f) => f.id === save.fashion.equipped[id]);
-        if (piece) add(piece.stats || {});
+        if (!piece) continue;
+        add(piece.stats || {});
+        if (piece.set) setCounts[piece.set] = (setCounts[piece.set] || 0) + 1;
+      }
+      for (const set of Object.keys(setCounts)) {
+        const cfg = LIVE.FASHION_SETS && LIVE.FASHION_SETS[set];
+        if (cfg && setCounts[set] >= cfg.need) add(cfg.bonus || {});
       }
     }
     // 百分比加成（来自增益）。
@@ -529,6 +536,7 @@
     const map = MAP_BY_ID[mapId];
     if (!map) return false;
     if ((save.reborn || 0) < (map.needReborn || 0)) return false;
+    if (map.needStory && !(save.story && save.story.completed && save.story.completed[String(map.needStory)])) return false;
     return save.level >= map.minLv || (save.reborn || 0) > 0;
   }
 
@@ -536,6 +544,7 @@
     const map = MAP_BY_ID[mapId];
     if (!map) return '未知地图';
     if ((save.reborn || 0) < (map.needReborn || 0)) return `需要 ${map.needReborn} 转`;
+    if (map.needStory && !(save.story && save.story.completed && save.story.completed[String(map.needStory)])) return `完成主线第 ${map.needStory} 章`;
     // 转生后等级重置为 1，但轮回权限保留，因此与 mapUnlocked 保持一致：转过生就不再受等级门槛限制。
     if (save.level < map.minLv && !(save.reborn || 0)) return `需要 ${map.minLv} 级`;
     return '';

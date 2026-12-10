@@ -150,6 +150,7 @@
       const owned = (s.fashion && s.fashion.owned) || {};
       const equipped = (s.fashion && s.fashion.equipped) || {};
       const slotNames = Object.fromEntries(LIVE.FASHION_SLOTS.map((x) => [x.id, x.name]));
+      const sets = LO.fashionSetStatus(s).map((set) => `<div class="list-item${set.active ? ' on' : ''}"><div class="li-icon">${icon('artifact')}</div><div class="li-main"><div class="li-name">${esc(set.name)} <span class="tag ${set.active ? 'ok' : ''}">${set.count}/${set.need}${set.active ? ' · 已激活' : ''}</span></div><div class="li-desc">${esc(set.desc)}<br>加成：${esc(Object.entries(set.bonus).map(([k, v]) => `${FASHION_LABELS[k] || k} +${v}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · '))}</div></div></div>`).join('');
       const cards = LIVE.FASHIONS.map((f) => {
         const has = Boolean(owned[f.id]);
         const on = equipped[f.slot] === f.id;
@@ -161,8 +162,8 @@
           <div class="li-desc">${esc(f.desc)}<br><b style="color:var(--gold)">${esc(stats)}</b></div></div>
           <button class="btn small${has ? '' : ' primary'}" data-act="${act}" data-arg="${f.id}">${label}</button></div>`;
       }).join('');
-      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回，已购时装永久保留。</p></div>
-        <div class="wheel-stage"><b>${L.fmt(s.diamonds)}</b><span>当前钻石</span><small>已收集 ${Object.keys(owned).length}/${LIVE.FASHIONS.length} 件</small></div></div>${cards}`;
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回。同时穿上任意三件会解锁彩蛋，同系列三件还有额外套装属性。</p></div>
+        <div class="wheel-stage"><b>${L.fmt(s.diamonds)}</b><span>当前钻石</span><small>已收集 ${Object.keys(owned).length}/${LIVE.FASHIONS.length} 件</small></div></div><h3 class="sec-title">三件套图鉴</h3>${sets}${cards}`;
     }
     function panelChat() {
       const s = save();
@@ -287,12 +288,13 @@
         ? `<section class="story-chapter"><p class="eyebrow">SKYBOUND REBIRTH</p><h3>轮回主线 · 十转完成</h3><p>十次轮回都已写进天穹协约。新的执行者会从这里读到同一句话：回来，不是为了成为主宰。</p><blockquote>${esc(rq.step.quote)}</blockquote></section>`
         : `<section class="story-chapter"><p class="eyebrow">SKYBOUND REBIRTH</p><h3>轮回主线 · 第 ${rq.reborn} 转「${esc(rq.step.title)}」</h3><p>${esc(rq.step.text)}</p><blockquote>${esc(rq.step.quote)}</blockquote><div class="card"><h3 class="sec-title">本轮任务目标</h3>${rq.objectives.map((o) => `<div class="row"><span>${esc(o.label)}</span><b>${Math.floor(o.value)}/${o.target}</b></div>`).join('')}<p class="muted">轮回主线只要求当前转生的真实条件，不再依赖限时活动任务；完成后在转生界面交差。</p><div class="panel-actions"><button class="btn primary" data-open="reborn">${rq.done ? '完成轮回主线并转生' : '查看转生条件'}</button></div></div></section>`;
       const chapter = status.complete
-        ? `<div class="relic-stage"><div><h3>城市危机完整结束</h3><p>${esc(LIVE.STORY_CHAPTERS[9].text)}</p><p>另一座熄灯城市发来短讯，作为续章钩子。</p></div>${icon('artifact')}</div>`
+        ? `<div class="relic-stage"><div><h3>二周目 · 人类最后的回答</h3><p>${esc(LIVE.STORY_CHAPTERS[LIVE.STORY_CHAPTERS.length - 1].text)}</p><p>星神与恶魔都不再自称主宰。剩下的，是有人愿意替别人留一盏灯。</p></div>${icon('artifact')}</div>`
         : (() => {
           const ch = status.chapter;
-          const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${key}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
+          const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${esc((DATA.MONSTERS[key] || {}).name || key)}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
           const actions = Object.entries(status.actions).map(([key, done]) => `<div class="row"><span>${esc(ch.actionNames[key] || key)}</span>${done ? '<b class="tag ok">已完成</b>' : key === 'saviorRevive' ? '<span class="tag warn">需真实战斗复活</span>' : key === 'enterHome' ? '<button class="btn small" data-open="housing">前往住宅</button>' : `<button class="btn small" data-act="live-story-action" data-arg="${key}">执行</button>`}</div>`).join('');
-          return `<div class="story-progress">主线 ${ch.id}/10 · ${s.reborn} 转</div><article class="story-chapter"><p class="eyebrow">ORIGINAL CITY PROTOCOL</p><h3>第 ${ch.id} 章 · ${ch.title}</h3><p>${esc(ch.text)}</p><blockquote>${esc(ch.quote)}</blockquote><div class="grid-2"><div class="card"><h3 class="sec-title">战斗目标</h3>${kills || '<p class="muted">无普通击杀目标</p>'}${ch.reborn ? `<div class="row"><span>转生要求</span><b>${s.reborn}/${ch.reborn}</b></div>` : ''}<button class="btn" data-act="live-story-go">前往当前战斗目标</button></div><div class="card"><h3 class="sec-title">选择与行动</h3>${actions || '<p class="muted">完成战斗目标即可继续</p>'}</div></div><div class="card"><h3 class="sec-title">章节奖励</h3><p>${esc(ch.reward)}</p></div><div class="panel-actions"><button class="btn primary" data-act="live-story-complete"${status.done ? '' : ' disabled'}>${status.done ? '完成本章并领取奖励' : '章节目标尚未全部完成'}</button></div></article>`;
+          const cycle = ch.cycle === 2 ? '二周目 · 星神与终焉' : '一周目 · 天穹协议';
+          return `<div class="story-progress">${cycle} · ${ch.id}/${LIVE.STORY_CHAPTERS.length} · ${s.reborn} 转</div><article class="story-chapter"><p class="eyebrow">${ch.cycle === 2 ? 'MORTAL ANSWER' : 'ORIGINAL CITY PROTOCOL'}</p><h3>第 ${ch.id} 章 · ${ch.title}</h3><p>${esc(ch.text)}</p><blockquote>${esc(ch.quote)}</blockquote><div class="grid-2"><div class="card"><h3 class="sec-title">战斗目标</h3>${kills || '<p class="muted">无普通击杀目标</p>'}${ch.reborn ? `<div class="row"><span>转生要求</span><b>${s.reborn}/${ch.reborn}</b></div>` : ''}<button class="btn" data-act="live-story-go">前往当前战斗目标</button></div><div class="card"><h3 class="sec-title">选择与行动</h3>${actions || '<p class="muted">完成战斗目标即可继续</p>'}</div></div><div class="card"><h3 class="sec-title">章节奖励</h3><p>${esc(ch.reward)}</p></div><div class="panel-actions"><button class="btn primary" data-act="live-story-complete"${status.done ? '' : ' disabled'}>${status.done ? '完成本章并领取奖励' : '章节目标尚未全部完成'}</button></div></article>`;
         })();
       return `${rebornQuest}${chapter}<details class="story-card"><summary>序章 · 被重新选择的人</summary><p>${esc(LIVE.PROLOGUE)}</p></details>`;
     }

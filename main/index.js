@@ -199,7 +199,8 @@ const globalKeyState = createGlobalKeyState({
       const win = winMgr && typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
       if (win && !win.isDestroyed() && win.webContents) {
         const general = store.getSettings().general || {};
-        win.webContents.send(IPC.KEY_HUD_STATE, { ...state, mode: keyHudMode(general) });
+        const locked = typeof winMgr.getKeyHudLocked === 'function' ? winMgr.getKeyHudLocked() : true;
+        win.webContents.send(IPC.KEY_HUD_STATE, { ...state, mode: keyHudMode(general), locked });
       }
     } catch { /* HUD 窗口已销毁时静默 */ }
   }
@@ -221,7 +222,8 @@ function applyKeyHud() {
     // 模式变化后立刻同步给页面，不必等待下一次按键状态变化。
     const win = typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
     if (enabled && win && !win.isDestroyed() && win.webContents) {
-      win.webContents.send(IPC.KEY_HUD_STATE, { mode });
+      const locked = typeof winMgr.getKeyHudLocked === 'function' ? winMgr.getKeyHudLocked() : true;
+      win.webContents.send(IPC.KEY_HUD_STATE, { mode, locked });
     }
     if (enabled) globalKeyState.start();
     else globalKeyState.stop();
@@ -298,6 +300,17 @@ function applyToggleHotkey() {
       } catch { /* 设置异常时静默 */ }
     });
   } catch { /* 快捷键被占用时静默，仍可在手机设置里切换 */ }
+  // v5.5.0：Alt+K 切换按键 HUD「锁定穿透 / 可拖动调位置」。
+  // 解锁后窗口取消虚化并接收鼠标，按住标题栏即可拖动；再按 Alt+K 锁定并保存位置。
+  // 与 Alt+L 同理：回调只调用 setKeyHudLocked()，不触发快捷键重注册，避免按住时重复触发。
+  try {
+    globalShortcut.register('Alt+K', () => {
+      try {
+        const locked = typeof winMgr.getKeyHudLocked === 'function' ? winMgr.getKeyHudLocked() : true;
+        setKeyHudLocked(!locked);
+      } catch { /* 设置异常或窗口不可用时静默 */ }
+    });
+  } catch { /* 快捷键被占用时静默，仍可在 HUD 标题栏拖动（穿透态） */ }
   if (trayRef && typeof trayRef.refresh === 'function') {
     trayRef.refresh({ hotkey, registered: status.toggle, phoneHotkey: PHONE_HOTKEY, phoneRegistered: status.phone });
   }
@@ -326,6 +339,25 @@ function setLatencyBarLocked(next) {
   baseSetSettings({ general: { latencyBarLocked: value } });
   applyLatencyBar();
   return value;
+}
+
+/**
+ * Alt+K 专用：切换按键 HUD 锁定状态并把最终位置落盘。
+ * 只调用 baseSetSettings（不触发 applyToggleHotkey 重注册），避免全局热键按住时重复触发。
+ * @param {boolean} next true=恢复虚化穿透；false=取消虚化并允许拖动
+ * @returns {{locked:boolean, position:{x:number,y:number}}}
+ */
+function setKeyHudLocked(next) {
+  if (!winMgr || typeof winMgr.setKeyHudLocked !== 'function') return { locked: true, position: { x: -1, y: -1 } };
+  const result = winMgr.setKeyHudLocked(next);
+  const win = typeof winMgr.getKeyHudWindow === 'function' ? winMgr.getKeyHudWindow() : null;
+  if (win && !win.isDestroyed() && win.webContents) {
+    win.webContents.send(IPC.KEY_HUD_STATE, { locked: result.locked });
+  }
+  if (result.locked && result.position && result.position.x >= 0 && result.position.y >= 0) {
+    baseSetSettings({ general: { keyHudPosition: result.position } });
+  }
+  return result;
 }
 
 // 定制增量服务：自定义角色 / 主题（均纯本地，无网络请求）。

@@ -1,6 +1,7 @@
 /** 按键显示 HUD：键盘高亮 + 左右键 1 秒滚动 CPS。鼠标全程穿透，不挡游戏点击。 */
 const hud = document.getElementById('hud');
 const topbar = document.getElementById('topbar');
+const dragTip = document.getElementById('drag-tip');
 const comboEl = document.getElementById('combo');
 const modeLabel = document.getElementById('mode-label');
 const api = window.buddyAPI;
@@ -141,6 +142,13 @@ function resetStats() {
 
 const COMPACT_KEYS = new Set(['W', 'A', 'S', 'D']);
 
+/** Alt+K：锁定态半透明穿透；解锁态取消虚化并可拖动标题栏调位置。 */
+function setLocked(locked) {
+  const next = locked !== false;
+  hud.dataset.locked = next ? 'true' : 'false';
+  dragTip.textContent = next ? 'Alt+K 解锁调位置' : '编辑中 · 拖动标题栏 · Alt+K 锁定';
+}
+
 function setMode(mode) {
   const next = mode === 'full' ? 'full' : 'compact';
   const changed = hud.dataset.mode !== next;
@@ -178,9 +186,10 @@ if (api && typeof api.onKeyHudState === 'function') {
   api.onKeyHudState((payload) => {
     if (!payload || typeof payload !== 'object') return;
     if (payload.mode) setMode(payload.mode);
+    if (typeof payload.locked === 'boolean') setLocked(payload.locked);
     if (payload.reset) resetStats();
     for (const [key, value] of Object.entries(payload)) {
-      if (typeof value !== 'boolean' || key === 'mode') continue;
+      if (typeof value !== 'boolean' || key === 'mode' || key === 'locked') continue;
       // 紧凑窗只统计 WASD，其余按键状态不进入组合栏。
       if (hud.dataset.mode === 'compact' && !COMPACT_KEYS.has(key)) continue;
       setKeyState(key, value);
@@ -197,6 +206,7 @@ if (api && typeof api.networkToolAction === 'function') {
   api.networkToolAction('keyHud:state').then((result) => {
     const data = result && result.data ? result.data : result;
     if (data && data.mode) setMode(data.mode);
+    if (data && typeof data.locked === 'boolean') setLocked(data.locked);
   }).catch(() => {});
 }
 

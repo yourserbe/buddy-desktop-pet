@@ -360,7 +360,11 @@ function createStore(userDataDir) {
         keyHudEnabled: typeof general.keyHudEnabled === 'boolean'
           ? general.keyHudEnabled
           : defaults.general.keyHudEnabled,
-        keyHudPosition: normalizeLatencyBarPosition(general.keyHudPosition, defaults.general.keyHudPosition)
+        keyHudPosition: normalizeLatencyBarPosition(general.keyHudPosition, defaults.general.keyHudPosition),
+        // v5.3.0：全键模式（旧配置缺字段自动补默认），否则开关写入会被丢弃。
+        keyHudFullMode: typeof general.keyHudFullMode === 'boolean'
+          ? general.keyHudFullMode
+          : defaults.general.keyHudFullMode
       },
       appearance: {
         type: APPEARANCE_TYPES.includes(appearance.type) ? appearance.type : defaults.appearance.type,
@@ -438,7 +442,7 @@ function createStore(userDataDir) {
         .map((item) => item.trim());
     }
     if (patch.general && typeof patch.general === 'object') {
-      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled', 'latencyBarEnabled', 'latencyBarLocked', 'keyHudEnabled']) {
+      for (const field of ['reminderEnabled', 'autoLaunch', 'showIntentTag', 'hideQuickBar', 'fileInteractionEnabled', 'classicMenuEnabled', 'autoCheckUpdate', 'companionAlwaysOnTop', 'boostBallEnabled', 'latencyBarEnabled', 'latencyBarLocked', 'keyHudEnabled', 'keyHudFullMode']) {
         if (Object.prototype.hasOwnProperty.call(patch.general, field)) {
           next.general[field] = Boolean(patch.general[field]);
         }

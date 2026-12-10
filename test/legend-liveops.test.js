@@ -463,6 +463,64 @@ test('钻石时装购买真实扣钻、穿衣改变属性、可反复穿脱且�
   assert.deepEqual(LO.fashionStats(restored), LO.fashionStats(s));
 });
 
+test('三件彩蛋按真实穿戴触发，旧档已穿三件也能补发，套装加成进入面板', () => {
+  const now = ts(2026, 6, 8);
+  const s = hero(now);
+  s.diamonds = 300000;
+  for (const id of ['dark-armor', 'dark-wings', 'night-blade']) {
+    const r = LO.buyFashion(s, id, { now });
+    assert.equal(r.ok, true, `购入 ${id}`);
+  }
+  assert.equal(s.eggs['egg-wardrobe'], true, '穿满三件应解锁彩蛋');
+  assert.ok(LO.fashionSetStatus(s).some((set) => set.id === 'dark' && set.active), '黑暗神三件套激活');
+  const darkBonus = LIVE.FASHION_SETS.dark.bonus;
+  const withSet = LO.fashionStats(s);
+  for (const key of Object.keys(darkBonus)) assert.ok(withSet[key] >= darkBonus[key], `${key} 应包含三件套加成`);
+
+  // 旧存档：彩蛋上线前已经穿了三件，读档时补发而不是永远卡住。
+  const legacy = JSON.parse(JSON.stringify(s));
+  legacy.eggs['egg-wardrobe'] = false;
+  legacy.gems = 0;
+  const restored = hero(now);
+  LO.normalizeInto(restored, legacy, now);
+  assert.equal(restored.eggs['egg-wardrobe'], true, '旧档补发彩蛋');
+  assert.ok(restored.gems >= 200, '补发彩蛋奖励');
+});
+
+test('二周目主线：18 章逻辑连贯，星神血脉 / 恶魔之翼在末段发放，终焉为首领', () => {
+  assert.equal(LIVE.STORY_CHAPTERS.length, 18);
+  const cycle2 = LIVE.STORY_CHAPTERS.filter((c) => c.cycle === 2);
+  assert.equal(cycle2.length, 8);
+  assert.deepEqual(cycle2.map((c) => c.id), Array.from({ length: 8 }, (_, i) => 11 + i));
+  for (const ch of cycle2) {
+    assert.ok(ch.text && ch.quote && ch.reward, `${ch.id} 章叙事与奖励必须完整`);
+    assert.ok(Object.keys(ch.actions || {}).length, `${ch.id} 章必须有互动选择`);
+    assert.ok(Object.keys(ch.kills || {}).length, `${ch.id} 章必须有战斗目标`);
+  }
+  const late = cycle2.filter((c) => c.id >= 16);
+  assert.ok(late.some((c) => (c.artifacts || []).includes('star-5')), '星神血脉在末段发放');
+  assert.ok(late.some((c) => (c.fashions || []).includes('demon-wings')), '恶魔之翼在末段发放');
+  assert.ok(cycle2.some((c) => (c.kills || {}).nameless), '终焉之主作为最终首领');
+  assert.equal(DATA.MONSTERS.nameless.name, '无名·终焉之主');
+  assert.ok(DATA.TITLES.hope, '二周目称号已配置');
+  assert.ok(LIVE.ARTIFACT_SET_BONUS.star && LIVE.ARTIFACT_SET_BONUS.mortal, '星神 / 凡人神器套装已配置');
+
+  const s = hero(ts(2026, 7, 1));
+  s.story.chapter = 16;
+  s.story.actions.acceptBloodline = true;
+  s.story.actions.claimDemonWings = true;
+  s.story.kills.starWarden = 40;
+  s.story.kills.demonHerald = 40;
+  const before = { diamonds: s.diamonds, gems: s.gems };
+  const res = LO.completeStory(s);
+  assert.equal(res.ok, true);
+  assert.equal(s.artifacts.pieces['star-5'], true, '星神血脉到账');
+  assert.equal(s.fashion.owned['demon-wings'], true, '恶魔之翼到账');
+  assert.equal(s.fashion.equipped.wings, 'demon-wings', '奖励时装立即穿戴');
+  assert.ok(s.diamonds > before.diamonds && s.gems > before.gems, '奖励真实入账');
+  assert.equal(s.story.chapter, 17);
+});
+
 test('敌对 AI 挑战有冷却且按概率出现', () => {
   const s = hero(ts(2026, 5, 2));
   const now = ts(2026, 5, 2);

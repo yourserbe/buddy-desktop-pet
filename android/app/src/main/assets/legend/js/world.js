@@ -30,6 +30,9 @@
   const LEASH = 520;
   /** 复活后的无敌时间（秒）。 */
   const REVIVE_INVULN = 2.5;
+  /** 侠客对决防止无限风筝 / 无限治疗：45 秒后停止拉扯，120 秒强制判定玩家获胜。 */
+  const DUEL_ANTI_STALL_AT = 45;
+  const DUEL_HARD_LIMIT = 120;
   const BOSS_PHASE_NAMES = Object.freeze(['封锁阶段', '过载阶段', '终末阶段']);
   const BOSS_PHASE_CD = Object.freeze([1, 0.86, 0.72]);
   const BOSS_PHASE_POWER = Object.freeze([1, 1.14, 1.3]);
@@ -331,12 +334,14 @@
       const ids = ai.skills;
       const d = Math.hypot(tgt.x - m.x, tgt.y - m.y);
       const hpRatio = m.hp / m.maxHp;
+      // 超过 45 秒仍分不出胜负：停掉治疗与召唤，避免手机端出现打不完的对决。
+      const stalled = Boolean(m.rival) && W.time - (m.duelAt || W.time) > DUEL_ANTI_STALL_AT;
       const ready = (id) => (ai.skillCds[id] || 0) <= 0;
       const byKind = (kind) => ids.find((id) => {
         const sk = DATA.ENEMY_SKILLS[id];
         return sk && sk.kind === kind && ready(id);
       });
-      if (hpRatio < 0.58) {
+      if (!stalled && hpRatio < 0.58) {
         const heal = byKind('heal');
         if (heal && gameRandom() < 0.55 + (0.58 - hpRatio)) return heal;
       }
@@ -344,7 +349,7 @@
         const guard = byKind('buff');
         if (guard && gameRandom() < 0.72) return guard;
       }
-      if ((!ai.pet || ai.pet.dead) && gameRandom() < 0.42 * ai.skillBias) {
+      if (!stalled && (!ai.pet || ai.pet.dead) && gameRandom() < 0.42 * ai.skillBias) {
         const summon = byKind('summon');
         if (summon) return summon;
       }
@@ -414,14 +419,15 @@
       const ideal = ai.profile.range;
       const hpRatio = m.hp / m.maxHp;
       const sp = m.st.speed * (m.slowT > 0 ? 0.5 : 1);
+      const kite = (m.rival && W.time - (m.duelAt || W.time) > DUEL_ANTI_STALL_AT) ? 0 : ai.kite;
       let mode = null;
-      if (ai.kite > 0.3 && d < ideal * 0.55) mode = 'kite';
-      else if (hpRatio < 0.3 && ai.kite > 0.5 && d < ideal * 0.9) mode = 'retreat';
+      if (kite > 0.3 && d < ideal * 0.55) mode = 'kite';
+      else if (hpRatio < 0.3 && kite > 0.5 && d < ideal * 0.9) mode = 'retreat';
       else if (d > ideal * 0.92) mode = 'chase';
       if (mode === 'chase') { moveToward(m, tgt.x, tgt.y, sp, dt); return; }
       if (mode === 'kite' || mode === 'retreat') {
         const ang = Math.atan2(m.y - tgt.y, m.x - tgt.x);
-        const factor = mode === 'retreat' ? Math.min(1, ai.kite) : Math.min(0.85, ai.kite * 0.8);
+        const factor = mode === 'retreat' ? Math.min(1, kite) : Math.min(0.85, kite * 0.8);
         const nx = m.x + Math.cos(ang) * sp * factor * dt;
         const ny = m.y + Math.sin(ang) * sp * factor * dt;
         if (nx > 30 && nx < W.w - 30 && ny > 30 && ny < W.h - 30 && !hitsObstacle(nx, ny, m.st.size * 12)) {
@@ -599,6 +605,7 @@
       });
       m.st = st;
       m.hp = m.maxHp = st.hp;
+      m.duelAt = W.time;
       m.skillCds = Object.fromEntries(profile.skills.map((id) => [id, 0]));
       m.skillDelay = 0.8;
       m.skillCursor = 0;
@@ -653,9 +660,12 @@
       };
       const profile = (LO && LO.aiCombatProfile ? LO.aiCombatProfile(s, actor, { now: clock() }) : null)
         || fallbackAIProfile(actor, s);
+      // 手机端偶发可见玩家坐标尚未同步，非法坐标会让对手落在 NaN，自动战斗永远追不到。
+      const rawX = Number.isFinite(other.x) ? other.x : p.x + 40;
+      const rawY = Number.isFinite(other.y) ? other.y : p.y;
       const spot = {
-        x: Math.max(40, Math.min(W.w - 40, other.x)),
-        y: Math.max(40, Math.min(W.h - 40, other.y))
+        x: Math.max(40, Math.min(W.w - 40, rawX)),
+        y: Math.max(40, Math.min(W.h - 40, rawY))
       };
       const m = buildAIOpponent(profile, spot, { duel: true });
       if (!m) return { ok: false, reason: '对手数据尚未就绪' };
@@ -1450,6 +1460,12 @@
           if (m.deadT <= 0) W.monsters.splice(i, 1);
           continue;
         }
+        // 对决硬超时：手机端偶发走位 / 治疗循环导致打不完时，按玩家获胜收束，避免卡死。
+        if (m.rival && W.time - (m.duelAt || W.time) > DUEL_HARD_LIMIT) {
+          emit('log', `【挑战】${m.rivalName || m.st.name} 久战未决，按计时判定你获胜。`, 'rival');
+          damageMonster(m, { dmg: m.hp + m.maxHp, crit: false, miss: false }, 'timeout');
+          continue;
+        }
         syncBossPhase(m);
         m.hit = Math.max(0, m.hit - dt);
         m.atkTimer = Math.max(0, m.atkTimer - dt);
@@ -1767,14 +1783,25 @@
     const STORY_LOCATIONS = Object.freeze({
       enterCity: { x: 700, y: 285 }, enterHangar: { x: 455, y: 385 }, closeAssembly: { x: 455, y: 385 },
       enterSeal: { x: 955, y: 335 }, refusePower: { x: 955, y: 335 }, enterAlley: { x: 525, y: 715 },
-      enterNorth: { x: 700, y: 285 }, rewrite: { x: 700, y: 285 }
+      enterNorth: { x: 700, y: 285 }, rewrite: { x: 700, y: 285 },
+      answerSignal: { x: 700, y: 285 }, refuseAscension: { x: 700, y: 285 },
+      nameTheFallen: { x: 700, y: 285 }, acceptBloodline: { x: 700, y: 285 },
+      claimDemonWings: { x: 700, y: 285 }, nameTheNameless: { x: 700, y: 285 },
+      writeLastAnswer: { x: 700, y: 285 }
     });
+    const STORY_MAP_ACTIONS = Object.freeze({ enterStarcourt: 'starcourt', enterAbyssgate: 'abyssgate', enterEndless: 'endless' });
 
     function storyAction(action) {
       const save = getSave(); if (!save || !LO) return { ok: false, reason: '主线尚未就绪' };
       if (action === 'enterHome') return { ok: false, reason: '请购买并从住宅门外真实进入' };
       if (action === 'saviorRevive') return { ok: false, reason: '必须在战斗中由救世甲真实复活' };
-      if (action === 'activateAnchor' || action === 'preserveAnchor') {
+      if (STORY_MAP_ACTIONS[action]) {
+        const mapId = STORY_MAP_ACTIONS[action];
+        if (W.mapId !== mapId) {
+          const map = DATA.MAPS.find((m) => m.id === mapId);
+          return { ok: false, reason: `请先前往「${map ? map.name : mapId}」再执行` };
+        }
+      } else if (action === 'activateAnchor' || action === 'preserveAnchor') {
         if (!W.homeId) return { ok: false, reason: '必须位于已购买的住宅内' };
       } else {
         const at = STORY_LOCATIONS[action];
@@ -1796,7 +1823,7 @@
 
     function goStoryTarget() {
       const save = getSave(); const status = LO && LO.storyStatus(save);
-      if (!status || status.complete) return { ok: false, reason: '十章主线已完成' };
+      if (!status || status.complete) return { ok: false, reason: '主线已全部完成' };
       const ch = status.chapter;
       const pendingAction = (ch.actions || []).find((a) => !save.story.actions[a]);
       if (pendingAction) {
@@ -1813,6 +1840,12 @@
           else { const h = LIVE.HOMES[0]; setDestination(h.door.x, h.door.y); emit('openPanel', 'housing'); }
           return { ok: true, home: owned ? owned.id : null };
         }
+        if (STORY_MAP_ACTIONS[pendingAction]) {
+          const targetMap = STORY_MAP_ACTIONS[pendingAction];
+          if (W.mapId !== targetMap) loadMap(targetMap);
+          emit('log', `已抵达主线战场，点击「执行」完成：${ch.actionNames[pendingAction] || pendingAction}`, 'system');
+          return { ok: true, mapId: targetMap, actionReady: true };
+        }
         const at = STORY_LOCATIONS[pendingAction];
         if (at) {
           if (W.mapId !== 'town') loadMap('town');
@@ -1822,10 +1855,10 @@
           return { ok: true, travelling: true };
         }
       }
-      const mapId = ({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core' })[ch.id] || 'village';
+      const mapId = ({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core', 11: 'village', 12: 'starcourt', 13: 'starcourt', 14: 'abyssgate', 15: 'abyssgate', 16: 'starcourt', 17: 'endless', 18: 'endless' })[ch.id] || 'village';
       loadMap(mapId); W.storyTrial = ch.id;
       const boss = spawnStoryBoss(ch); if (boss) { W.player.target = boss; W.player.lock = boss; }
-      emit('log', `【主线 ${ch.id}/10】已进入 ${W.map.name}，战斗目标由真实击杀推进。`, 'boss');
+      emit('log', `【主线 ${ch.id}/${LIVE.STORY_CHAPTERS.length}】已进入 ${W.map.name}，战斗目标由真实击杀推进。`, 'boss');
       return { ok: true, mapId, chapter: ch.id };
     }
 

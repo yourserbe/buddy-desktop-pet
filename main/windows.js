@@ -183,6 +183,8 @@ function createWindowManager() {
   let keyHudDragTimer = null;
   /** @type {{offsetX:number,offsetY:number}|null} 按键 HUD 拖拽起点。 */
   let keyHudDragOrigin = null;
+  /** @type {boolean} 按键 HUD 是否锁定穿透（true=半透明且不可交互；false=可拖动调位置）。 */
+  let keyHudLocked = true;
   /** @type {BrowserWindow|null} 进程管理小窗单例（v3.8.1）。 */
   let taskManagerWindow = null;
   /** @type {BrowserWindow|null} 漫剧下载进度小窗单例（v3.8.2）。 */
@@ -534,9 +536,10 @@ function createWindowManager() {
     keyHudWindow.setMinimumSize(size.width, size.height);
     keyHudWindow.setMaximumSize(size.width, size.height);
     keyHudWindow.loadURL(KEY_HUD_URL);
-    keyHudWindow.setIgnoreMouseEvents(true, { forward: true });
+    keyHudWindow.setIgnoreMouseEvents(keyHudLocked, { forward: true });
     keyHudWindow.on('closed', () => {
       keyHudDragStop();
+      keyHudLocked = true;
       keyHudWindow = null;
     });
     return keyHudWindow;
@@ -546,6 +549,7 @@ function createWindowManager() {
   function applyKeyHud(enabled, opts = {}) {
     if (!enabled) {
       keyHudDragStop();
+      keyHudLocked = true;
       if (getKeyHudWindow()) keyHudWindow.hide();
       return { visible: false };
     }
@@ -609,6 +613,28 @@ function createWindowManager() {
     const win = getKeyHudWindow();
     const [x, y] = win ? win.getPosition() : [-1, -1];
     return { position: { x: Math.round(x), y: Math.round(y) } };
+  }
+
+  /** @returns {boolean} HUD 当前是否锁定穿透。 */
+  function getKeyHudLocked() {
+    return keyHudLocked;
+  }
+
+  /**
+   * 切换按键 HUD 的「锁定穿透 / 可拖动调位置」状态（Alt+K）。
+   * 解锁时取消鼠标穿透并让页面显示实心高亮，标题栏 pointerdown 才能被渲染层接到；
+   * 锁定时恢复穿透并停止拖拽跟随，位置由 keyHudDragEnd() 回传后持久化。
+   * @param {boolean} locked true=恢复半透明穿透；false=可拖动
+   * @returns {{locked:boolean, position:{x:number,y:number}}}
+   */
+  function setKeyHudLocked(locked) {
+    const next = locked !== false;
+    const win = getKeyHudWindow();
+    keyHudLocked = next;
+    if (next) keyHudDragStop();
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(next, { forward: true });
+    const [x, y] = win && !win.isDestroyed() ? win.getPosition() : [-1, -1];
+    return { locked: next, position: { x: Math.round(x), y: Math.round(y) } };
   }
 
   /**
@@ -1338,6 +1364,8 @@ function createWindowManager() {
     keyHudDragStart,
     keyHudDragEnd,
     keyHudDragStop,
+    getKeyHudLocked,
+    setKeyHudLocked,
     createTaskManagerWindow,
     getTaskManagerWindow,
     openTaskManager,

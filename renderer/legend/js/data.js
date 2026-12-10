@@ -198,6 +198,9 @@
     homePulse: Object.freeze({ id: 'homePulse', name: '断路脉冲', cd: 7.2, windup: 1.5, radius: 105, power: 1.3, color: '#e8e5d8' }),
     lawVerdict: Object.freeze({ id: 'lawVerdict', name: '执律裁决', cd: 7, windup: 2.2, radius: 128, power: 1.55, color: '#f4d58a' }),
     skyRift: Object.freeze({ id: 'skyRift', name: '天穹裂刑', cd: 6.5, windup: 2, radius: 140, power: 1.65, color: '#65d9d0' }),
+    starDecree: Object.freeze({ id: 'starDecree', name: '星神敕令', cd: 8, windup: 2.2, radius: 150, power: 1.7, color: '#b9e2ff' }),
+    demonPact: Object.freeze({ id: 'demonPact', name: '渊魔契约', cd: 7.5, windup: 1.8, radius: 125, power: 1.6, color: '#ff3d6e' }),
+    nameErasure: Object.freeze({ id: 'nameErasure', name: '抹名·终焉', cd: 9, windup: 2.2, radius: 165, power: 1.9, color: '#e8e5d8' }),
     titanFall: Object.freeze({ id: 'titanFall', name: '吞光坠界', cd: 6, windup: 2.2, radius: 150, power: 1.75, color: '#d14f91' }),
     generalCleave: Object.freeze({ id: 'generalCleave', name: '王城断军斩', cd: 7.2, windup: 1.8, radius: 118, power: 1.5, color: '#ffd166' }),
     emberLunge: Object.freeze({ id: 'emberLunge', name: '烈焰扑咬', cd: 7, windup: 1.2, radius: 78, power: 1.15, color: '#ff8a5c' }),
@@ -295,6 +298,10 @@
     Object.freeze({ id: 'timeruins', name: '时之废墟·八转', minLv: 100, maxLv: 999, theme: 'time', mobs: ['timeShade', 'clockGolem', 'rewindSeer'], boss: 'chronoWarden', bossRespawn: 375, needReborn: 8, rebornTier: 8, desc: '八转之境：废墟里的钟摆倒着走，纪元守望者记录每一次归来。' }),
     Object.freeze({ id: 'voidecho', name: '虚空回响·九转', minLv: 100, maxLv: 999, theme: 'void', mobs: ['voidWisp', 'nullGolem', 'echoSeer'], boss: 'voidSovereign', bossRespawn: 390, needReborn: 9, rebornTier: 9, desc: '九转之境：连光都不肯留下的地方，只剩自己的回响先一步抵达。' }),
     Object.freeze({ id: 'throne', name: '烬火王座·十转', minLv: 100, maxLv: 999, theme: 'throne', mobs: ['skyPage', 'sunGolem', 'decreeHerald'], boss: 'throneDominator', bossRespawn: 420, needReborn: 10, rebornTier: 10, desc: '十转之境：轮回的尽头不是终点，而是把权限还给城市之前的最后一次加冕。' }),
+    // —— 二周目：主线第十章完成后开启，星神 / 渊魔 / 终焉三段战场 ——
+    Object.freeze({ id: 'starcourt', name: '星神观星台·二周目', minLv: 130, maxLv: 999, theme: 'star', mobs: ['starAcolyte', 'starWarden'], boss: 'starGodEcho', bossRespawn: 450, needReborn: 10, needStory: 10, ngPlus: 1, desc: '二周目：星神在这里宣读新秩序，每个名字后面都跟着一个被批准的结局。' }),
+    Object.freeze({ id: 'abyssgate', name: '渊魔裂隙·二周目', minLv: 135, maxLv: 999, theme: 'abyss', mobs: ['demonHerald', 'voidFiend'], boss: 'demonSovereign', bossRespawn: 470, needReborn: 10, needStory: 10, ngPlus: 2, desc: '二周目：恶魔说只要交出名字就能得到力量，裂隙里堆满了没有名字的人。' }),
+    Object.freeze({ id: 'endless', name: '无名终焉·二周目', minLv: 150, maxLv: 999, theme: 'void', mobs: ['voidFiend', 'starWarden'], boss: 'nameless', bossRespawn: 520, needReborn: 10, needStory: 14, ngPlus: 3, desc: '二周目终局：星神与恶魔都被它吞下，只剩一个把名字擦掉的安静。' }),
     Object.freeze({ id: 'citadel', name: '赤霄王城', minLv: 60, maxLv: 999, theme: 'citadel', mobs: [], boss: null, bossRespawn: 0, needReborn: 1, siege: true, desc: '攻城战专用地图：破门、斩将、夺旗、守城。' })
   ]);
   const MAP_BY_ID = Object.freeze(Object.fromEntries(MAPS.map((m) => [m.id, m])));
@@ -336,6 +343,14 @@
     towerExecutor: Object.freeze({ name: '北塔执律官', lv: 98, rank: 'boss', shape: 'caster', color: '#d6b56d', size: 1.9, hpMul: 6, atkMul: 1.5, expMul: 10, skills: Object.freeze(['lawVerdict']) }),
     skyExecutioner: Object.freeze({ name: '天穹执刑者', lv: 118, rank: 'boss', shape: 'golem', color: '#65d9d0', size: 2.4, hpMul: 7, atkMul: 1.6, expMul: 12, skills: Object.freeze(['skyRift']) }),
     worldTitan: Object.freeze({ name: '界壁吞光者', lv: 100, rank: 'boss', shape: 'demon', color: '#d14f91', size: 2.8, hpMul: 9, atkMul: 1.4, expMul: 1, skills: Object.freeze(['titanFall']) }),
+    // —— 二周目：星神 / 渊魔 / 终焉 ——
+    starAcolyte: Object.freeze({ name: '星神侍者', lv: 130, rank: 'normal', shape: 'caster', color: '#b9e2ff', size: 1.1, hpMul: 1.5, atkMul: 1.4, range: 230, skills: Object.freeze(['voidHex']) }),
+    starWarden: Object.freeze({ name: '星轨守卫', lv: 135, rank: 'normal', shape: 'golem', color: '#8ab4ff', size: 1.4, hpMul: 1.9, atkMul: 1.3, defMul: 1.6, skills: Object.freeze(['demonShock']) }),
+    starGodEcho: Object.freeze({ name: '星神投影', lv: 150, rank: 'boss', shape: 'caster', color: '#e8f4ff', size: 2.6, hpMul: 8.5, atkMul: 1.9, defMul: 1.8, expMul: 20, skills: Object.freeze(['starDecree', 'skyRift']) }),
+    demonHerald: Object.freeze({ name: '渊魔传令官', lv: 130, rank: 'normal', shape: 'demon', color: '#ff6b7a', size: 1.2, hpMul: 1.5, atkMul: 1.5, range: 180, skills: Object.freeze(['voidHex']) }),
+    voidFiend: Object.freeze({ name: '噬名魔', lv: 138, rank: 'normal', shape: 'demon', color: '#7a1f3a', size: 1.3, hpMul: 2, atkMul: 1.45, skills: Object.freeze(['demonShock']) }),
+    demonSovereign: Object.freeze({ name: '渊狱君王', lv: 152, rank: 'boss', shape: 'demon', color: '#ff3d6e', size: 2.8, hpMul: 9, atkMul: 2, defMul: 1.9, expMul: 22, skills: Object.freeze(['demonPact', 'abyssCrash']) }),
+    nameless: Object.freeze({ name: '无名·终焉之主', lv: 160, rank: 'boss', shape: 'caster', color: '#e8e5d8', size: 3.1, hpMul: 12, atkMul: 2.1, defMul: 2, expMul: 30, skills: Object.freeze(['nameErasure', 'starDecree', 'abyssCrash']) }),
     // —— 攻城战专用守军 ——
     sguard: Object.freeze({ name: '城门守卫', lv: 70, rank: 'normal', shape: 'undead', color: '#d6b56d', size: 1.1, hpMul: 1.6, atkMul: 1.2, skills: Object.freeze(['guardCharge']) }),
     sgeneral: Object.freeze({ name: '守城将军', lv: 80, rank: 'boss', shape: 'demon', color: '#ffd166', size: 2.1, hpMul: 4.5, atkMul: 1.5, defMul: 1.6, expMul: 6, skills: Object.freeze(['generalCleave']) }),
@@ -415,7 +430,8 @@
     forger: Object.freeze({ id: 'forger', name: '锻造宗师', bonus: { def: 40 }, need: { enhanceMax: 10 }, desc: '任意装备强化到 +10。' }),
     reborn: Object.freeze({ id: 'reborn', name: '轮回行者', bonus: { atk: 60, hp: 1200 }, need: { reborn: 1 }, desc: '完成一次转生。' }),
     lord: Object.freeze({ id: 'lord', name: '王城霸主', bonus: { atk: 120, def: 80, hp: 3000, crit: 5 }, need: { siegeWins: 1 }, desc: '攻占赤霄王城。' }),
-    covenant: Object.freeze({ id: 'covenant', name: '协约守望者', bonus: { hp: 1800, def: 100 }, need: { storyDone: 1 }, desc: '完成十章主线，把六份权限拆回各区。' })
+    covenant: Object.freeze({ id: 'covenant', name: '协约守望者', bonus: { hp: 1800, def: 100 }, need: { storyDone: 1 }, desc: '完成十章主线，把六份权限拆回各区。' }),
+    hope: Object.freeze({ id: 'hope', name: '人类最后的希望', bonus: { hp: 4200, atk: 520, def: 260, crit: 8, dmgRed: 6 }, need: { storyDone: 2 }, desc: '完成二周目：星神与恶魔之外，你替人类写下了第三种答案。' })
   });
 
   /** 成就：达成后一次性发放元宝。 */

@@ -527,6 +527,19 @@
 
   /* ───────────────────────── 角色 ───────────────────────── */
 
+  /** 时装配色：新时装按 id 直接改变身体、披风与辉光，避免「买了看不见」。 */
+  const FASHION_TINT = Object.freeze({
+    'dark-armor': '#171022', 'star-armor': '#243159', 'demon-armor': '#3a1020',
+    'dark-wings': '#2a1046', 'star-wings': '#2a3d86', 'demon-wings': '#5c0e24',
+    'night-blade': '#c084fc', 'star-scepter': '#b9e2ff', 'demon-scythe': '#ff3d6e',
+    'frost-crown': '#b9e2ff', 'star-crown': '#e8f4ff', 'demon-horns': '#ff6b7a',
+    'ember-cloak': '#8e2323', 'star-cloak': '#4a63b8', 'demon-cloak': '#6c1226'
+  });
+  const FASHION_GLOW = Object.freeze({
+    'star-armor': '#8ab4ff', 'star-wings': '#b9e2ff', 'star-scepter': '#dff3ff', 'star-crown': '#ffe9a8', 'star-cloak': '#9fd4ff',
+    'demon-armor': '#ff3d6e', 'demon-wings': '#ff6b7a', 'demon-scythe': '#ff3d6e', 'demon-horns': '#ff8a5c', 'demon-cloak': '#ff3d6e'
+  });
+
   /**
    * 绘制人形角色：职业化盔甲、分层披风、发光眼与武器高光。
    * @param {CanvasRenderingContext2D} ctx
@@ -538,9 +551,10 @@
     const face = o.face || 1;
     const fashion = o.fashion || {};
     const cls = o.cls || 'warrior';
-    const armorDark = fashion.armor === 'dark-armor';
-    const body = armorDark ? '#171022' : (o.color || '#ff7a59');
-    const accent = o.accent || '#ffd166';
+    const armorDark = fashion.armor === 'dark-armor' || fashion.armor === 'demon-armor';
+    const body = FASHION_TINT[fashion.armor] || (o.color || '#ff7a59');
+    const fashionGlow = FASHION_GLOW[fashion.armor] || FASHION_GLOW[fashion.wings] || FASHION_GLOW[fashion.weapon] || FASHION_GLOW[fashion.head] || FASHION_GLOW[fashion.cloak];
+    const accent = fashionGlow || o.accent || '#ffd166';
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(face * s, s);
@@ -554,22 +568,23 @@
     ctx.ellipse(0, 16, 17, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 黑天神之翼：羽片分层，比旧版更有体量。
-    if (fashion.wings === 'dark-wings') {
+    // 时装之翼：羽片分层，黑天神 / 星轨 / 裂渊三色各自成型。
+    const wingStyle = { 'dark-wings': ['#2a1046', '#120a1c', '#050308', '#7c3aed', 'rgba(192,132,252,0.45)'], 'star-wings': ['#3b56ad', '#1b2a63', '#0b1330', '#b9e2ff', 'rgba(185,226,255,0.55)'], 'demon-wings': ['#7d1530', '#3a0a17', '#120208', '#ff3d6e', 'rgba(255,61,110,0.55)'] }[fashion.wings];
+    if (wingStyle) {
       for (const dir of [-1, 1]) {
         ctx.save();
         ctx.scale(dir, 1);
         ctx.fillStyle = grad(ctx, 6, -28 + bob, 38, 10 + bob, [
-          [0, '#2a1046'], [0.55, '#120a1c'], [1, '#050308']
+          [0, wingStyle[0]], [0.55, wingStyle[1]], [1, wingStyle[2]]
         ]);
-        ctx.strokeStyle = '#7c3aed';
+        ctx.strokeStyle = wingStyle[3];
         ctx.lineWidth = 1;
         poly(ctx, [
           [6, -10 + bob], [20, -32 + bob], [40, -18 + bob], [34, -16 + bob],
           [38, -3 + bob], [28, -6 + bob], [26, 10 + bob], [18, -2 + bob], [10, 8 + bob]
         ]);
         ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(192,132,252,0.45)';
+        ctx.strokeStyle = wingStyle[4];
         ctx.lineWidth = 0.8;
         for (let i = 0; i < 4; i += 1) {
           ctx.beginPath();
@@ -583,7 +598,7 @@
 
     const sway = Math.sin((o.walk || 0) * 8 + 1) * 2.2;
     // 披风：外层渐变、内褶与金边。
-    const cloakColor = fashion.cloak === 'ember-cloak' ? '#8e2323' : (o.accent || '#ffffff');
+    const cloakColor = FASHION_TINT[fashion.cloak] || (o.accent || '#ffffff');
     ctx.save();
     ctx.globalAlpha *= 0.88;
     ctx.fillStyle = grad(ctx, -10, -10 + bob, -12 + sway, 14, [
@@ -716,6 +731,19 @@
       ]);
       poly(ctx, [[-8, -22 + bob], [-5, -30 + bob], [0, -24 + bob], [5, -30 + bob], [8, -22 + bob]]);
       ctx.fill();
+    } else if (fashion.head === 'star-crown') {
+      ctx.fillStyle = grad(ctx, -9, -32 + bob, 9, -22 + bob, [[0, '#ffffff'], [0.5, '#b9e2ff'], [1, '#4a63b8']]);
+      poly(ctx, [[-9, -22 + bob], [-6, -32 + bob], [-2, -25 + bob], [0, -35 + bob], [2, -25 + bob], [6, -32 + bob], [9, -22 + bob]]);
+      ctx.fill();
+      softGlow(ctx, 0, -32 + bob, 2.4, '#ffe9a8', 0.8);
+    } else if (fashion.head === 'demon-horns') {
+      ctx.fillStyle = grad(ctx, -9, -32 + bob, 9, -22 + bob, [[0, '#ff8a5c'], [1, '#4a0f1e']]);
+      for (const dir of [-1, 1]) {
+        ctx.save(); ctx.scale(dir, 1);
+        poly(ctx, [[4, -22 + bob], [7, -34 + bob], [10, -36 + bob], [9, -26 + bob], [11, -21 + bob]]);
+        ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = '#ff3d6e'; ctx.fillRect(-5, -23 + bob, 10, 1.8);
     }
 
     // 职业悬浮装饰。
@@ -739,7 +767,8 @@
     ctx.fill();
     ctx.fillStyle = '#e6bd96';
     ctx.beginPath(); ctx.arc(0, 9, 2.2, 0, Math.PI * 2); ctx.fill();
-    drawWeapon(ctx, fashion.weapon === 'night-blade' ? 'darkblade' : (o.weapon || 'sword'), accent);
+    const weaponKind = ({ 'night-blade': 'darkblade', 'star-scepter': 'starscepter', 'demon-scythe': 'scythe' })[fashion.weapon] || o.weapon || 'sword';
+    drawWeapon(ctx, weaponKind, accent);
     ctx.restore();
     ctx.restore();
   }
@@ -778,6 +807,18 @@
       ctx.fillRect(-4, -3, 8, 3);
       ctx.fillStyle = '#a855f7';
       ctx.fillRect(-1, -23, 2, 16);
+    } else if (kind === 'starscepter') {
+      ctx.fillStyle = '#8fa9d8'; ctx.fillRect(-1.6, -18, 3.2, 32);
+      ctx.strokeStyle = accent || '#b9e2ff'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(0, -20, 6, 0, Math.PI * 2); ctx.stroke();
+      softGlow(ctx, 0, -20, 3.2, accent || '#dff3ff', 0.9);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -20, 2.1, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'scythe') {
+      ctx.fillStyle = '#210812'; ctx.fillRect(-1.8, -20, 3.6, 35);
+      ctx.fillStyle = accent || '#ff3d6e';
+      ctx.beginPath();
+      ctx.moveTo(-2, -20); ctx.quadraticCurveTo(16, -30, 12, -8); ctx.quadraticCurveTo(9, -17, -2, -15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff8a5c'; ctx.fillRect(-3, -2, 6, 2.4);
     } else {
       ctx.fillStyle = '#dfe6f2';
       ctx.beginPath();

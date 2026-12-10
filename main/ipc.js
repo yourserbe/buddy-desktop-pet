@@ -1747,7 +1747,8 @@ function registerAll(deps = {}) {
               ok: true, action: p.action,
               enabled: Boolean(g.keyHudEnabled),
               position: g.keyHudPosition || { x: -1, y: -1 },
-              mode: g.keyHudFullMode ? 'full' : 'compact'
+              mode: g.keyHudFullMode ? 'full' : 'compact',
+              locked: wm && typeof wm.getKeyHudLocked === 'function' ? wm.getKeyHudLocked() : true
             };
           }
           case 'keyHud:dragStart':

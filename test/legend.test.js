@@ -1451,6 +1451,32 @@ test('地图其他玩家可点击锁定并发起挑战，战败后进入冷却',
   assert.ok(logs.some((m) => m.includes('击败了挑战者')), '世界频道记录击败');
 });
 
+test('侠客对决防卡死：超时停止风筝并最终判定玩家获胜', () => {
+  loadRenderer();
+  const save = geared('warrior', 40);
+  save.settings.autoBattle = false;
+  const logs = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), changed() {}, sfx() {}, toast() {} }, () => 0.5);
+  world.loadMap('village');
+  const p = world.W.player;
+  p.x = 900; p.y = 500; p.hp = p.maxHp;
+  world.W.visiblePlayers = [{ id: 'duel-stall', name: '慢性子', level: 42, whale: false, x: p.x + 40, y: p.y }];
+  const result = world.duelPlayer(world.W.visiblePlayers[0]);
+  assert.equal(result.ok, true);
+  const rival = result.rival;
+  assert.ok(Number.isFinite(rival.duelAt), '对决开始时间必须记录');
+  // 模拟手机端久战：把开始时间推到 45 秒前，AI 不再风筝与自愈。
+  rival.duelAt = world.W.time - 46;
+  assert.ok(rival.ai.kite >= 0, '初始保留职业风筝性格');
+  world.update(0.05);
+  assert.ok(logs.some((m) => m.includes('久战未决')) === false, '45 秒仅取消风筝，并不立即结算');
+  // 硬超时后必须收束，避免玩家卡在打不完的战斗里。
+  rival.duelAt = world.W.time - 121;
+  world.update(0.05);
+  assert.equal(rival.dead, true, '硬超时后对手应被判定击败');
+  assert.ok(logs.some((m) => m.includes('久战未决')), '必须有超时结算提示');
+});
+
 test('住宅内不显示其它玩家，相机严格以角色为中心', () => {
   loadRenderer();
   const save = geared('warrior', 10);

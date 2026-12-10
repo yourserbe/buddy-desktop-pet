@@ -85,7 +85,21 @@
     'demon-2': { set: 'demon', slot: 2, name: '魔神·巡航刃', stats: { atk: 190, hit: 4 } },
     'demon-3': { set: 'demon', slot: 3, name: '魔神·承压靴', stats: { hp: 900, def: 75, mspd: 4 } },
     'demon-4': { set: 'demon', slot: 4, name: '魔神·供能镯', stats: { atk: 110, hp: 900, aspd: 5 } },
-    'demon-5': { set: 'demon', slot: 5, name: '魔神·驾驶核', stats: { atk: 210, def: 90, critDmg: 12 } }
+    'demon-5': { set: 'demon', slot: 5, name: '魔神·驾驶核', stats: { atk: 210, def: 90, critDmg: 12 } },
+    // —— 二周目·星神六器：星神想用秩序抹去人的选择，部件却记住每一次反问 ——
+    'star-0': { set: 'star', slot: 0, name: '星神·质疑冠', stats: { hp: 1400, mp: 400, def: 90 }, story: '冠不测忠诚，只记录人在神谕前提出的第一句为什么。' },
+    'star-1': { set: 'star', slot: 1, name: '星神·守望甲', stats: { hp: 2600, def: 180, dmgRed: 6 }, story: '甲护的不是神座，是神座下仍会发抖的人。' },
+    'star-2': { set: 'star', slot: 2, name: '星神·逆命刃', stats: { atk: 340, crit: 8, hit: 6 }, story: '刃斩断命令链，而不是执行命令的人。' },
+    'star-3': { set: 'star', slot: 3, name: '星神·凡躯靴', stats: { hp: 900, mspd: 12, dodge: 6 }, story: '靴记得每一条由人自己走出来的路。' },
+    'star-4': { set: 'star', slot: 4, name: '星神·回声镯', stats: { mp: 700, atk: 150, luck: 6 }, story: '镯里封存着星神从未听过的回答：我拒绝。' },
+    'star-5': { set: 'star', slot: 5, name: '星神血脉', stats: { hp: 3200, mp: 1200, atk: 420, def: 220 }, story: '二周目末段由星神亲自注入的血脉。你保留了它，却用它承认：人不是神的继承物。' },
+    // —— 终焉六器：来自「无名」，由人类自己命名后才真正生效 ——
+    'mortal-0': { set: 'mortal', slot: 0, name: '终焉·无名冠', stats: { hp: 1800, def: 140, hit: 8 }, story: '冠原本没有名字。第一个孩子叫它“回家的灯”，它才有了形状。' },
+    'mortal-1': { set: 'mortal', slot: 1, name: '终焉·凡人甲', stats: { hp: 3600, def: 260, dmgRed: 10 }, story: '终焉之主认为凡人脆弱，于是甲把所有脆弱都锻成不后退的理由。' },
+    'mortal-2': { set: 'mortal', slot: 2, name: '终焉·最后一问', stats: { atk: 560, crit: 12, critDmg: 40 }, story: '这柄武器只在问题没有被回答时才出鞘。' },
+    'mortal-3': { set: 'mortal', slot: 3, name: '终焉·归途靴', stats: { hp: 1200, mspd: 18, dodge: 8 }, story: '靴走过熄灯城市，也走过有人等候的家门。' },
+    'mortal-4': { set: 'mortal', slot: 4, name: '终焉·众名镯', stats: { mp: 900, atk: 220, luck: 10 }, story: '镯内刻满被星神与恶魔都遗忘的名字；念出它们，终焉就会退后一步。' },
+    'mortal-5': { set: 'mortal', slot: 5, name: '终焉·希望核', stats: { hp: 4200, atk: 520, def: 300, lifesteal: 8 }, story: '终焉之主消散后留下的不是王座，是一颗仍在跳动的、属于人类的希望。' }
   });
   const ARTIFACT_SET_BONUS = Object.freeze({
     overlord: Object.freeze([
@@ -97,6 +111,16 @@
       { count: 2, stats: { atk: 100, crit: 2 } },
       { count: 4, stats: { hp: 1800, def: 100, aspd: 6 } },
       { count: 6, stats: { atk: 320, critDmg: 20, dmgRed: 4 } }
+    ]),
+    star: Object.freeze([
+      { count: 2, stats: { mp: 500, crit: 4 } },
+      { count: 4, stats: { hp: 2200, def: 120, dmgRed: 6 } },
+      { count: 6, stats: { hp: 3600, atk: 420, mp: 1000, critDmg: 35 } }
+    ]),
+    mortal: Object.freeze([
+      { count: 2, stats: { hp: 1600, atk: 160 } },
+      { count: 4, stats: { hp: 2800, def: 180, lifesteal: 5 } },
+      { count: 6, stats: { hp: 5000, atk: 600, def: 320, crit: 10, dmgRed: 8 } }
     ])
   });
   const RELIC_STORIES = Object.freeze({
@@ -111,7 +135,17 @@
       { title: '最后一件展品', text: '住宅断路那晚，玩家把最后充能留给守门居民，祁澜因此交出核心：救世甲认的不是战绩，而是锚点里仍有人等候。公寓展架永远留一格：“留给下一位愿意回来的人。”' }
     ],
     demon: [{ title: '未归队者', text: '魔神不是恶神，而是机库防卫甲。六部件保存迎击、护卫、巡航、承压、供能与驾驶记录；霍岚离舱后仍等待未归队者。活动修复的是被遗忘的城市职责。' }],
-    overlord: [{ title: '六份制约', text: '“主宰”是旧协议对六枚管理钥匙的误译。冠识别、甲护卫、刃终止、靴抵达、镯联络、核授权；六份权力必须相互制约，最终成为各区共同监督城市的凭证，而非玩家私有的王权。' }]
+    overlord: [{ title: '六份制约', text: '“主宰”是旧协议对六枚管理钥匙的误译。冠识别、甲护卫、刃终止、靴抵达、镯联络、核授权；六份权力必须相互制约，最终成为各区共同监督城市的凭证，而非玩家私有的王权。' }],
+    star: [
+      { title: '星神不会提问', text: '星神掌管秩序，但它只发布结论：哪条街该保留，哪个人该被删除。它不理解“为什么”，因为答案一旦确定，秩序就不再摇晃。' },
+      { title: '凡人血脉', text: '星神血脉本该抹去所有犹豫。你却把犹豫留在血脉里——那是你在暗巷里压低枪口、在住宅里留一盏灯的理由。星神因此第一次称你为“异常”。' },
+      { title: '第六件器物', text: '星神血脉不是恩赐，是证词。你带着它走进终焉，不是为了证明人类够强，而是为了证明人类仍可以自己回答。' }
+    ],
+    mortal: [
+      { title: '无名的第三位', text: '星神要秩序，恶魔要自由，而“无名”要的是一切结束后的安静。它不属于任何一方，只在被遗忘的名字里生长。' },
+      { title: '名字就是武器', text: '无名吞噬名字，于是六件终焉神器只认被人类重新念出的名字。你说出药店老板、霍岚、祁澜、闻九、洛遥，还有那个没有档案的孩子，它就一寸寸退后。' },
+      { title: '最后的希望', text: '终焉消散后，星神与恶魔都不再自称主宰。你没有成为新的神，只把希望核放进主城的灯里：谁都可以拿走它，只要愿意替别人留一盏灯。' }
+    ]
   });
   const PROLOGUE = '很久以前，天穹枢落入荒原。它没有赐予谁王冠，只持续执行一份上古城市协议：供能、警戒、庇护居民。人们沿它的光环铺设道路，又把道路叠成高楼；机库、住宅与北塔，都是这座城写给协议的回信。百年前天穹枢突然封闭，上一任执行者随之消失，城市只能靠残存指令运转。失控机兵把活人识别为障碍，庇护场也开始吞食它本应保护的街区。玩家在入城事故中放弃独自撤离，救下一名没有城市档案的孩子。天穹系统因此重新开放选择：不是选择最强的兵器，而是选择一个在命令之外仍愿意救人的人。玩家由此成为新任执行者候选人，每一次战斗，都是城市协议向世界重新核对“谁值得被保护”。';
   const STORY_CHAPTERS = Object.freeze([
@@ -124,7 +158,16 @@
     { id: 7, title: '原地归来的人', text: '祁澜交出最后充能核心，玩家承受致命冲击原地复起并救回她。祁澜：“它救的不是一个英雄，是下一次还能伸手的人。”', quote: '它救的不是一个英雄，是下一次还能伸手的人。', kills: { breaker: 80 }, actions: ['saviorRevive', 'preserveAnchor'], actionNames: { saviorRevive: '承受致命冲击并原地复起', preserveAnchor: '保留居民锚点' }, reward: '星枢靴、七转、三充能权限', artifact: 'overlord-boots' },
     { id: 8, title: '暗巷里的旧答案', text: '北塔屏蔽法术识别，闻九提供不依赖天穹协议的燧星铳。闻九：“大人，时代变了。可不管哪一代，枪口都该知道避开谁。”', quote: '大人，时代变了。可不管哪一代，枪口都该知道避开谁。', kills: { gunKills: 30, abyssLord: 1 }, actions: ['enterAlley'], actionNames: { enterAlley: '发现西南暗巷枪商' }, reward: '枪购买权限、36000金币采购额度、八转' },
     { id: 9, title: '北塔之上的旧宿主', text: '洛遥发现协议只有终止城市或永远失控，带走权限等待第三种答案。留言：“若系统只给两条错路，别选。把第三条路做出来。”', quote: '若系统只给两条错路，别选。把第三条路做出来。', kills: { towerExecutor: 1 }, reborn: 8, actions: ['enterNorth'], actionNames: { enterNorth: '进入北塔' }, reward: '守望镯、九转、核心改写权限', artifact: 'overlord-bracelet' },
-    { id: 10, title: '天穹重新选择', text: '魔神拖住兵潮，救世甲守住锚点，灭世剑切开协议锁。玩家把六部件权限拆回各区。孩子：“这次它没有问你赢了没有。它问，大家都回来了吗？”', quote: '这次它没有问你赢了没有。它问，大家都回来了吗？', kills: { skyExecutioner: 1 }, reborn: 9, actions: ['rewrite'], actionNames: { rewrite: '改写协议并把权限分回各区' }, reward: '主宰核、十转与协约守望者称号；另一座熄灯城市发来短讯。', artifact: 'overlord-core' }
+    { id: 10, title: '天穹重新选择', text: '魔神拖住兵潮，救世甲守住锚点，灭世剑切开协议锁。玩家把六部件权限拆回各区。孩子：“这次它没有问你赢了没有。它问，大家都回来了吗？”', quote: '这次它没有问你赢了没有。它问，大家都回来了吗？', kills: { skyExecutioner: 1 }, reborn: 9, actions: ['rewrite'], actionNames: { rewrite: '改写协议并把权限分回各区' }, reward: '主宰核、十转与协约守望者称号；另一座熄灯城市发来短讯。', artifact: 'overlord-core' },
+    // —— 二周目：星神 / 恶魔 / 无名。人类很弱，但仍是唯一能回答的种族 ——
+    { id: 11, cycle: 2, title: '熄灯城市的短讯', text: '另一座熄灯城市发来短讯：天上多了一颗不会移动的星，所有居民每天同一时刻说同一句话。药店老板把短讯递给你：“他们不是被占领，是被批准了结局。”', quote: '星神从不命令，它只是替你决定好了。', kills: { normal: 60 }, actions: ['answerSignal'], actionNames: { answerSignal: '给熄灯城市回信：人还活着' }, reward: '星神·质疑冠、钻石 200、金币 120000、元宝 120', artifacts: ['star-0'], grant: { gold: 120000, diamonds: 200, gems: 120, stone: 30 } },
+    { id: 12, cycle: 2, title: '星神观星台', text: '观星台上，侍者把居民的一生折成星图，只保留“有用”的部分。星神投影说：“弱小的人不该拥有选择。”你抬头问：“那谁来替你决定，你该不该存在？”', quote: '我问的不是能不能赢，而是凭什么由你决定。', kills: { starAcolyte: 40, starGodEcho: 1 }, actions: ['enterStarcourt'], actionNames: { enterStarcourt: '前往星神观星台并质问星神' }, reward: '星神·守望甲、星神·逆命刃、钻石 400', artifacts: ['star-1', 'star-2'], grant: { gold: 180000, diamonds: 400, gems: 180, demonShard: 30 } },
+    { id: 13, cycle: 2, title: '拒绝飞升', text: '星神许诺：交出记忆中的痛苦，就能成为没有弱点的存在。你想起孩子、霍岚和祁澜，把飞升名额撕成两半。星轨守卫第一次迟疑——它们也记得自己曾经是人。', quote: '我不要没有伤疤的力量，那会把他们也一起抹掉。', kills: { starWarden: 35 }, actions: ['refuseAscension'], actionNames: { refuseAscension: '拒绝星神飞升并保留全部记忆' }, reward: '星神·凡躯靴、钻石 300、强化石 60', artifacts: ['star-3'], grant: { gold: 200000, diamonds: 300, gems: 200, stone: 60 } },
+    { id: 14, cycle: 2, title: '恶魔递来的契约', text: '渊魔裂隙里，传令官递上另一份契约：把名字交出来，就给你足以保护所有人的力量。契约背面密密麻麻全是签名，每一个都已不记得自己是谁。', quote: '力量若要以名字交换，那我首先拒绝的，就是这份力量。', kills: { demonHerald: 40, demonSovereign: 1 }, actions: ['enterAbyssgate'], actionNames: { enterAbyssgate: '深入渊魔裂隙并撕开契约' }, reward: '星神·回声镯、钻石 500、元宝 300', artifacts: ['star-4'], grant: { gold: 260000, diamonds: 500, gems: 300, demonShard: 50 } },
+    { id: 15, cycle: 2, title: '被吃掉的名字', text: '噬名魔在城中游荡，被咬过的人还记得怎样走路、怎样工作，却再也说不出自己的名字。你把每个名字写在墙上，恶魔在墙外笑：凡人连记住都要靠力气。', quote: '那就一堵墙一堵墙地写，写到它再也吞不下为止。', kills: { voidFiend: 60 }, actions: ['nameTheFallen'], actionNames: { nameTheFallen: '在城中刻下所有被遗忘的名字' }, reward: '终焉·无名冠、终焉·凡人甲、钻石 600', artifacts: ['mortal-0', 'mortal-1'], grant: { gold: 300000, diamonds: 600, gems: 360, stone: 80 } },
+    { id: 16, cycle: 2, title: '星神血脉与恶魔之翼', text: '星神把血脉注入你体内，想让你成为它的继承人；恶魔把翅膀钉在你肩上，想让你成为它的使者。你两者都留下，却把它们当作证人：神与魔都曾试图拥有你，你仍是你自己。', quote: '血脉是我的，翅膀也是我的；我不继承谁，我只回答自己。', kills: { starWarden: 40, demonHerald: 40 }, actions: ['acceptBloodline', 'claimDemonWings'], actionNames: { acceptBloodline: '收下星神血脉但保留人类意志', claimDemonWings: '收下恶魔之翼但不签契约' }, reward: '星神血脉、恶魔之翼时装、钻石 1000', artifacts: ['star-5'], fashions: ['demon-wings'], grant: { gold: 400000, diamonds: 1000, gems: 500, stone: 120, voucherCents: 5000 } },
+    { id: 17, cycle: 2, title: '第三位神明', text: '星神与恶魔同时停手，因为它们背后还有一位：无名。它不创造也不毁灭，只在一切结束后安静地擦掉名字。星神是它的秩序，恶魔是它的饥饿，而你，是它唯一擦不掉的人。', quote: '我们不是神选的人，我们是还没说我的人。', kills: { voidFiend: 50, starAcolyte: 50 }, actions: ['enterEndless', 'nameTheNameless'], actionNames: { enterEndless: '进入无名终焉', nameTheNameless: '为无名者取一个名字' }, reward: '终焉·最后一问、终焉·归途靴、钻石 800', artifacts: ['mortal-2', 'mortal-3'], grant: { gold: 450000, diamonds: 800, gems: 640, demonShard: 100 } },
+    { id: 18, cycle: 2, title: '人类最后的希望', text: '无名·终焉之主站在所有被擦掉的名字中央。星神说跪下就有秩序，恶魔说伸手就有力量，你却蹲下来把那些名字一个个念回去。每念一个，终焉就退一步。最后你把希望核放进城里的灯：我们只是懦弱的人类，但我，就是人类最后的希望。', quote: '我害怕。可我还没有说“不”。', kills: { nameless: 1 }, actions: ['writeLastAnswer'], actionNames: { writeLastAnswer: '写下第三种答案并守护所有名字' }, reward: '终焉·众名镯、终焉·希望核、人类最后的希望称号、钻石 2000', artifacts: ['mortal-4', 'mortal-5'], grant: { gold: 800000, diamonds: 2000, gems: 1000, stone: 200, voucherCents: 10000 }, title: 'hope' }
   ]);
   const REBORN_TASKS = Object.freeze([
     { reborn: 1, name: '足迹校准', desc: '解锁并前往一张野外地图', type: 'map', target: 1 },
@@ -233,36 +276,103 @@
   ]);
   const FASHIONS = Object.freeze([
     {
-      id: 'dark-armor', name: '黑暗神·铠甲', slot: 'armor', price: 30000, tier: 5,
+      id: 'dark-armor', name: '黑暗神·铠甲', slot: 'armor', price: 30000, tier: 5, set: 'dark',
       color: '#14101c', accent: '#a855f7',
       desc: '玄铁浸过夜色，甲片间隙流动着不肯熄的暗焰。穿上它，你就是这座城最后的黑夜。',
       stats: { hp: 1800, atk: 260, def: 260, dmgRed: 12 }
     },
     {
-      id: 'dark-wings', name: '黑天神之翼', slot: 'wings', price: 50000, tier: 5,
+      id: 'dark-wings', name: '黑天神之翼', slot: 'wings', price: 50000, tier: 5, set: 'dark',
       color: '#0d0a14', accent: '#7c3aed',
       desc: '一对从天穹裂隙裁下的黑翼，舒展时连光都不敢靠近。',
       stats: { hp: 1200, atk: 380, crit: 10, mspd: 30 }
     },
     {
-      id: 'night-blade', name: '夜神裁决', slot: 'weapon', price: 40000, tier: 5,
+      id: 'night-blade', name: '夜神裁决', slot: 'weapon', price: 40000, tier: 5, set: 'dark',
       color: '#0e0b14', accent: '#c084fc',
       desc: '刃身没有反光，因为它只负责在敌人意识到之前结束战斗。',
       stats: { atk: 520, crit: 15, critDmg: 45, hit: 8 }
     },
     {
-      id: 'frost-crown', name: '霜穹王冠', slot: 'head', price: 18000, tier: 4,
+      id: 'frost-crown', name: '霜穹王冠', slot: 'head', price: 18000, tier: 4, set: 'dark',
       color: '#b9e2ff', accent: '#7fd8ff',
       desc: '永冻回廊的霜花凝结成冠，戴着它的人不会被热浪动摇。',
       stats: { hp: 800, mp: 500, def: 110 }
     },
     {
-      id: 'ember-cloak', name: '烬火披风', slot: 'cloak', price: 22000, tier: 4,
+      id: 'ember-cloak', name: '烬火披风', slot: 'cloak', price: 22000, tier: 4, set: 'dark',
       color: '#7a1f1f', accent: '#ff8a5c',
       desc: '用烬火王座的余烬织成，披风掠过之处，风都是烫的。',
       stats: { hp: 1000, dmgRed: 7, mspd: 14 }
+    },
+    // —— 星神 / 渊魔二周目时装：与主线主题同源，三件套有额外属性 ——
+    {
+      id: 'star-armor', name: '星神·凡人之铠', slot: 'armor', price: 36000, tier: 6, set: 'star',
+      color: '#1d2a5e', accent: '#9fd4ff',
+      desc: '星神说凡人脆弱，于是你把每一道裂痕都锻成拒绝神谕的证人。',
+      stats: { hp: 2400, mp: 600, def: 320, dmgRed: 10 }
+    },
+    {
+      id: 'star-wings', name: '星轨天翼', slot: 'wings', price: 54000, tier: 6, set: 'star',
+      color: '#14204a', accent: '#b9e2ff',
+      desc: '不是神赐的翅膀，是把星骸墓场的轨道缝在肩上的战旗。',
+      stats: { hp: 1400, atk: 320, crit: 8, mspd: 40 }
+    },
+    {
+      id: 'star-scepter', name: '星神反问', slot: 'weapon', price: 46000, tier: 6, set: 'star',
+      color: '#dff3ff', accent: '#8ab4ff',
+      desc: '权杖顶端不是宝石，而是一面小镜子：星神命令你跪下时，你照见了自己。',
+      stats: { atk: 460, mp: 800, crit: 12, hit: 10 }
+    },
+    {
+      id: 'star-crown', name: '破晓星冠', slot: 'head', price: 28000, tier: 6, set: 'star',
+      color: '#e8f4ff', accent: '#ffe9a8',
+      desc: '冠冕上没有王权，只有一行给人类留的座位号。',
+      stats: { hp: 1200, mp: 700, def: 160, dodge: 6 }
+    },
+    {
+      id: 'star-cloak', name: '流星未落', slot: 'cloak', price: 30000, tier: 6, set: 'star',
+      color: '#4a63b8', accent: '#dff3ff',
+      desc: '披风掠过夜空时，人们以为那是流星；其实是你赶去下一座城市的背影。',
+      stats: { hp: 1600, dmgRed: 9, mspd: 20, mp: 300 }
+    },
+    {
+      id: 'demon-armor', name: '渊魔·逆命铠', slot: 'armor', price: 38000, tier: 6, set: 'demon',
+      color: '#390d1c', accent: '#ff3d6e',
+      desc: '恶魔许诺力量，前提是交出名字。你留下名字，把力量从它手里抢了回来。',
+      stats: { hp: 2800, atk: 420, def: 280, lifesteal: 6 }
+    },
+    {
+      id: 'demon-wings', name: '恶魔之翼', slot: 'wings', price: 56000, tier: 6, set: 'demon',
+      color: '#260610', accent: '#ff6b7a',
+      desc: '翼膜是深渊的裂缝，飞过时能听见恶魔咬牙的声音。',
+      stats: { hp: 1200, atk: 520, crit: 14, lifesteal: 5 }
+    },
+    {
+      id: 'demon-scythe', name: '凡人终问', slot: 'weapon', price: 48000, tier: 6, set: 'demon',
+      color: '#1b0710', accent: '#ff3d6e',
+      desc: '镰刀本为收割灵魂，你却用它割断契约上写着“人类无权选择”的那一行。',
+      stats: { atk: 680, crit: 18, critDmg: 55, lifesteal: 8 }
+    },
+    {
+      id: 'demon-horns', name: '逆神角冠', slot: 'head', price: 32000, tier: 6, set: 'demon',
+      color: '#4a0f1e', accent: '#ff8a5c',
+      desc: '恶魔以角为荣，你把它戴成战书：我尚为人，绝不屈服。',
+      stats: { hp: 1400, atk: 260, crit: 8, dmgRed: 6 }
+    },
+    {
+      id: 'demon-cloak', name: '深渊不回声', slot: 'cloak', price: 34000, tier: 6, set: 'demon',
+      color: '#6c1226', accent: '#ff3d6e',
+      desc: '披风吞掉脚步声，却吞不掉你答应过孩子们要回来的那句话。',
+      stats: { hp: 2000, dmgRed: 11, lifesteal: 4, mspd: 16 }
     }
   ]);
+  /** 三件套：同时穿戴同系列任意三件即生效，和主线「凡人仍可选择」主题呼应。 */
+  const FASHION_SETS = Object.freeze({
+    dark: { name: '黑夜裁决', need: 3, bonus: { hp: 1600, atk: 180, def: 120, dmgRed: 6 }, desc: '黑暗神三件齐穿：夜色替你挡下第一击。' },
+    star: { name: '星神反问', need: 3, bonus: { hp: 2200, mp: 900, def: 180, crit: 8 }, desc: '星神三件齐穿：凡人的提问，让星光也停顿。' },
+    demon: { name: '凡人终问', need: 3, bonus: { hp: 2400, atk: 320, lifesteal: 6, critDmg: 30 }, desc: '渊魔三件齐穿：契约被撕开，力量仍属于你。' }
+  });
   /**
    * 支线任务链：与主线、地图、战斗、活动、抽奖、时装与世界频道联动。
    * 阶段目标统一用 type + target 描述，事件由 liveops 事务层按真实行为推进。
@@ -316,7 +426,7 @@
     { id: 'egg-forge', name: '铸片收藏家', hint: '把散落的魔神铸片攒到 80 片。', trigger: 'demonShard80', reward: { gems: 100, gold: 10000 }, text: '八十片铸片在掌心排成一列，像一支终于归队的队伍。' },
     { id: 'egg-night', name: '霓虹不眠', hint: '深夜登录，城市还醒着。', trigger: 'nightLogin', reward: { gold: 8888, diamonds: 20 }, text: '凌晨的城市比白天安静，但灯一盏也没灭。它们在等你回来。' },
     { id: 'egg-whale', name: '首富的问候', hint: '击败那位总在榜首的本地侠客。', trigger: 'whaleDefeat', reward: { diamonds: 200, gold: 20000 }, text: '天穹首富倒下时笑了：“钱买不到这个。你赢了，我认。”' },
-    { id: 'egg-wardrobe', name: '衣橱里的旧照片', hint: '同时穿上三件钻石时装。', trigger: 'fashion3', reward: { gems: 200, gold: 15000 }, text: '三件衣服挂在同一个衣橱里，像三个人终于坐到了一张桌上。' },
+    { id: 'egg-wardrobe', name: '衣橱里的旧照片', hint: '同时在五个部位穿上任意三件钻石时装（卸下再穿也会触发）。', trigger: 'fashion3', reward: { gems: 200, gold: 15000 }, text: '三件衣服挂在同一个衣橱里，像三个人终于坐到了一张桌上。' },
     { id: 'egg-reborn', name: '轮回的回声', hint: '完成第十次转生。', trigger: 'reborn10', reward: { diamonds: 1000, gold: 100000 }, text: '第十枚印记合拢时，你听见城市说：大家都回来了。' },
     { id: 'egg-voice', name: '世界频道的第一句话', hint: '在世界频道开口说话。', trigger: 'chat', reward: { gold: 5000, voucherCents: 50 }, text: '你的名字第一次出现在世界频道。有人回了一个字：在。' },
     { id: 'egg-vault', name: '聚宝盆的第四格', hint: '一天之内把免费金币领满。', trigger: 'vaultFull', reward: { gold: 20000, diamonds: 30 }, text: '聚宝盆的第四格弹开，里面不是金币，是一张写着“辛苦了”的纸条。' },
@@ -355,7 +465,7 @@
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
     RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
     AI_NAMES, AI_CLASS_ASSIGN, AI_TRAITS, AI_COMBAT_STYLE, AI_TRAIT_ASSIGN,
-    PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS,
+    PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS, FASHION_SETS,
     SIDE_QUESTS, EASTER_EGGS, GEMS_SHRINE
   });
 }));

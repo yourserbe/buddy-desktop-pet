@@ -39,7 +39,7 @@ let achievementTab = 'dungeon';
 const PHONE_APPS = Object.freeze(['store', 'chat', 'todo', 'settings', 'music', 'wallpaper', 'role', 'buddy', 'pvp', 'guide', 'achievement']);
 const WEEK = Object.freeze(['日', '一', '二', '三', '四', '五', '六']);
 /** 与 package.json 保持一致，静态契约会逐字校验。 */
-const APP_VERSION = '5.4.0';
+const APP_VERSION = '5.5.0';
 /**
  * v3.8.4 UI：手机桌面「视图分页」。数据模型扩至 48 个槽位，
  * 一次渲染一页：48 ÷ 6 = 每页 8 个（4 列 × 2 行）。
@@ -1880,14 +1880,14 @@ function renderSettings() {
   const keyHudSub = $('#set-sub-keyhud');
   if (keyHudSub) {
     keyHudSub.textContent = toggleValues.keyHudEnabled
-      ? `已开启 · ${toggleValues.keyHudFullMode ? '720×430 全键大窗' : '384×250 紧凑小窗'}，鼠标穿透不挡游戏`
-      : '已关闭 · 开启后显示键盘与左右键 CPS';
+      ? `已开启 · ${toggleValues.keyHudFullMode ? '720×430 全键大窗（仅键盘，无 CPS）' : '384×250 紧凑小窗（WASD + 左右键 CPS）'}，鼠标穿透不挡游戏`
+      : '已关闭 · 开启后显示键盘（紧凑模式附带左右键 CPS）';
   }
   const keyHudFullSub = $('#set-sub-keyhud-full');
   if (keyHudFullSub) {
     keyHudFullSub.textContent = toggleValues.keyHudFullMode
-      ? '已开启 · 数字键、字母键、修饰键与方向键全显示'
-      : '已关闭 · 紧凑窗只显示 WASD，开启下方开关显示全键盘';
+      ? '已开启 · 整窗显示全键盘（取消鼠标 CPS），数字/字母/修饰/方向键全显示'
+      : '已关闭 · 紧凑窗显示 WASD + 左右键 CPS，开启后只显示全键盘';
   }
   $('#set-sub-ai').textContent = cfg.hasKey || ai.hasKey
     ? `已配置 ${ai.apiKeyMask || ''} · ${ai.model || '默认模型'}`

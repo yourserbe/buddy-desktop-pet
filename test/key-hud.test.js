@@ -136,6 +136,34 @@ test('keyHudDragStart/End：跟随光标、右边界钳制、固定尺寸并回�
   wm.keyHudDragStop();
 });
 
+test('Alt+K 调位置：解锁后接收鼠标，锁定后恢复穿透并回传位置', () => {
+  const { FakeWindow, instances } = makeWindowStub();
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const { createWindowManager } = loadWithElectron('main/windows.js', {
+    BrowserWindow: FakeWindow,
+    screen: {
+      getPrimaryDisplay: () => ({ workArea }),
+      getDisplayNearestPoint: () => ({ workArea }),
+      getCursorScreenPoint: () => ({ x: 100, y: 100 })
+    }
+  });
+  const wm = createWindowManager();
+  wm.applyKeyHud(true, { position: { x: 10, y: 20 } });
+  const win = instances[0];
+  assert.equal(wm.getKeyHudLocked(), true);
+  assert.deepEqual(win.mouseIgnore, { value: true, options: { forward: true } });
+
+  assert.deepEqual(wm.setKeyHudLocked(false), { locked: false, position: { x: 10, y: 20 } });
+  assert.equal(wm.getKeyHudLocked(), false);
+  assert.deepEqual(win.mouseIgnore, { value: false, options: { forward: true } }, '解锁时必须接收鼠标以便拖动标题栏');
+
+  win.setPosition(300, 400);
+  assert.deepEqual(wm.setKeyHudLocked(true), { locked: true, position: { x: 300, y: 400 } });
+  assert.deepEqual(win.mouseIgnore, { value: true, options: { forward: true } }, '锁定后必须恢复穿透');
+  wm.applyKeyHud(false);
+  assert.equal(wm.getKeyHudLocked(), true, '关闭 HUD 后应回到默认锁定态');
+});
+
 test('store：按键 HUD 开关与位置跨重启保留', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bpet-keyhud-store-'));
   try {
@@ -211,6 +239,22 @@ test('静态契约：设置页开关、主进程接线、HUD 页面 CSP 与零�
 test('默认设置：全键模式默认关闭', () => {
   const { createDefaultSettings } = require(path.join(ROOT, 'main/constants'));
   assert.equal(createDefaultSettings().general.keyHudFullMode, false);
+});
+
+test('store：全键模式开关写入后必须持久化，跨重启保留（开关弹回回归）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bpet-keyhud-fullmode-'));
+  try {
+    const { createStore } = require(path.join(ROOT, 'main/store'));
+    const store = createStore(dir);
+    store.setSettings({ general: { keyHudFullMode: true } });
+    assert.equal(store.getSettings().general.keyHudFullMode, true);
+    const reopened = createStore(dir).getSettings();
+    assert.equal(reopened.general.keyHudFullMode, true, '全键模式开关必须写入磁盘');
+    store.setSettings({ general: { keyHudFullMode: false } });
+    assert.equal(store.getSettings().general.keyHudFullMode, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('key-state：全键状态解析 + 鼠标左右键按下边沿计数 + R 全局重置', () => {
@@ -311,7 +355,28 @@ test('静态契约 v5.3.0：全键布局、全局鼠标计数、设置页开关�
   assert.ok(!/addEventListener\('mousedown'/.test(js), '穿透窗口不得依赖本地 mousedown');
   const mainIndex = read('main/index.js');
   assert.match(mainIndex, /keyHudFullMode/, '主进程必须读取全键模式设置');
-  assert.match(mainIndex, /\{ \.\.\.state, mode: keyHudMode\(general\) \}/, '状态推送必须带模式');
+  assert.match(mainIndex, /\{ \.\.\.state, mode: keyHudMode\(general\), locked \}/, '状态推送必须带模式与锁定态');
   assert.match(read('renderer/companion/companion.html'), /data-set-toggle="keyHudFullMode"/);
   assert.match(read('renderer/companion/companion.js'), /keyHudFullMode: Boolean\(general\.keyHudFullMode\)/);
+});
+
+test('静态契约 v5.5.0：Alt+K 解锁调位置链路已接线', () => {
+  const index = read('main/index.js');
+  assert.match(index, /globalShortcut\.register\('Alt\+K'/, '必须注册全局解锁热键');
+  assert.match(index, /function setKeyHudLocked\(/, '主进程必须提供锁定切换入口');
+  assert.match(read('main/windows.js'), /function setKeyHudLocked\(/, '窗口层必须切换鼠标穿透');
+  const html = read('renderer/key-display/key-display.html');
+  assert.match(html, /data-locked="true"/);
+  const js = read('renderer/key-display/key-display.js');
+  assert.match(js, /setLocked\(payload\.locked\)/);
+  assert.match(read('renderer/key-display/key-display.css'), /\.hud\[data-locked="false"\]/);
+});
+
+test('全键模式：隐藏鼠标 CPS 面板，整窗只显示全键盘', () => {
+  const css = read('renderer/key-display/key-display.css');
+  assert.match(css, /\.hud\[data-mode="full"\]\s+\.rates\s*\{\s*display:\s*none/, '全键模式必须隐藏鼠标 CPS 区');
+  assert.match(css, /\.hud\[data-mode="full"\]\s+\.wasd\s*\{\s*display:\s*none/, '全键模式不得再显示紧凑 WASD');
+  const store = read('main/store.js');
+  assert.ok(/'keyHudFullMode'/.test(store), 'store 写入白名单必须包含 keyHudFullMode');
+  assert.ok(/keyHudFullMode: typeof general\.keyHudFullMode === 'boolean'/.test(store), 'store 读取归一化必须包含 keyHudFullMode');
 });

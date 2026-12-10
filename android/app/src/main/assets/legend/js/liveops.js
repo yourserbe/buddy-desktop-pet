@@ -228,6 +228,10 @@
       claimed: boolMap(sq.claimed, sqKeys)
     };
     save.eggs = boolMap(src.eggs, LIVE.EASTER_EGGS.map((e) => e.id));
+    // 旧存档兼容：彩蛋上线前已经穿过三件时直接补发，避免“明明穿了却解锁不了”。
+    if (!save.eggs['egg-wardrobe'] && new Set(Object.values(save.fashion.equipped).filter(Boolean)).size >= 3) {
+      save.eggs['egg-wardrobe'] = true; grant(save, (LIVE.EASTER_EGGS.find((e) => e.id === 'egg-wardrobe') || {}).reward);
+    }
     save.rivalWins = integer(src.rivalWins, 0, 0, 1e9);
     const arena = safeObject(src.aiArena);
     save.aiArena = {
@@ -270,7 +274,7 @@
     save.gun = { unlocked: Boolean(gu.unlocked), owned: Boolean(gu.owned), kills: integer(gu.kills, 0, 0, 1e9) };
     const st = safeObject(src.story);
     save.story = {
-      chapter: integer(st.chapter, 1, 1, 11), completed: boolMap(st.completed, STORY_IDS()), kills: numMap(st.kills, STORY_KILL_KEYS(), 1e9),
+      chapter: integer(st.chapter, 1, 1, LIVE.STORY_CHAPTERS.length + 1), completed: boolMap(st.completed, STORY_IDS()), kills: numMap(st.kills, STORY_KILL_KEYS(), 1e9),
       actions: boolMap(st.actions), stoneSwordEligible: Boolean(st.stoneSwordEligible), stoneSwordPulled: Boolean(st.stoneSwordPulled)
     };
     save.rebornTasks = boolMap(src.rebornTasks, LIVE.REBORN_TASKS.map((t) => String(t.reborn)));
@@ -1151,6 +1155,11 @@
 
   /* ───────────── 钻石时装 ───────────── */
   function fashionById(id) { return LIVE.FASHIONS.find((f) => f.id === id) || null; }
+  /** 同时穿戴的时装数（按 id 去重）：彩蛋与三件套都以“穿在身上”为准。 */
+  function fashionEquippedCount(save) {
+    if (!save || !save.fashion || !save.fashion.equipped) return 0;
+    return new Set(Object.values(save.fashion.equipped).filter(Boolean)).size;
+  }
   function buyFashion(save, id, opts) {
     ensureSave(save, opts);
     const f = fashionById(id);
@@ -1163,7 +1172,7 @@
     pushChat(save, { kind: 'notice', name: '系统', text: `${save.name || '你'} 购入了「${f.name}」，角色形象已更新。` }, opts);
     const ownedCount = Object.keys(save.fashion.owned).length;
     const sideEvents = sideQuestEvent(save, 'fashion', ownedCount, opts);
-    const eggs = ownedCount >= 3 ? checkEggs(save, 'fashion3', opts) : [];
+    const eggs = fashionEquippedCount(save) >= 3 ? checkEggs(save, 'fashion3', opts) : [];
     return { ok: true, fashion: f, cost: f.price, sideEvents, eggs };
   }
   function toggleFashion(save, id, opts) {
@@ -1172,17 +1181,40 @@
     if (!f || !save.fashion.owned[f.id]) return { ok: false, reason: '尚未拥有这件时装' };
     const wasOn = save.fashion.equipped[f.slot] === f.id;
     save.fashion.equipped[f.slot] = wasOn ? null : f.id;
-    return { ok: true, fashion: f, equipped: !wasOn };
+    const eggs = fashionEquippedCount(save) >= 3 ? checkEggs(save, 'fashion3', opts) : [];
+    return { ok: true, fashion: f, equipped: !wasOn, eggs };
   }
   function fashionStats(save) {
     const total = {};
     if (!save || !save.fashion || !save.fashion.equipped) return total;
+    const counts = {};
     for (const id of Object.keys(save.fashion.equipped)) {
       const f = fashionById(save.fashion.equipped[id]);
       if (!f) continue;
       for (const key of Object.keys(f.stats || {})) total[key] = (total[key] || 0) + f.stats[key];
+      if (f.set) counts[f.set] = (counts[f.set] || 0) + 1;
+    }
+    for (const set of Object.keys(counts)) {
+      const cfg = LIVE.FASHION_SETS && LIVE.FASHION_SETS[set];
+      if (cfg && counts[set] >= cfg.need) {
+        for (const key of Object.keys(cfg.bonus || {})) total[key] = (total[key] || 0) + cfg.bonus[key];
+      }
     }
     return total;
+  }
+
+  /** 三件套图鉴状态：已穿戴件数与是否满足加成。 */
+  function fashionSetStatus(save) {
+    ensureSave(save);
+    const counts = {};
+    for (const id of Object.keys(save.fashion.equipped || {})) {
+      const f = fashionById(save.fashion.equipped[id]);
+      if (f && f.set) counts[f.set] = (counts[f.set] || 0) + 1;
+    }
+    return Object.keys(LIVE.FASHION_SETS || {}).map((key) => {
+      const cfg = LIVE.FASHION_SETS[key];
+      return Object.assign({}, cfg, { id: key, count: Math.min(cfg.need, counts[key] || 0), active: (counts[key] || 0) >= cfg.need });
+    });
   }
 
   /** 敌对 AI 挑战：进入野外时按冷却生成，会主动攻击并携带一件可掉落装备。 */
@@ -1331,7 +1363,7 @@
     return { ok: true, item: gun, sideEvents, eggs };
   }
   function currentChapter(save) {
-    const chapter = integer(save && save.story && save.story.chapter, 1, 1, 11);
+    const chapter = integer(save && save.story && save.story.chapter, 1, 1, LIVE.STORY_CHAPTERS.length + 1);
     if (chapter > LIVE.STORY_CHAPTERS.length) return null;
     return LIVE.STORY_CHAPTERS[chapter - 1] || null;
   }
@@ -1365,20 +1397,28 @@
     return { chapter: ch, kills, actions, rebornDone, done, complete: false };
   }
   function completeStory(save) {
-    const ch = currentChapter(save); if (!ch) return { ok: false, reason: '十章主线已完成' };
+    const ch = currentChapter(save); if (!ch) return { ok: false, reason: '主线已全部完成' };
     const key = String(ch.id); if (save.story.completed[key]) return { ok: false, reason: '章节奖励已发放' };
     const status = storyStatus(save); if (!status.done) return { ok: false, reason: '章节目标尚未全部完成', status };
     save.story.completed[key] = true;
     if (ch.artifact) save.artifacts.pieces[ch.artifact] = true;
+    for (const id of ch.artifacts || []) save.artifacts.pieces[id] = true;
+    for (const id of ch.fashions || []) {
+      const piece = LIVE.FASHIONS.find((f) => f.id === id);
+      if (piece) { save.fashion.owned[id] = true; save.fashion.equipped[piece.slot] = id; }
+    }
+    if (ch.grant) grant(save, ch.grant);
+    if (ch.title) save.title = ch.title;
     if (ch.id === 5) save.story.stoneSwordEligible = true;
     if (ch.id === 6) { save.housing.owned.apartment = true; save.artifacts.savior.charges = 3; save.artifacts.savior.anchorAt = 0; }
     // 第八章的购买权与 36000 采购额度在「发现暗巷」行动时发放，
     // 否则玩家无法在本章完成 30 次燧星铳击杀（循环依赖）。此处只保留八转权限。
     if (ch.id === 8) { save.gun.unlocked = true; }
     if (ch.id === 10) { save.title = 'covenant'; save.stats.storyDone = 1; taskEvent(save, 'story', 1); }
+    if (ch.id === 18) { save.title = 'hope'; save.stats.storyDone = 2; }
     shrineEvent(save, 'story', { now: Date.now() });
-    save.story.chapter = Math.min(11, ch.id + 1);
-    return { ok: true, chapter: ch.id, artifact: ch.artifact || null, next: currentChapter(save) };
+    save.story.chapter = Math.min(LIVE.STORY_CHAPTERS.length + 1, ch.id + 1);
+    return { ok: true, chapter: ch.id, artifact: ch.artifact || null, artifacts: ch.artifacts || [], fashions: ch.fashions || [], next: currentChapter(save) };
   }
   function onKill(save, info, opts) {
     ensureSave(save, opts); const rank = info.rank || 'normal'; const tpl = info.tpl || ''; const out = { pets: null, story: false, sideEvents: [], eggs: [] };
@@ -1405,7 +1445,7 @@
       let key = null;
       if (ch.kills[tpl] != null) key = tpl;
       else if (ch.id === 8 && info.gun && ch.kills.gunKills != null) key = 'gunKills';
-      else if (rank === 'normal') key = ({ 1: 'normal', 2: 'defense', 3: 'drone', 4: 'statue', 7: 'breaker' })[ch.id] || null;
+      else if (rank === 'normal') key = ({ 1: 'normal', 2: 'defense', 3: 'drone', 4: 'statue', 7: 'breaker', 11: 'normal' })[ch.id] || null;
       if (key && ch.kills[key] != null && save.story.kills[key] < ch.kills[key]) { save.story.kills[key] += 1; out.story = true; }
     }
     if (!info.event && !info.siege && ['normal', 'elite', 'boss'].includes(rank)) {
@@ -1484,7 +1524,7 @@
     updateAI, aiClassOf, aiDifficulty, aiCombatProfile, aiArenaResult,
     aiRankings, talkAI, encounterAI, rivalEncounter,
     pushChat, chatMessages, tickChat, sendChat,
-    fashionById, buyFashion, toggleFashion, fashionStats,
+    fashionById, buyFashion, toggleFashion, fashionStats, fashionSetStatus,
     sideQuestEvent, sideQuestStatus, triggerEgg, checkEggs, eggStatus,
     rollPet, feedPet, mountSpeed,
     buyHome, decorById, buyHomeDecor, placeHomeDecor, removeHomeDecor, homeDecorBonus, homeDecorStatus,
