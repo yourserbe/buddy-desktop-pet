@@ -1413,7 +1413,7 @@
       if (piece) { save.fashion.owned[id] = true; save.fashion.equipped[piece.slot] = id; }
     }
     if (ch.grant) grant(save, ch.grant);
-    if (ch.title) save.title = ch.title;
+    if (ch.grantTitle) save.title = ch.grantTitle;
     if (ch.id === 5) save.story.stoneSwordEligible = true;
     if (ch.id === 6) { save.housing.owned.apartment = true; save.artifacts.savior.charges = 3; save.artifacts.savior.anchorAt = 0; }
     // 第八章的购买权与 36000 采购额度在「发现暗巷」行动时发放，
@@ -1421,6 +1421,14 @@
     if (ch.id === 8) { save.gun.unlocked = true; }
     if (ch.id === 10) { save.title = 'covenant'; save.stats.storyDone = 1; taskEvent(save, 'story', 1); }
     if (ch.id === 18) { save.title = 'hope'; save.stats.storyDone = 2; }
+    // 三周目：第 19 章读到清单、第 21 章留下“可是”墙，各自解锁对应彩蛋；
+    // 第 26 章写下自己的回答，storyDone 升到 3 并换发「众声的回答」。
+    if (ch.id === 19) checkEggs(save, 'echoList', { now: Date.now() });
+    if (ch.id === 21) checkEggs(save, 'maybeWall', { now: Date.now() });
+    if (ch.id === 26) {
+      save.title = 'echo';
+      save.stats.storyDone = 3;
+    }
     shrineEvent(save, 'story', { now: Date.now() });
     save.story.chapter = Math.min(LIVE.STORY_CHAPTERS.length + 1, ch.id + 1);
     return { ok: true, chapter: ch.id, artifact: ch.artifact || null, artifacts: ch.artifacts || [], fashions: ch.fashions || [], next: currentChapter(save) };

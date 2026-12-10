@@ -524,7 +524,7 @@ test('满转后超越境界：主线十章开启，材料与钻石二选一，�
 });
 
 test('二周目主线：18 章逻辑连贯，星神血脉 / 恶魔之翼在末段发放，终焉为首领', () => {
-  assert.equal(LIVE.STORY_CHAPTERS.length, 18);
+  assert.ok(LIVE.STORY_CHAPTERS.length >= 18);
   assert.equal(LIVE.STORY_KILL_LABELS.normal, '普通怪', '主线面板不得把统计键直接展示给玩家');
   const cycle2 = LIVE.STORY_CHAPTERS.filter((c) => c.cycle === 2);
   assert.equal(cycle2.length, 8);
@@ -781,4 +781,122 @@ test('竞技战绩：胜负、连胜、积分与最近记录真实结算并随�
   assert.equal(s.aiArena.history[2].win, false);
   const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
   assert.equal(migrated.aiArena.best, 2, '战绩随存档保留');
+});
+
+test('三周目主线：19-26 章连贯，回声六器 / 回声时装 / 众声称号与彩蛋真实到账', () => {
+  assert.equal(LIVE.STORY_CHAPTERS.length, 26);
+  const cycle3 = LIVE.STORY_CHAPTERS.filter((c) => c.cycle === 3);
+  assert.equal(cycle3.length, 8);
+  assert.deepEqual(cycle3.map((c) => c.id), Array.from({ length: 8 }, (_, i) => 19 + i));
+  for (const ch of cycle3) {
+    assert.ok(ch.text && ch.quote && ch.reward, `${ch.id} 章叙事与奖励必须完整`);
+    assert.ok(Object.keys(ch.actions || {}).length, `${ch.id} 章必须有互动选择`);
+    assert.ok(Object.keys(ch.kills || {}).length, `${ch.id} 章必须有战斗目标`);
+  }
+  assert.ok(cycle3.some((c) => (c.artifacts || []).includes('echo-5')), '回声心在末段发放');
+  assert.ok(cycle3.some((c) => (c.kills || {}).chorusSovereign), '众声之主作为最终首领');
+  assert.ok(DATA.TITLES.echo, '三周目称号已配置');
+  assert.ok(LIVE.ARTIFACT_SET_BONUS.echo && LIVE.FASHION_SETS.echo, '回声套装已配置');
+  const echoArt = Object.keys(LIVE.ARTIFACTS).filter((k) => k.startsWith('echo-'));
+  assert.equal(echoArt.length, 6, '回声六器齐备');
+  assert.equal(LIVE.FASHIONS.filter((f) => f.set === 'echo').length, 5, '回声时装五部位齐备');
+
+  const maps = DATA.MAPS.filter((m) => m.ngPlus > 3);
+  assert.equal(maps.length, 4);
+  for (const m of maps) {
+    assert.ok(DATA.MONSTERS[m.boss] && DATA.MONSTERS[m.boss].rank === 'boss', `${m.id} 必须有真首领`);
+    assert.ok(L.mapUnlocked({ level: 100, reborn: 10, story: { completed: Object.fromEntries(Array.from({ length: 23 }, (_, i) => [String(i + 1), true])) } }, m.id), `${m.id} 在第 23 章后应已解锁`);
+  }
+  assert.ok(cycle3.every((ch) => ch.title && ch.title.length > 1), '章节标题不得是英文 id');
+  assert.equal(LIVE.STORY_CHAPTERS[17].title, '人类最后的希望');
+  assert.equal(LIVE.STORY_CHAPTERS[25].title, '众声的回答');
+});
+
+test('三周目推进：满转存档逐章完成到第 26 章，storyDone 升到 3 且三件奖励全部到账', () => {
+  const now = ts(2026, 12, 11);
+  const s = hero(now);
+  s.level = DATA.MAX_LEVEL;
+  s.reborn = DATA.MAX_REBORN;
+  s.story.chapter = 19;
+  for (let i = 1; i <= 18; i += 1) s.story.completed[String(i)] = true;
+  s.title = 'hope';
+  s.stats.storyDone = 2;
+  for (let n = 0; n < 8; n += 1) {
+    const st = LO.storyStatus(s);
+    if (st.complete) break;
+    const ch = st.chapter;
+    for (const key of Object.keys(ch.kills || {})) s.story.kills[key] = ch.kills[key];
+    for (const action of ch.actions || []) s.story.actions[action] = true;
+    const res = LO.completeStory(s);
+    assert.equal(res.ok, true, `第 ${ch.id} 章应可完成：${res.reason || ''}`);
+  }
+  assert.equal(LO.storyStatus(s).complete, true);
+  assert.equal(s.story.chapter, 27);
+  assert.equal(s.title, 'echo');
+  assert.equal(s.stats.storyDone, 3);
+  assert.equal(Object.keys(s.artifacts.pieces).filter((k) => k.startsWith('echo-')).length, 6);
+  assert.equal(s.eggs['egg-echo'], true);
+  assert.equal(s.eggs['egg-maybe'], true);
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
+  assert.equal(migrated.stats.storyDone, 3, '三周目进度随存档保留');
+  assert.equal(migrated.title, 'echo');
+});
+
+test('三周目主线：19-26 章连贯，回声六器 / 回声时装 / 众声称号与彩蛋真实到账', () => {
+  assert.equal(LIVE.STORY_CHAPTERS.length, 26);
+  const cycle3 = LIVE.STORY_CHAPTERS.filter((c) => c.cycle === 3);
+  assert.equal(cycle3.length, 8);
+  assert.deepEqual(cycle3.map((c) => c.id), Array.from({ length: 8 }, (_, i) => 19 + i));
+  for (const ch of cycle3) {
+    assert.ok(ch.text && ch.quote && ch.reward, `${ch.id} 章叙事与奖励必须完整`);
+    assert.ok(Object.keys(ch.actions || {}).length, `${ch.id} 章必须有互动选择`);
+    assert.ok(Object.keys(ch.kills || {}).length, `${ch.id} 章必须有战斗目标`);
+  }
+  assert.ok(cycle3.some((c) => (c.artifacts || []).includes('echo-5')), '回声心在末段发放');
+  assert.ok(cycle3.some((c) => (c.kills || {}).chorusSovereign), '众声之主作为最终首领');
+  assert.ok(DATA.TITLES.echo, '三周目称号已配置');
+  assert.ok(LIVE.ARTIFACT_SET_BONUS.echo && LIVE.FASHION_SETS.echo, '回声套装已配置');
+  const echoArt = Object.keys(LIVE.ARTIFACTS).filter((k) => k.startsWith('echo-'));
+  assert.equal(echoArt.length, 6, '回声六器齐备');
+  assert.equal(LIVE.FASHIONS.filter((f) => f.set === 'echo').length, 5, '回声时装五部位齐备');
+
+  const maps = DATA.MAPS.filter((m) => m.ngPlus > 3);
+  assert.equal(maps.length, 4);
+  for (const m of maps) {
+    assert.ok(DATA.MONSTERS[m.boss] && DATA.MONSTERS[m.boss].rank === 'boss', `${m.id} 必须有真首领`);
+    assert.ok(L.mapUnlocked({ level: 100, reborn: 10, story: { completed: Object.fromEntries(Array.from({ length: 23 }, (_, i) => [String(i + 1), true])) } }, m.id), `${m.id} 在第 23 章后应已解锁`);
+  }
+  assert.ok(cycle3.every((ch) => ch.title && ch.title.length > 1), '章节标题不得是英文 id');
+  assert.equal(LIVE.STORY_CHAPTERS[17].title, '人类最后的希望');
+  assert.equal(LIVE.STORY_CHAPTERS[25].title, '众声的回答');
+});
+
+test('三周目推进：满转存档逐章完成到第 26 章，storyDone 升到 3 且三件奖励全部到账', () => {
+  const now = ts(2026, 12, 11);
+  const s = hero(now);
+  s.level = DATA.MAX_LEVEL;
+  s.reborn = DATA.MAX_REBORN;
+  s.story.chapter = 19;
+  for (let i = 1; i <= 18; i += 1) s.story.completed[String(i)] = true;
+  s.title = 'hope';
+  s.stats.storyDone = 2;
+  for (let n = 0; n < 8; n += 1) {
+    const st = LO.storyStatus(s);
+    if (st.complete) break;
+    const ch = st.chapter;
+    for (const key of Object.keys(ch.kills || {})) s.story.kills[key] = ch.kills[key];
+    for (const action of ch.actions || []) s.story.actions[action] = true;
+    const res = LO.completeStory(s);
+    assert.equal(res.ok, true, `第 ${ch.id} 章应可完成：${res.reason || ''}`);
+  }
+  assert.equal(LO.storyStatus(s).complete, true);
+  assert.equal(s.story.chapter, 27);
+  assert.equal(s.title, 'echo');
+  assert.equal(s.stats.storyDone, 3);
+  assert.equal(Object.keys(s.artifacts.pieces).filter((k) => k.startsWith('echo-')).length, 6);
+  assert.equal(s.eggs['egg-echo'], true);
+  assert.equal(s.eggs['egg-maybe'], true);
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(s)));
+  assert.equal(migrated.stats.storyDone, 3, '三周目进度随存档保留');
+  assert.equal(migrated.title, 'echo');
 });

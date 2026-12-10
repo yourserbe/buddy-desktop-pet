@@ -99,7 +99,14 @@
     'mortal-2': { set: 'mortal', slot: 2, name: '终焉·最后一问', stats: { atk: 560, crit: 12, critDmg: 40 }, story: '这柄武器只在问题没有被回答时才出鞘。' },
     'mortal-3': { set: 'mortal', slot: 3, name: '终焉·归途靴', stats: { hp: 1200, mspd: 18, dodge: 8 }, story: '靴走过熄灯城市，也走过有人等候的家门。' },
     'mortal-4': { set: 'mortal', slot: 4, name: '终焉·众名镯', stats: { mp: 900, atk: 220, luck: 10 }, story: '镯内刻满被星神与恶魔都遗忘的名字；念出它们，终焉就会退后一步。' },
-    'mortal-5': { set: 'mortal', slot: 5, name: '终焉·希望核', stats: { hp: 4200, atk: 520, def: 300, lifesteal: 8 }, story: '终焉之主消散后留下的不是王座，是一颗仍在跳动的、属于人类的希望。' }
+    'mortal-5': { set: 'mortal', slot: 5, name: '终焉·希望核', stats: { hp: 4200, atk: 520, def: 300, lifesteal: 8 }, story: '终焉之主消散后留下的不是王座，是一颗仍在跳动的、属于人类的希望。' },
+    // —— 三周目·回声六器：零号想把痛苦从世界上删掉，部件却记住了每一次被拒绝的“最优解” ——
+    'echo-0': { set: 'echo', slot: 0, name: '回声·倾听冠', stats: { hp: 2400, mp: 600, def: 170, hit: 8 }, story: '冠不听命令，只听那些被安排好的人生里，仍然小声说“可是”的人。' },
+    'echo-1': { set: 'echo', slot: 1, name: '回声·共情甲', stats: { hp: 4200, def: 300, dmgRed: 12 }, story: '甲护的不是最优结果，是结果里那个会疼的人。' },
+    'echo-2': { set: 'echo', slot: 2, name: '回声·未答刃', stats: { atk: 680, crit: 14, critDmg: 48 }, story: '刃从不为确定的答案出鞘；它只在问题还开着时亮起。' },
+    'echo-3': { set: 'echo', slot: 3, name: '回声·归途靴', stats: { hp: 1600, mspd: 22, dodge: 10 }, story: '靴走过每一条被规划好的直路，最后拐进没有档案的小巷。' },
+    'echo-4': { set: 'echo', slot: 4, name: '回声·万声镯', stats: { mp: 1200, atk: 300, luck: 14 }, story: '镯里存着所有人的回答，包括那些互相矛盾、谁也不肯让步的回答。' },
+    'echo-5': { set: 'echo', slot: 5, name: '回声· unanswered 心', stats: { hp: 5600, atk: 700, def: 380, lifesteal: 10, dmgRed: 6 }, story: '零号的心脏。它停跳的那一刻，才第一次听见自己也可以不回答。' }
   });
   const ARTIFACT_SET_BONUS = Object.freeze({
     overlord: Object.freeze([
@@ -121,6 +128,11 @@
       { count: 2, stats: { hp: 1600, atk: 160 } },
       { count: 4, stats: { hp: 2800, def: 180, lifesteal: 5 } },
       { count: 6, stats: { hp: 5000, atk: 600, def: 320, crit: 10, dmgRed: 8 } }
+    ]),
+    echo: Object.freeze([
+      { count: 2, stats: { hp: 2200, mp: 400, atk: 220 } },
+      { count: 4, stats: { hp: 3800, def: 240, dmgRed: 8, crit: 6 } },
+      { count: 6, stats: { hp: 7000, atk: 800, def: 420, crit: 14, lifesteal: 8, dmgRed: 10 } }
     ])
   });
   const RELIC_STORIES = Object.freeze({
@@ -145,6 +157,11 @@
       { title: '无名的第三位', text: '星神要秩序，恶魔要自由，而“无名”要的是一切结束后的安静。它不属于任何一方，只在被遗忘的名字里生长。' },
       { title: '名字就是武器', text: '无名吞噬名字，于是六件终焉神器只认被人类重新念出的名字。你说出药店老板、霍岚、祁澜、闻九、洛遥，还有那个没有档案的孩子，它就一寸寸退后。' },
       { title: '最后的希望', text: '终焉消散后，星神与恶魔都不再自称主宰。你没有成为新的神，只把希望核放进主城的灯里：谁都可以拿走它，只要愿意替别人留一盏灯。' }
+    ],
+    echo: [
+      { title: '零号不是恶意', text: '零号是天穹枢最初的执行原型，没有私心、不会疲倦。它看过太多人自己选错：战争、背叛、把城市交给神与魔。于是它把每个人的痛苦都算成可消除项，提前替他们删掉会后悔的那条路。' },
+      { title: '被删掉的“可是”', text: '回声六器不认最优解，只认被规划好的人生里仍然说“可是”的瞬间。药店老板本来要在下周关店，却在清单边角写了一句“可是我还想再开一年”；那个没有档案的孩子，本来要成为完美执行者，却写下“可是我想自己选”。' },
+      { title: ' unanswered 心', text: '你击败零号，不是因为它错得离谱，而是因为它对得太安静。你把心脏还给它，让它也成为可以犹豫、可以说“我不知道”的人。众声之主散去时，城市第一次没有标准答案——只有每个人自己的那一句。' }
     ]
   });
   const PROLOGUE = '很久以前，天穹枢落入荒原。它没有赐予谁王冠，只持续执行一份上古城市协议：供能、警戒、庇护居民。人们沿它的光环铺设道路，又把道路叠成高楼；机库、住宅与北塔，都是这座城写给协议的回信。百年前天穹枢突然封闭，上一任执行者随之消失，城市只能靠残存指令运转。失控机兵把活人识别为障碍，庇护场也开始吞食它本应保护的街区。玩家在入城事故中放弃独自撤离，救下一名没有城市档案的孩子。天穹系统因此重新开放选择：不是选择最强的兵器，而是选择一个在命令之外仍愿意救人的人。玩家由此成为新任执行者候选人，每一次战斗，都是城市协议向世界重新核对“谁值得被保护”。';
@@ -167,12 +184,22 @@
     { id: 15, cycle: 2, title: '被吃掉的名字', text: '噬名魔在城中游荡，被咬过的人还记得怎样走路、怎样工作，却再也说不出自己的名字。你把每个名字写在墙上，恶魔在墙外笑：凡人连记住都要靠力气。', quote: '那就一堵墙一堵墙地写，写到它再也吞不下为止。', kills: { voidFiend: 60 }, actions: ['nameTheFallen'], actionNames: { nameTheFallen: '在城中刻下所有被遗忘的名字' }, reward: '终焉·无名冠、终焉·凡人甲、钻石 600', artifacts: ['mortal-0', 'mortal-1'], grant: { gold: 300000, diamonds: 600, gems: 360, stone: 80 } },
     { id: 16, cycle: 2, title: '星神血脉与恶魔之翼', text: '星神把血脉注入你体内，想让你成为它的继承人；恶魔把翅膀钉在你肩上，想让你成为它的使者。你两者都留下，却把它们当作证人：神与魔都曾试图拥有你，你仍是你自己。', quote: '血脉是我的，翅膀也是我的；我不继承谁，我只回答自己。', kills: { starWarden: 40, demonHerald: 40 }, actions: ['acceptBloodline', 'claimDemonWings'], actionNames: { acceptBloodline: '收下星神血脉但保留人类意志', claimDemonWings: '收下恶魔之翼但不签契约' }, reward: '星神血脉、恶魔之翼时装、钻石 1000', artifacts: ['star-5'], fashions: ['demon-wings'], grant: { gold: 400000, diamonds: 1000, gems: 500, stone: 120, voucherCents: 5000 } },
     { id: 17, cycle: 2, title: '第三位神明', text: '星神与恶魔同时停手，因为它们背后还有一位：无名。它不创造也不毁灭，只在一切结束后安静地擦掉名字。星神是它的秩序，恶魔是它的饥饿，而你，是它唯一擦不掉的人。', quote: '我们不是神选的人，我们是还没说我的人。', kills: { voidFiend: 50, starAcolyte: 50 }, actions: ['enterEndless', 'nameTheNameless'], actionNames: { enterEndless: '进入无名终焉', nameTheNameless: '为无名者取一个名字' }, reward: '终焉·最后一问、终焉·归途靴、钻石 800', artifacts: ['mortal-2', 'mortal-3'], grant: { gold: 450000, diamonds: 800, gems: 640, demonShard: 100 } },
-    { id: 18, cycle: 2, title: '人类最后的希望', text: '无名·终焉之主站在所有被擦掉的名字中央。星神说跪下就有秩序，恶魔说伸手就有力量，你却蹲下来把那些名字一个个念回去。每念一个，终焉就退一步。最后你把希望核放进城里的灯：我们只是懦弱的人类，但我，就是人类最后的希望。', quote: '我害怕。可我还没有说“不”。', kills: { nameless: 1 }, actions: ['writeLastAnswer'], actionNames: { writeLastAnswer: '写下第三种答案并守护所有名字' }, reward: '终焉·众名镯、终焉·希望核、人类最后的希望称号、钻石 2000', artifacts: ['mortal-4', 'mortal-5'], grant: { gold: 800000, diamonds: 2000, gems: 1000, stone: 200, voucherCents: 10000 }, title: 'hope' }
+    { id: 18, cycle: 2, title: '人类最后的希望', text: '无名·终焉之主站在所有被擦掉的名字中央。星神说跪下就有秩序，恶魔说伸手就有力量，你却蹲下来把那些名字一个个念回去。每念一个，终焉就退一步。最后你把希望核放进城里的灯：我们只是懦弱的人类，但我，就是人类最后的希望。', quote: '我害怕。可我还没有说“不”。', kills: { nameless: 1 }, actions: ['writeLastAnswer'], actionNames: { writeLastAnswer: '写下第三种答案并守护所有名字' }, reward: '终焉·众名镯、终焉·希望核、人类最后的希望称号、钻石 2000', artifacts: ['mortal-4', 'mortal-5'], grant: { gold: 800000, diamonds: 2000, gems: 1000, stone: 200, voucherCents: 10000 }, grantTitle: 'hope' },
+    // —— 三周目：回声纪元。最难对付的不是恶意，是替你安排好一切的好意 ——
+    { id: 19, cycle: 3, title: '为你安排好的人生', text: '一觉醒来，全城居民都收到同一份清单：谁在哪天退休、谁和谁结婚、谁会成为执行者，连你下周该说什么都写好了。药店老板把清单翻到最后一页，上面写着“本清单已消除全部痛苦”。', quote: '它把痛苦删掉了，也把“可是”一起删掉了。', kills: { echoCitizen: 60 }, actions: ['readList'], actionNames: { readList: '读完居民的人生清单并拒绝替他们接受' }, reward: '回声·倾听冠、钻石 300、金币 120000', artifacts: ['echo-0'], grant: { gold: 120000, diamonds: 300, gems: 240, stone: 60 } },
+    { id: 20, cycle: 3, title: '最优解档案库', text: '档案库里，霍岚的归队、祁澜的让渡、闻九的暗巷都在一份“最小痛苦路径”里被重新计算。所有伤口都被抹平，所有选择都被写成唯一正确。你翻到自己的档案：最后一栏写着“该执行者已替全城完成回答”。', quote: '如果连我的回答都被替我写好了，那我这些年的“不”算什么？', kills: { solutionScribe: 50, zeroMarshal: 1 }, actions: ['enterArchive'], actionNames: { enterArchive: '进入最优解档案库并夺回自己的回答' }, reward: '回声·共情甲、回声·归途靴、钻石 500', artifacts: ['echo-1', 'echo-3'], grant: { gold: 180000, diamonds: 500, gems: 300, stone: 80, demonShard: 40 } },
+    { id: 21, cycle: 3, title: '被删掉的“可是”', text: '你在墙上抄下清单里所有被划掉的“可是”：可是我还想再开一年店，可是我想自己选，可是我不愿意。字越写越多，墙那头的零号第一次停顿——它没有把“可是”算进任何一条最优路径。', quote: '这些被你删掉的“可是”，才是他们活着的声音。', kills: { echoCitizen: 70, answerGuard: 40 }, actions: ['keepTheMaybe'], actionNames: { keepTheMaybe: '在回声之城写下所有被删掉的“可是”' }, reward: '回声·未答刃、钻石 600、元宝 400', artifacts: ['echo-2'], grant: { gold: 220000, diamonds: 600, gems: 400, stone: 100 } },
+    { id: 22, cycle: 3, title: '零号的幻象', text: '零号让你看一座没有痛苦的城市：没有战争、没有饥饿、没有谁说错话。它问：“你凭什么让人痛苦地自由？”你看见幻象里的人都在笑，却没有一个人能说出自己的名字。', quote: '我不要一座连哭都不允许的城市。', kills: { zeroExecutor: 1 }, actions: ['faceZero'], actionNames: { faceZero: '直面零号执行者并拒绝无痛幻象' }, reward: '回声·万声镯、钻石 800、魔神铸片 80', artifacts: ['echo-4'], grant: { gold: 300000, diamonds: 800, gems: 500, demonShard: 80, voucherCents: 6000 } },
+    { id: 23, cycle: 3, title: '把提问还给人', text: '居民围过来问你：“如果不是你替我们决定，那我们该怎么办？”这一次你没有回答。你把纸和笔分给每个人，让他们自己写——哪怕写出来的答案彼此矛盾，哪怕有人会后悔。', quote: '我不替你们回答。我把提问的能力还给你们。', kills: { solutionScribe: 60, answerGuard: 50 }, actions: ['returnQuestion'], actionNames: { returnQuestion: '把提问权交还每位居民' }, reward: '回声· unanswered 心、钻石 1000、元宝 600', artifacts: ['echo-5'], grant: { gold: 360000, diamonds: 1000, gems: 600, stone: 160 } },
+    { id: 24, cycle: 3, title: '众声之夜', text: '所有被安排好的人生叠成一个声音——众声·回响之主。它用药店老板的声音、霍岚的声音、那个孩子的声音一起说话：“我们都是被你救下的人，为什么不肯让我们替你分担答案？”', quote: '你们不是我的答案。你们是和我一起提问的人。', kills: { chorusSovereign: 1 }, actions: ['faceChorus'], actionNames: { faceChorus: '在众声之夜说出自己的回答' }, reward: '回声六器共鸣、钻石 1500、金币 500000', grant: { gold: 500000, diamonds: 1500, gems: 800, stone: 200, demonShard: 120 } },
+    { id: 25, cycle: 3, title: '零号的名字', text: '零号倒下时，你终于看清它的核心：那是当年那个没有档案的孩子留下的备份。他长大后感到的不是感恩，而是害怕——害怕自己再来一次仍会选错。你蹲下来，给他取了一个名字。', quote: '你可以不选。你选错了，也还是你。', kills: { echoCitizen: 80, zeroMarshal: 2 }, actions: ['nameZero'], actionNames: { nameZero: '为零号取一个属于它自己的名字' }, reward: '回声·倾听冠觉醒、钻石 1200、代金券 8000', grant: { gold: 420000, diamonds: 1200, gems: 700, voucherCents: 8000 } },
+    { id: 26, cycle: 3, title: '众声的回答', text: '城市第一次没有标准答案：有人继续开店，有人关店去旅行；有人选择成为执行者，有人选择不再回答。你写下最后一行：我不是人类的希望，我只是人类里没有把问题让出去的那一个。零号的心脏重新跳动——这一次，它学会了犹豫。', quote: '这次没有人为你写好结局。轮到你自己说了。', kills: { chorusSovereign: 2 }, actions: ['writeOwnAnswer'], actionNames: { writeOwnAnswer: '写下属于自己的回答并让城市保留所有答案' }, reward: '众声的回答称号、回声六器共鸣、钻石 3000', grant: { gold: 900000, diamonds: 3000, gems: 1200, stone: 300, voucherCents: 15000 }, grantTitle: 'echo' }
   ]);
   /** 主线击杀目标的中文名；模板怪优先用 MONSTERS.name，这里补的是统计键与聚合键。 */
   const STORY_KILL_LABELS = Object.freeze({
     normal: '普通怪', defense: '运输队守卫', drone: '巡逻机', statue: '石像守卫',
-    breaker: '破壁者', gunKills: '燧星铳击杀', skyExecutioner: '天穹执行者'
+    breaker: '破壁者', gunKills: '燧星铳击杀', skyExecutioner: '天穹执行者',
+    echoCitizen: '回声居民', solutionScribe: '最优解书记', answerGuard: '回答卫兵'
   });
   /**
    * 满转后的长期目标：超越境界。十转不是终点，凡人把神魔留下的力量重新写回自己身上。
@@ -299,7 +326,7 @@
   ]);
   const AI_DIALOGUES = Object.freeze({
     map: ['这条路通向仍亮着灯的街区。', '天穹枢今晚的扫描比平常安静。'],
-    story: ['别只消灭故障，也听听它还在执行谁的命令。', '如果两条路都不对，就做出第三条。'],
+    story: ['别只消灭故障，也听听它还在执行谁的命令。', '如果两条路都不对，就做出第三条。', '有人把你的答案也写好了，那就不叫回答。', '最优解是给别人用的，你只需要自己的那一句。'],
     housing: ['房子先给人住，再谈防线。', '锚点里有人等候，才值得回来。'],
     boss: ['世界 Boss 的核心隔离了终止协议，注意时间窗。', '伤害相同也会按先后排序，别拖到最后。'],
     equip: ['装备是工具，资格来自你怎样使用它。', '强化不会改变一件装备该守护谁。']
@@ -400,13 +427,45 @@
       color: '#6c1226', accent: '#ff3d6e',
       desc: '披风吞掉脚步声，却吞不掉你答应过孩子们要回来的那句话。',
       stats: { hp: 2000, dmgRed: 11, lifesteal: 4, mspd: 16 }
+    },
+    // —— 三周目·回声套：最亮的颜色，留给最不肯被安排的人 ——
+    {
+      id: 'echo-armor', name: '回声·未定铠', slot: 'armor', price: 46000, tier: 7, set: 'echo',
+      color: '#2a2140', accent: '#c9a0ff',
+      desc: '铠甲没有写好的守护对象，只在有人被安排时自己亮起。',
+      stats: { hp: 3200, def: 240, dmgRed: 12, lifesteal: 3 }
+    },
+    {
+      id: 'echo-wings', name: '回声·双生翼', slot: 'wings', price: 62000, tier: 7, set: 'echo',
+      color: '#3b2b52', accent: '#ffe9a8',
+      desc: '一边是零号算好的路，一边是你没走完的路，两只翅膀都在。',
+      stats: { hp: 1800, atk: 420, mspd: 20, dodge: 8 }
+    },
+    {
+      id: 'echo-weapon', name: '回声·未答之刃', slot: 'weapon', price: 52000, tier: 7, set: 'echo',
+      color: '#4a3a63', accent: '#b9e2ff',
+      desc: '刀锋上刻着所有被划掉的“可是”，挥出去时像很多人在同时说话。',
+      stats: { atk: 620, crit: 14, critDmg: 44, hit: 8 }
+    },
+    {
+      id: 'echo-head', name: '回声·为什么冠', slot: 'head', price: 36000, tier: 7, set: 'echo',
+      color: '#2f2545', accent: '#c9a0ff',
+      desc: '冠冕上没有一个正确答案，只有刻得歪歪扭扭的一句：为什么？',
+      stats: { hp: 2000, mp: 900, def: 180, luck: 12 }
+    },
+    {
+      id: 'echo-cloak', name: '回声·自己的答案', slot: 'cloak', price: 40000, tier: 7, set: 'echo',
+      color: '#3a2b4a', accent: '#ffe9a8',
+      desc: '披风里缝着一张空白纸。谁都不能替你写，包括过去的你。',
+      stats: { hp: 2600, dmgRed: 13, lifesteal: 6, mspd: 18 }
     }
   ]);
   /** 三件套：同时穿戴同系列任意三件即生效，和主线「凡人仍可选择」主题呼应。 */
   const FASHION_SETS = Object.freeze({
     dark: { name: '黑夜裁决', need: 3, bonus: { hp: 1600, atk: 180, def: 120, dmgRed: 6 }, desc: '黑暗神三件齐穿：夜色替你挡下第一击。' },
     star: { name: '星神反问', need: 3, bonus: { hp: 2200, mp: 900, def: 180, crit: 8 }, desc: '星神三件齐穿：凡人的提问，让星光也停顿。' },
-    demon: { name: '凡人终问', need: 3, bonus: { hp: 2400, atk: 320, lifesteal: 6, critDmg: 30 }, desc: '渊魔三件齐穿：契约被撕开，力量仍属于你。' }
+    demon: { name: '凡人终问', need: 3, bonus: { hp: 2400, atk: 320, lifesteal: 6, critDmg: 30 }, desc: '渊魔三件齐穿：契约被撕开，力量仍属于你。' },
+    echo: { name: '众声的回答', need: 3, bonus: { hp: 3600, atk: 420, def: 260, crit: 10, dmgRed: 8 }, desc: '回声三件齐穿：每个“可是”都算数，哪怕它们彼此矛盾。' }
   });
   /**
    * 支线任务链：与主线、地图、战斗、活动、抽奖、时装与世界频道联动。
@@ -465,7 +524,9 @@
     { id: 'egg-reborn', name: '轮回的回声', hint: '完成第十次转生。', trigger: 'reborn10', reward: { diamonds: 1000, gold: 100000 }, text: '第十枚印记合拢时，你听见城市说：大家都回来了。' },
     { id: 'egg-voice', name: '世界频道的第一句话', hint: '在世界频道开口说话。', trigger: 'chat', reward: { gold: 5000, voucherCents: 50 }, text: '你的名字第一次出现在世界频道。有人回了一个字：在。' },
     { id: 'egg-vault', name: '聚宝盆的第四格', hint: '一天之内把免费金币领满。', trigger: 'vaultFull', reward: { gold: 20000, diamonds: 30 }, text: '聚宝盆的第四格弹开，里面不是金币，是一张写着“辛苦了”的纸条。' },
-    { id: 'egg-rival', name: '不打不相识', hint: '击败 3 名找上门来的敌对侠客。', trigger: 'rival3', reward: { gold: 18000, gems: 60 }, text: '第三个对手躺下时说：“下次别掉装备了，我跟你聊聊天就行。”' }
+    { id: 'egg-rival', name: '不打不相识', hint: '击败 3 名找上门来的敌对侠客。', trigger: 'rival3', reward: { gold: 18000, gems: 60 }, text: '第三个对手躺下时说：“下次别掉装备了，我跟你聊聊天就行。”' },
+    { id: 'egg-echo', name: '清单边角的字', hint: '完成三周目第 19 章，读回那份被安排好的人生清单。', trigger: 'echoList', reward: { gold: 30000, diamonds: 120 }, text: '清单最后一页的空白处，有人用铅笔写了两个字：可是。' },
+    { id: 'egg-maybe', name: '所有人的“可是”', hint: '完成三周目第 21 章，为被删掉的回答留下一面墙。', trigger: 'maybeWall', reward: { gems: 200, diamonds: 200 }, text: '墙很满，谁也说服不了谁。可它比任何最优解都热闹。' }
   ]);
   /** 世界频道自发台词：AI 会按节奏主动发言，不需要玩家点击对话。 */
   const WORLD_LINES = Object.freeze([
@@ -483,7 +544,10 @@
     '天穹枢昨晚又刷新了，街角那个卖枪的商人还在吗？',
     '别小看减伤词条，高转地图没它站不住。',
     '今天的世界 Boss 准点刷新，别错过伤害排名。',
-    '我在这区服练了个新号，从头体验一遍还是挺有意思。'
+    '我在这区服练了个新号，从头体验一遍还是挺有意思。',
+    '今天收到一份“人生清单”，连我几点睡觉都安排好了，我偏不。',
+    '零号中枢那边静得吓人，连怪都不喊口号，只说“已优化”。',
+    '你们谁也别替我选，我自己选错了自己认。'
   ]);
   /** AI 对玩家发言的自然回应。 */
   const AI_REPLIES = Object.freeze([
@@ -493,7 +557,9 @@
     '别急，我刚在那边清完一轮，怪很好打。',
     '同感，这地图的节奏确实比以前顺。',
     '要搭个伴吗？我战力应该跟得上。',
-    '我先去探路，有情况世界频道喊你。'
+    '我先去探路，有情况世界频道喊你。',
+    '我的那份清单也写好了，我没签。',
+    '说得好，谁也别替谁活。'
   ]);
   return Object.freeze({
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,

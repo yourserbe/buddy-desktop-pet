@@ -1,15 +1,15 @@
 {
-  "versionCode": 17,
-  "versionName": "2.3.1",
-  "apkName": "JinHuoJiYuan-2.3.1-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.3.1-release.apk",
+  "versionCode": 18,
+  "versionName": "2.4.0",
+  "apkName": "JinHuoJiYuan-2.4.0-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.0-release.apk",
   "sha256": "4aaa122af74887ee202ac0b5c314daabb7f66ebc270ed56acee960e5bba1ae0f",
   "size": 2187408,
-  "publishedAt": "2026-12-10",
+  "publishedAt": "2026-12-11",
   "notes": [
-    "修复主线追踪卡重复点击导致地图反复重载、角色被传回起点，看起来像画面卡住",
-    "已在目标地图时不再重载，挂机击杀可正常推进",
-    "追踪卡文案改为准确提示，帧循环加异常保护避免永久冻结",
-    "同步桌面端 v5.6.1"
+    "三周目「回声纪元」：8 章主线、4 张新地图、零号执行者与最终首领众声·回响之主",
+    "新增回声六器、回声五件时装与「众声的回答」称号，完成三周目解锁 storyDone 3",
+    "修复第 18 章章节标题被称号 id 覆盖的历史问题，二周目三周目标题正确显示",
+    "同步桌面端 v5.7.0"
   ]
 }

@@ -1787,9 +1787,15 @@
       answerSignal: { x: 700, y: 285 }, refuseAscension: { x: 700, y: 285 },
       nameTheFallen: { x: 700, y: 285 }, acceptBloodline: { x: 700, y: 285 },
       claimDemonWings: { x: 700, y: 285 }, nameTheNameless: { x: 700, y: 285 },
-      writeLastAnswer: { x: 700, y: 285 }
+      writeLastAnswer: { x: 700, y: 285 },
+      readList: { x: 700, y: 285 }, keepTheMaybe: { x: 700, y: 285 },
+      returnQuestion: { x: 700, y: 285 }, nameZero: { x: 700, y: 285 },
+      writeOwnAnswer: { x: 700, y: 285 }
     });
-    const STORY_MAP_ACTIONS = Object.freeze({ enterStarcourt: 'starcourt', enterAbyssgate: 'abyssgate', enterEndless: 'endless' });
+    const STORY_MAP_ACTIONS = Object.freeze({
+      enterStarcourt: 'starcourt', enterAbyssgate: 'abyssgate', enterEndless: 'endless',
+      enterArchive: 'archive', faceZero: 'zerocore', faceChorus: 'chorus'
+    });
 
     function storyAction(action) {
       const save = getSave(); if (!save || !LO) return { ok: false, reason: '主线尚未就绪' };
@@ -1826,7 +1832,14 @@
       const p = W.player; return spawnMonster(key, Math.min(W.w - 100, p.x + 280), Math.max(100, p.y - 80), { isBoss: true, story: true, event: true, trial: true });
     }
 
-    const STORY_CHAPTER_MAPS = Object.freeze({ 1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal', 6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core', 11: 'village', 12: 'starcourt', 13: 'starcourt', 14: 'abyssgate', 15: 'abyssgate', 16: 'starcourt', 17: 'endless', 18: 'endless' });
+    const STORY_CHAPTER_MAPS = Object.freeze({
+      1: 'village', 2: 'story:hangar', 3: 'story:hangar', 4: 'swamp', 5: 'story:seal',
+      6: 'story:house', 7: 'canyon', 8: 'abyss', 9: 'story:north', 10: 'story:core',
+      11: 'village', 12: 'starcourt', 13: 'starcourt', 14: 'abyssgate', 15: 'abyssgate',
+      16: 'starcourt', 17: 'endless', 18: 'endless',
+      19: 'echoes', 20: 'archive', 21: 'echoes', 22: 'zerocore',
+      23: 'archive', 24: 'chorus', 25: 'zerocore', 26: 'chorus'
+    });
 
     /** 当前章节是否已在目标战斗地图；供追踪卡给出准确提示，避免误导连点。 */
     function atStoryBattleMap(chapterId) {

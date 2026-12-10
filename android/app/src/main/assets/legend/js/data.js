@@ -201,6 +201,10 @@
     starDecree: Object.freeze({ id: 'starDecree', name: '星神敕令', cd: 8, windup: 2.2, radius: 150, power: 1.7, color: '#b9e2ff' }),
     demonPact: Object.freeze({ id: 'demonPact', name: '渊魔契约', cd: 7.5, windup: 1.8, radius: 125, power: 1.6, color: '#ff3d6e' }),
     nameErasure: Object.freeze({ id: 'nameErasure', name: '抹名·终焉', cd: 9, windup: 2.2, radius: 165, power: 1.9, color: '#e8e5d8' }),
+    // —— 三周目：零号执行者与「最优解」的具象化技能 ——
+    echoDecree: Object.freeze({ id: 'echoDecree', name: '回声敕令', cd: 8.5, windup: 2.1, radius: 155, power: 1.8, color: '#c9a0ff' }),
+    optimumCut: Object.freeze({ id: 'optimumCut', name: '最优解裁剪', cd: 6.8, windup: 1.6, radius: 118, power: 1.65, color: '#8ab4ff' }),
+    chorusWail: Object.freeze({ id: 'chorusWail', name: '众声哀鸣', cd: 9.5, windup: 2.2, radius: 178, power: 2, color: '#ffe9a8' }),
     titanFall: Object.freeze({ id: 'titanFall', name: '吞光坠界', cd: 6, windup: 2.2, radius: 150, power: 1.75, color: '#d14f91' }),
     generalCleave: Object.freeze({ id: 'generalCleave', name: '王城断军斩', cd: 7.2, windup: 1.8, radius: 118, power: 1.5, color: '#ffd166' }),
     emberLunge: Object.freeze({ id: 'emberLunge', name: '烈焰扑咬', cd: 7, windup: 1.2, radius: 78, power: 1.15, color: '#ff8a5c' }),
@@ -302,6 +306,11 @@
     Object.freeze({ id: 'starcourt', name: '星神观星台·二周目', minLv: 130, maxLv: 999, theme: 'star', mobs: ['starAcolyte', 'starWarden'], boss: 'starGodEcho', bossRespawn: 450, needReborn: 10, needStory: 10, ngPlus: 1, desc: '二周目：星神在这里宣读新秩序，每个名字后面都跟着一个被批准的结局。' }),
     Object.freeze({ id: 'abyssgate', name: '渊魔裂隙·二周目', minLv: 135, maxLv: 999, theme: 'abyss', mobs: ['demonHerald', 'voidFiend'], boss: 'demonSovereign', bossRespawn: 470, needReborn: 10, needStory: 10, ngPlus: 2, desc: '二周目：恶魔说只要交出名字就能得到力量，裂隙里堆满了没有名字的人。' }),
     Object.freeze({ id: 'endless', name: '无名终焉·二周目', minLv: 150, maxLv: 999, theme: 'void', mobs: ['voidFiend', 'starWarden'], boss: 'nameless', bossRespawn: 520, needReborn: 10, needStory: 14, ngPlus: 3, desc: '二周目终局：星神与恶魔都被它吞下，只剩一个把名字擦掉的安静。' }),
+    // —— 三周目：主线第 18 章完成后开启，回声 / 最优解 / 众声四段战场 ——
+    Object.freeze({ id: 'echoes', name: '回声之城·三周目', minLv: 170, maxLv: 999, theme: 'star', mobs: ['echoCitizen', 'solutionScribe'], boss: 'zeroMarshal', bossRespawn: 560, needReborn: 10, needStory: 18, ngPlus: 4, desc: '三周目：每个居民都收到一份为你安排好的人生清单，连拒绝都被写成了选项。' }),
+    Object.freeze({ id: 'archive', name: '最优解档案库·三周目', minLv: 175, maxLv: 999, theme: 'time', mobs: ['solutionScribe', 'answerGuard'], boss: 'zeroMarshal', bossRespawn: 580, needReborn: 10, needStory: 18, ngPlus: 5, desc: '三周目：零号把所有痛苦都计算成可消除项，也把每一次“不”从档案中删掉。' }),
+    Object.freeze({ id: 'zerocore', name: '零号中枢·三周目', minLv: 180, maxLv: 999, theme: 'void', mobs: ['answerGuard', 'echoCitizen'], boss: 'zeroExecutor', bossRespawn: 600, needReborn: 10, needStory: 20, ngPlus: 6, desc: '三周目：没有私心的执行者在此推演一切，它唯一的错误是不允许你犯错。' }),
+    Object.freeze({ id: 'chorus', name: '众声终局·三周目', minLv: 190, maxLv: 999, theme: 'throne', mobs: ['answerGuard', 'solutionScribe'], boss: 'chorusSovereign', bossRespawn: 640, needReborn: 10, needStory: 23, ngPlus: 7, desc: '三周目终局：所有被安排好的人生叠成一个声音，它问你凭什么让别人痛苦地自由。' }),
     Object.freeze({ id: 'citadel', name: '赤霄王城', minLv: 60, maxLv: 999, theme: 'citadel', mobs: [], boss: null, bossRespawn: 0, needReborn: 1, siege: true, desc: '攻城战专用地图：破门、斩将、夺旗、守城。' })
   ]);
   const MAP_BY_ID = Object.freeze(Object.fromEntries(MAPS.map((m) => [m.id, m])));
@@ -351,6 +360,13 @@
     voidFiend: Object.freeze({ name: '噬名魔', lv: 138, rank: 'normal', shape: 'demon', color: '#7a1f3a', size: 1.3, hpMul: 2, atkMul: 1.45, skills: Object.freeze(['demonShock']) }),
     demonSovereign: Object.freeze({ name: '渊狱君王', lv: 152, rank: 'boss', shape: 'demon', color: '#ff3d6e', size: 2.8, hpMul: 9, atkMul: 2, defMul: 1.9, expMul: 22, skills: Object.freeze(['demonPact', 'abyssCrash']) }),
     nameless: Object.freeze({ name: '无名·终焉之主', lv: 160, rank: 'boss', shape: 'caster', color: '#e8e5d8', size: 3.1, hpMul: 12, atkMul: 2.1, defMul: 2, expMul: 30, skills: Object.freeze(['nameErasure', 'starDecree', 'abyssCrash']) }),
+    // —— 三周目：回声纪元 / 零号执行者 / 众声之主 ——
+    echoCitizen: Object.freeze({ name: '回声居民', lv: 165, rank: 'normal', shape: 'caster', color: '#c9a0ff', size: 1.15, hpMul: 1.7, atkMul: 1.5, range: 200, skills: Object.freeze(['optimumCut']) }),
+    solutionScribe: Object.freeze({ name: '最优解书记', lv: 170, rank: 'normal', shape: 'caster', color: '#8ab4ff', size: 1.2, hpMul: 1.8, atkMul: 1.5, range: 220, skills: Object.freeze(['optimumCut']) }),
+    answerGuard: Object.freeze({ name: '回答卫兵', lv: 175, rank: 'normal', shape: 'golem', color: '#ffe9a8', size: 1.4, hpMul: 2.1, atkMul: 1.45, defMul: 1.7, skills: Object.freeze(['optimumCut']) }),
+    zeroMarshal: Object.freeze({ name: '零号执法官', lv: 178, rank: 'boss', shape: 'golem', color: '#d6b56d', size: 2.5, hpMul: 8.8, atkMul: 1.95, defMul: 1.9, expMul: 24, skills: Object.freeze(['optimumCut', 'skyRift']) }),
+    zeroExecutor: Object.freeze({ name: '零号执行者', lv: 185, rank: 'boss', shape: 'caster', color: '#e8e5d8', size: 2.9, hpMul: 10.5, atkMul: 2.15, defMul: 2.05, expMul: 28, skills: Object.freeze(['echoDecree', 'nameErasure', 'optimumCut']) }),
+    chorusSovereign: Object.freeze({ name: '众声·回响之主', lv: 195, rank: 'boss', shape: 'caster', color: '#ffe9a8', size: 3.3, hpMul: 14, atkMul: 2.25, defMul: 2.15, expMul: 36, skills: Object.freeze(['chorusWail', 'echoDecree', 'nameErasure']) }),
     // —— 攻城战专用守军 ——
     sguard: Object.freeze({ name: '城门守卫', lv: 70, rank: 'normal', shape: 'undead', color: '#d6b56d', size: 1.1, hpMul: 1.6, atkMul: 1.2, skills: Object.freeze(['guardCharge']) }),
     sgeneral: Object.freeze({ name: '守城将军', lv: 80, rank: 'boss', shape: 'demon', color: '#ffd166', size: 2.1, hpMul: 4.5, atkMul: 1.5, defMul: 1.6, expMul: 6, skills: Object.freeze(['generalCleave']) }),
@@ -431,7 +447,8 @@
     reborn: Object.freeze({ id: 'reborn', name: '轮回行者', bonus: { atk: 60, hp: 1200 }, need: { reborn: 1 }, desc: '完成一次转生。' }),
     lord: Object.freeze({ id: 'lord', name: '王城霸主', bonus: { atk: 120, def: 80, hp: 3000, crit: 5 }, need: { siegeWins: 1 }, desc: '攻占赤霄王城。' }),
     covenant: Object.freeze({ id: 'covenant', name: '协约守望者', bonus: { hp: 1800, def: 100 }, need: { storyDone: 1 }, desc: '完成十章主线，把六份权限拆回各区。' }),
-    hope: Object.freeze({ id: 'hope', name: '人类最后的希望', bonus: { hp: 4200, atk: 520, def: 260, crit: 8, dmgRed: 6 }, need: { storyDone: 2 }, desc: '完成二周目：星神与恶魔之外，你替人类写下了第三种答案。' })
+    hope: Object.freeze({ id: 'hope', name: '人类最后的希望', bonus: { hp: 4200, atk: 520, def: 260, crit: 8, dmgRed: 6 }, need: { storyDone: 2 }, desc: '完成二周目：星神与恶魔之外，你替人类写下了第三种答案。' }),
+    echo: Object.freeze({ id: 'echo', name: '众声的回答', bonus: { hp: 6800, atk: 780, def: 420, crit: 10, dmgRed: 9, lifesteal: 4 }, need: { storyDone: 3 }, desc: '完成三周目：连“最优解”也不替你回答，因为每个人都要说出自己的那一句。' })
   });
 
   /** 成就：达成后一次性发放元宝。 */
