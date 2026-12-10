@@ -291,7 +291,7 @@
         ? `<div class="relic-stage"><div><h3>二周目 · 人类最后的回答</h3><p>${esc(LIVE.STORY_CHAPTERS[LIVE.STORY_CHAPTERS.length - 1].text)}</p><p>星神与恶魔都不再自称主宰。剩下的，是有人愿意替别人留一盏灯。</p></div>${icon('artifact')}</div>`
         : (() => {
           const ch = status.chapter;
-          const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${esc((DATA.MONSTERS[key] || {}).name || key)}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
+          const kills = Object.entries(status.kills).map(([key, p]) => `<div class="row"><span>${esc((DATA.MONSTERS[key] || {}).name || LIVE.STORY_KILL_LABELS[key] || key)}</span><b>${Math.min(p.value, p.target)}/${p.target}</b></div>`).join('');
           const actions = Object.entries(status.actions).map(([key, done]) => `<div class="row"><span>${esc(ch.actionNames[key] || key)}</span>${done ? '<b class="tag ok">已完成</b>' : key === 'saviorRevive' ? '<span class="tag warn">需真实战斗复活</span>' : key === 'enterHome' ? '<button class="btn small" data-open="housing">前往住宅</button>' : `<button class="btn small" data-act="live-story-action" data-arg="${key}">执行</button>`}</div>`).join('');
           const cycle = ch.cycle === 2 ? '二周目 · 星神与终焉' : '一周目 · 天穹协议';
           return `<div class="story-progress">${cycle} · ${ch.id}/${LIVE.STORY_CHAPTERS.length} · ${s.reborn} 转</div><article class="story-chapter"><p class="eyebrow">${ch.cycle === 2 ? 'MORTAL ANSWER' : 'ORIGINAL CITY PROTOCOL'}</p><h3>第 ${ch.id} 章 · ${ch.title}</h3><p>${esc(ch.text)}</p><blockquote>${esc(ch.quote)}</blockquote><div class="grid-2"><div class="card"><h3 class="sec-title">战斗目标</h3>${kills || '<p class="muted">无普通击杀目标</p>'}${ch.reborn ? `<div class="row"><span>转生要求</span><b>${s.reborn}/${ch.reborn}</b></div>` : ''}<button class="btn" data-act="live-story-go">前往当前战斗目标</button></div><div class="card"><h3 class="sec-title">选择与行动</h3>${actions || '<p class="muted">完成战斗目标即可继续</p>'}</div></div><div class="card"><h3 class="sec-title">章节奖励</h3><p>${esc(ch.reward)}</p></div><div class="panel-actions"><button class="btn primary" data-act="live-story-complete"${status.done ? '' : ' disabled'}>${status.done ? '完成本章并领取奖励' : '章节目标尚未全部完成'}</button></div></article>`;
@@ -437,6 +437,7 @@
         case 'live-story-action': res = ctx.world.storyAction ? ctx.world.storyAction(arg) : LO.storyAction(s, arg); result(res, '章节选择已记录'); return true;
         case 'live-story-go': res = ctx.world.goStoryTarget(); if (res.ok) ctx.closeAll(); result(res); return true;
         case 'live-story-complete': result(LO.completeStory(s), (r) => `第 ${r.chapter} 章完成，奖励已发放`); return true;
+        case 'live-ascend': result(LO.doAscend(s, { pay: arg, now: now() }), (r) => `超越第 ${r.rank} 境「${r.config.name}」突破成功：主属性 ×${r.config.statMul.toFixed(2)}`); return true;
         case 'live-buy-gun': if (s.gun.owned) { ctx.toast('燧星铳已在背包或装备栏'); ctx.render(); return true; } result(LO.buyGun(s), '燧星铳已入背包，可装备后真实射击'); return true;
         case 'live-pull-sword': result(LO.pullStoneSword(s), '拔剑成功；本次角色不可重复获得'); return true;
         case 'live-equip-open': state.equipSlot = arg; ctx.open('equipDetail'); return true;

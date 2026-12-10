@@ -318,7 +318,7 @@ test('贪吃蛇：零充值、零联网、零付费入口与本地存档', () =>
   assert.match(js, /window\.localStorage/, '存档只落本地');
   assert.match(js, /window\.__buddySnakeBattle/, 'QA 钩子');
   assert.match(js, /VERSION\s*=\s*'3\.6\.0'/);
-  assert.equal(pkg.version, '5.5.0');
+  assert.equal(pkg.version, '5.6.0');
   assert.ok(!/addCoins|grantCoins|rechargeCoins|setCoins/.test(engine), '金币唯一来源是排名奖励');
   assert.match(engine, /export function rankReward/);
   assert.match(engine, /export function applyMatch/);

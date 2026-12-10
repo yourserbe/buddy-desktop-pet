@@ -169,6 +169,41 @@
     { id: 17, cycle: 2, title: '第三位神明', text: '星神与恶魔同时停手，因为它们背后还有一位：无名。它不创造也不毁灭，只在一切结束后安静地擦掉名字。星神是它的秩序，恶魔是它的饥饿，而你，是它唯一擦不掉的人。', quote: '我们不是神选的人，我们是还没说我的人。', kills: { voidFiend: 50, starAcolyte: 50 }, actions: ['enterEndless', 'nameTheNameless'], actionNames: { enterEndless: '进入无名终焉', nameTheNameless: '为无名者取一个名字' }, reward: '终焉·最后一问、终焉·归途靴、钻石 800', artifacts: ['mortal-2', 'mortal-3'], grant: { gold: 450000, diamonds: 800, gems: 640, demonShard: 100 } },
     { id: 18, cycle: 2, title: '人类最后的希望', text: '无名·终焉之主站在所有被擦掉的名字中央。星神说跪下就有秩序，恶魔说伸手就有力量，你却蹲下来把那些名字一个个念回去。每念一个，终焉就退一步。最后你把希望核放进城里的灯：我们只是懦弱的人类，但我，就是人类最后的希望。', quote: '我害怕。可我还没有说“不”。', kills: { nameless: 1 }, actions: ['writeLastAnswer'], actionNames: { writeLastAnswer: '写下第三种答案并守护所有名字' }, reward: '终焉·众名镯、终焉·希望核、人类最后的希望称号、钻石 2000', artifacts: ['mortal-4', 'mortal-5'], grant: { gold: 800000, diamonds: 2000, gems: 1000, stone: 200, voucherCents: 10000 }, title: 'hope' }
   ]);
+  /** 主线击杀目标的中文名；模板怪优先用 MONSTERS.name，这里补的是统计键与聚合键。 */
+  const STORY_KILL_LABELS = Object.freeze({
+    normal: '普通怪', defense: '运输队守卫', drone: '巡逻机', statue: '石像守卫',
+    breaker: '破壁者', gunKills: '燧星铳击杀', skyExecutioner: '天穹执行者'
+  });
+  /**
+   * 满转后的长期目标：超越境界。十转不是终点，凡人把神魔留下的力量重新写回自己身上。
+   * 每境同时提高主属性与技能倍率；魔神铸片与钻石二选一，避免只靠氪或只靠重复刷。
+   */
+  const ASCENSION_RANKS = Object.freeze(Array.from({ length: 10 }, (_, i) => {
+    const rank = i + 1;
+    return Object.freeze({
+      rank,
+      name: ['破界', '问星', '踏渊', '承夜', '逆命', '照野', '无名', '归墟', '薪火', '凡人终问'][i],
+      desc: [
+        '第一次越过转生上限：你终于不再问还能转几次。',
+        '把星神的提问者身份刻进血脉，仍保留自己的回答。',
+        '踏过渊魔裂隙而不签契约，力量归你，名字也归你。',
+        '承认黑夜仍在，却不再需要谁替你点灯。',
+        '逆命不是不死，是每次倒下都还记得为什么站起来。',
+        '光从原野照回城市：你把守灯人的名字念了回来。',
+        '允许自己没有名字，也记得每个被擦掉的人。',
+        '归墟不是终点，是所有答案重新出发的地方。',
+        '薪火传给下一位普通人，他也会害怕，也会说不。',
+        '满境不是成神，是终于可以替别人守住做人的位置。'
+      ][i],
+      gold: 5000000 * rank,
+      stone: 200 * rank,
+      page: 8 * rank,
+      shard: 10 * rank,
+      diamonds: 1200 * rank,
+      statMul: 1 + 0.12 * rank,
+      skillMul: 1 + 0.06 * rank
+    });
+  }));
   const REBORN_TASKS = Object.freeze([
     { reborn: 1, name: '足迹校准', desc: '解锁并前往一张野外地图', type: 'map', target: 1 },
     { reborn: 2, name: '首领核验', desc: '击败 1 名普通图首领', type: 'boss', target: 1 },
@@ -463,7 +498,7 @@
   return Object.freeze({
     SAVE_KEY, LEGACY_KEY, SERVER_NAMES, CURRENCIES, RECHARGES, PACKS, PRODUCTS,
     ACTIVITIES, MONTH_TASKS, MERCHANT_EXCHANGES, ARTIFACTS, ARTIFACT_SET_BONUS,
-    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
+    RELIC_STORIES, PROLOGUE, STORY_CHAPTERS, STORY_KILL_LABELS, ASCENSION_RANKS, REBORN_TASKS, REBORN_STORY, HOMES, HOME_DECOR, CITY_BUILDINGS,
     AI_NAMES, AI_CLASS_ASSIGN, AI_TRAITS, AI_COMBAT_STYLE, AI_TRAIT_ASSIGN,
     PETS, AI_DIALOGUES, WORLD_LINES, AI_REPLIES, FASHIONS, FASHION_SLOTS, FASHION_SETS,
     SIDE_QUESTS, EASTER_EGGS, GEMS_SHRINE

@@ -1451,6 +1451,31 @@ test('地图其他玩家可点击锁定并发起挑战，战败后进入冷却',
   assert.ok(logs.some((m) => m.includes('击败了挑战者')), '世界频道记录击败');
 });
 
+test('二周目主线：前往第 12 章目标时直接刷出星神投影，而不是伪装的星神侍者', () => {
+  loadRenderer();
+  // 只在本用例里补上 liveops 并重新求值 world，避免影响其它依赖“无 liveops 回退”的用例。
+  for (const name of ['liveops', 'world']) {
+    const file = path.join(ROOT, 'renderer/legend/js', `${name}.js`);
+    vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
+  }
+  const save = geared('warrior', 100);
+  LG.liveops.normalizeInto(save, save, Date.now());
+  save.reborn = 10;
+  save.story.chapter = 12;
+  for (let i = 1; i <= 11; i += 1) save.story.completed[String(i)] = true;
+  save.story.actions.enterStarcourt = true;
+  save.story.kills.starAcolyte = 0;
+  save.story.kills.starGodEcho = 0;
+  const logs = [];
+  const world = makeWorld(save, { log: (m) => logs.push(m), changed() {}, sfx() {}, toast() {} }, () => 0.5);
+  const res = world.goStoryTarget();
+  assert.equal(res.ok, true);
+  assert.equal(world.W.mapId, 'starcourt');
+  const bosses = world.W.monsters.filter((m) => !m.dead && m.isBoss);
+  assert.ok(bosses.some((m) => m.tpl === 'starGodEcho'), '必须刷出星神投影');
+  assert.ok(!bosses.some((m) => m.tpl === 'starAcolyte'), '普通侍者不能被当成主线首领');
+});
+
 test('侠客对决防卡死：超时停止风筝并最终判定玩家获胜', () => {
   loadRenderer();
   const save = geared('warrior', 40);

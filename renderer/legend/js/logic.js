@@ -127,6 +127,15 @@
       : 1 + 0.08 * ASCEND_GATE + 0.22 * (r - ASCEND_GATE);
   }
 
+  /** 满转后的超越境界倍率：主属性每境 +12%，技能倍率每境 +6%。 */
+  function ascendStatMultiplier(rank) {
+    return 1 + 0.12 * clamp(Math.floor(rank || 0), 0, LIVE.ASCENSION_RANKS.length);
+  }
+
+  function ascendSkillMultiplier(rank) {
+    return 1 + 0.06 * clamp(Math.floor(rank || 0), 0, LIVE.ASCENSION_RANKS.length);
+  }
+
   /** 职业基础属性（含等级与转生加成）。 */
   function baseStats(cls, level, reborn) {
     const c = CLASSES[cls];
@@ -232,6 +241,9 @@
         else if (key === 'dmgRed' || key === 'lifesteal') total[key] = (total[key] || 0) + extra[key];
       }
     }
+    // 超越境界作用于主属性，与装备/神器/套装乘算后再参与战力与伤害计算。
+    const ascendMul = ascendStatMultiplier(save.ascend && save.ascend.rank);
+    for (const key of ['hp', 'mp', 'atk', 'def']) total[key] = Math.round((total[key] || 0) * ascendMul);
     total.crit = clamp(Math.round(total.crit), 0, 75);
     total.dodge = clamp(Math.round(total.dodge), 0, 60);
     total.dmgRed = clamp(Math.round(total.dmgRed), 0, 80);
@@ -435,11 +447,11 @@
    * 技能实际倍率：每级 +8%，每次转生再叠乘进阶倍率。
    * 五转后每转 +22%，六到十转形成明显的战力跃迁；旧调用缺省 0 转。
    */
-  function skillPower(skillId, level, reborn) {
+  function skillPower(skillId, level, reborn, ascendRank) {
     const sk = SKILLS[skillId];
     if (!sk) return 0;
     const lvBonus = 1 + 0.08 * (Math.max(1, level) - 1);
-    return sk.power * lvBonus * rebornSkillMultiplier(reborn);
+    return sk.power * lvBonus * rebornSkillMultiplier(reborn) * ascendSkillMultiplier(ascendRank);
   }
 
   /**
@@ -1030,7 +1042,7 @@
     computeStats, attackInterval, calcDamage,
     rollQuality, makeItem, itemLine, slotById,
     enhanceCost, enhanceChance, tryEnhance, tryBless, recycleValue,
-    rollDrops, skillPower, skillCost, upgradeSkill, classRank, skillName, rebornStatMultiplier, rebornSkillMultiplier,
+    rollDrops, skillPower, skillCost, upgradeSkill, classRank, skillName, rebornStatMultiplier, rebornSkillMultiplier, ascendStatMultiplier, ascendSkillMultiplier,
     rebornCost, canReborn, doReborn,
     mapUnlocked, mapLockReason, idleRates, offlineReward,
     createSiege, siegeTarget, siegeOnKill, siegeTick, siegeOnDeath, siegeReward,

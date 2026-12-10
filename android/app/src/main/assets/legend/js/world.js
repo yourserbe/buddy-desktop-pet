@@ -952,7 +952,7 @@
       const p = W.player;
       const sk = DATA.SKILLS[id];
       const lv = save.skills[id];
-      const power = L.skillPower(id, lv, save.reborn);
+      const power = L.skillPower(id, lv, save.reborn, save.ascend && save.ascend.rank);
       p.mp -= sk.mp;
       W.cds[id] = sk.cd;
       emit('sfx', id);
@@ -1814,8 +1814,13 @@
     }
 
     function spawnStoryBoss(ch) {
-      const key = Object.keys(ch.kills || {}).find((id) => !['normal', 'defense', 'drone', 'statue', 'breaker', 'gunKills'].includes(id));
-      if (!key || !DATA.MONSTERS[key]) return null;
+      const keys = Object.keys(ch.kills || {}).filter((id) => DATA.MONSTERS[id]);
+      // 必须先挑真正的 boss 模板：二周目章节同时含普通怪与首领，旧逻辑会先把
+      // 星神侍者/渊魔传令官伪装成 boss 刷出来，既挡住地图原生首领刷新，也让玩家找不到目标。
+      const key = keys.find((id) => id === W.map.boss)
+        || keys.find((id) => DATA.MONSTERS[id].rank === 'boss')
+        || keys.find((id) => !['normal', 'defense', 'drone', 'statue', 'breaker', 'gunKills'].includes(id));
+      if (!key) return null;
       const alive = W.monsters.find((m) => !m.dead && m.tpl === key);
       if (alive) return alive;
       const p = W.player; return spawnMonster(key, Math.min(W.w - 100, p.x + 280), Math.max(100, p.y - 80), { isBoss: true, story: true, event: true, trial: true });

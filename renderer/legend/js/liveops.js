@@ -280,6 +280,11 @@
     save.rebornTasks = boolMap(src.rebornTasks, LIVE.REBORN_TASKS.map((t) => String(t.reborn)));
     save.rebornProgress = numMap(src.rebornProgress, LIVE.REBORN_TASKS.map((t) => String(t.reborn)), 1e9);
     save.rebornStory = boolMap(src.rebornStory, LIVE.REBORN_STORY.map((t) => String(t.reborn)));
+    const asc = safeObject(src.ascend);
+    save.ascend = {
+      rank: integer(asc.rank, 0, 0, LIVE.ASCENSION_RANKS.length),
+      claimed: boolMap(asc.claimed, LIVE.ASCENSION_RANKS.map((r) => String(r.rank)))
+    };
     if (save.story.stoneSwordPulled) save.artifacts.sword.pulled = true;
     return save;
   }
@@ -1420,6 +1425,58 @@
     save.story.chapter = Math.min(LIVE.STORY_CHAPTERS.length + 1, ch.id + 1);
     return { ok: true, chapter: ch.id, artifact: ch.artifact || null, artifacts: ch.artifacts || [], fashions: ch.fashions || [], next: currentChapter(save) };
   }
+  /**
+   * 满转后的超越境界：十转只代表轮回圆满，真正的长期目标是继续把神魔的力量还给凡人。
+   * 主线十章完成即可开启；魔神铸片不足时允许用钻石支付同一境界的替代成本。
+   */
+  function ascendStatus(save) {
+    ensureSave(save);
+    const rank = save.ascend.rank;
+    const next = LIVE.ASCENSION_RANKS[rank] || null;
+    const unlocked = (save.reborn || 0) >= DATA.MAX_REBORN
+      && (save.level || 0) >= DATA.MAX_LEVEL
+      && Boolean(save.story.completed['10']);
+    let reason = '';
+    if (!unlocked) {
+      if ((save.reborn || 0) < DATA.MAX_REBORN) reason = `需要 ${DATA.MAX_REBORN} 转`;
+      else if ((save.level || 0) < DATA.MAX_LEVEL) reason = `需要 ${DATA.MAX_LEVEL} 级`;
+      else reason = '需要先完成主线第 10 章';
+    } else if (!next) reason = '超越境界已修满';
+    const shards = save.activities.materials.demonShard || 0;
+    const materialOk = Boolean(next)
+      && (save.gold || 0) >= next.gold
+      && (save.mats.stone || 0) >= next.stone
+      && (save.mats.page || 0) >= next.page
+      && (shards >= next.shard || (save.diamonds || 0) >= next.diamonds);
+    return {
+      unlocked, complete: !next, rank, max: LIVE.ASCENSION_RANKS.length, next, reason, materialOk,
+      shards, canPayShard: Boolean(next) && shards >= next.shard,
+      canPayDiamond: Boolean(next) && (save.diamonds || 0) >= next.diamonds
+    };
+  }
+
+  function doAscend(save, opts) {
+    const st = ascendStatus(save);
+    if (!st.unlocked) return { ok: false, reason: st.reason };
+    if (!st.next) return { ok: false, reason: st.reason || '超越境界已修满' };
+    const n = st.next;
+    if ((save.gold || 0) < n.gold) return { ok: false, reason: `需要 ${L.fmt(n.gold)} 金币` };
+    if ((save.mats.stone || 0) < n.stone) return { ok: false, reason: `需要 ${n.stone} 强化石` };
+    if ((save.mats.page || 0) < n.page) return { ok: false, reason: `需要 ${n.page} 技能残页` };
+    const shards = save.activities.materials.demonShard || 0;
+    const pay = opts && opts.pay === 'diamonds' ? 'diamonds' : (shards >= n.shard ? 'shard' : 'diamonds');
+    if (pay === 'shard' && shards < n.shard) return { ok: false, reason: `需要 ${n.shard} 魔神铸片，或 ${L.fmt(n.diamonds)} 钻石` };
+    if (pay === 'diamonds' && (save.diamonds || 0) < n.diamonds) return { ok: false, reason: `需要 ${L.fmt(n.diamonds)} 钻石` };
+    save.gold -= n.gold;
+    save.mats.stone -= n.stone;
+    save.mats.page -= n.page;
+    if (pay === 'shard') save.activities.materials.demonShard -= n.shard;
+    else save.diamonds -= n.diamonds;
+    save.ascend.rank = n.rank;
+    save.ascend.claimed[String(n.rank)] = true;
+    return { ok: true, rank: n.rank, config: n, paid: pay, next: ascendStatus(save).next };
+  }
+
   function onKill(save, info, opts) {
     ensureSave(save, opts); const rank = info.rank || 'normal'; const tpl = info.tpl || ''; const out = { pets: null, story: false, sideEvents: [], eggs: [] };
     if (rank === 'normal') {
@@ -1530,6 +1587,7 @@
     buyHome, decorById, buyHomeDecor, placeHomeDecor, removeHomeDecor, homeDecorBonus, homeDecorStatus,
     enterHome, leaveHome, restHome, placeDisplay, removeDisplay, buyGun,
     currentChapter, storyAction, recordSaviorRevive, storyStatus, completeStory, onKill,
+    ascendStatus, doAscend,
     taskEvent, rebornTask, rebornStoryStatus, completeRebornStory, swordExecute, canSwordClear, markSwordClear
   });
 }));

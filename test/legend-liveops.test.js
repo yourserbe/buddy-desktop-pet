@@ -487,8 +487,45 @@ test('三件彩蛋按真实穿戴触发，旧档已穿三件也能补发，套�
   assert.ok(restored.gems >= 200, '补发彩蛋奖励');
 });
 
+test('满转后超越境界：主线十章开启，材料与钻石二选一，属性与技能倍率真实提升', () => {
+  const now = ts(2026, 8, 1);
+  const s = hero(now);
+  s.reborn = DATA.MAX_REBORN;
+  s.level = DATA.MAX_LEVEL;
+  s.story.completed['10'] = true;
+  s.stats.storyDone = 1;
+  LO.normalizeInto(s, s, now);
+  assert.equal(LO.ascendStatus(s).unlocked, true, '十转满级并通关一周目后开启');
+
+  const locked = hero(now);
+  LO.normalizeInto(locked, locked, now);
+  assert.equal(LO.ascendStatus(locked).unlocked, false, '未满转不能突破');
+
+  const beforeStats = L.computeStats(s);
+  const beforeSkill = L.skillPower(DATA.CLASSES.warrior.skills[0], 30, s.reborn, 0);
+  const cfg = LIVE.ASCENSION_RANKS[0];
+  s.gold = cfg.gold + 1000;
+  s.mats.stone = cfg.stone + 10;
+  s.mats.page = cfg.page + 10;
+  s.diamonds = cfg.diamonds + 500;
+  const diamondsBefore = s.diamonds;
+  const res = LO.doAscend(s, { pay: 'diamonds', now });
+  assert.equal(res.ok, true);
+  assert.equal(s.ascend.rank, 1);
+  assert.equal(s.diamonds, diamondsBefore - cfg.diamonds, '无铸片时按钻石替代价扣除');
+  assert.equal(s.mats.stone, 10);
+  assert.equal(s.mats.page, 10);
+  assert.ok(L.computeStats(s).atk > beforeStats.atk, '主属性真实提升');
+  assert.ok(
+    L.skillPower(DATA.CLASSES.warrior.skills[0], 30, s.reborn, s.ascend.rank) > beforeSkill,
+    '技能倍率真实提升'
+  );
+  assert.equal(LO.ascendStatus(s).next.rank, 2);
+});
+
 test('二周目主线：18 章逻辑连贯，星神血脉 / 恶魔之翼在末段发放，终焉为首领', () => {
   assert.equal(LIVE.STORY_CHAPTERS.length, 18);
+  assert.equal(LIVE.STORY_KILL_LABELS.normal, '普通怪', '主线面板不得把统计键直接展示给玩家');
   const cycle2 = LIVE.STORY_CHAPTERS.filter((c) => c.cycle === 2);
   assert.equal(cycle2.length, 8);
   assert.deepEqual(cycle2.map((c) => c.id), Array.from({ length: 8 }, (_, i) => 11 + i));

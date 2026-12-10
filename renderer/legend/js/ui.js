@@ -117,7 +117,8 @@
       $('#tb-name').textContent = save.name;
       $('#tb-title').textContent = DATA.TITLES[save.title] ? DATA.TITLES[save.title].name : '—';
       const rank = L.classRank(save.cls, save.reborn);
-      $('#tb-cls').textContent = `${cls.name} · ${rank.tier}阶 ${rank.title}${save.reborn ? ` · ${save.reborn}转` : ''}`;
+      const ascendRank = (save.ascend && save.ascend.rank) || 0;
+      $('#tb-cls').textContent = `${cls.name} · ${rank.tier}阶 ${rank.title}${save.reborn ? ` · ${save.reborn}转` : ''}${ascendRank ? ` · 超越${ascendRank}境` : ''}`;
       applyMotion();
       $('#tb-power').textContent = L.fmt(stats.power);
       $('#tb-level').textContent = String(save.level);
@@ -265,14 +266,9 @@
       if (!LG.liveops || !LG.liveops.storyStatus) return null;
       const st = LG.liveops.storyStatus(save);
       if (!st.complete && st.chapter) {
-        const killNames = {
-          normal: '普通怪', wolfking: '狼王', defense: '运输队守卫', hangarGuard: '机库守卫',
-          drone: '巡逻机', prototype: '原型机', statue: '石像守卫', serpent: '封印机兵',
-          swordPhantom: '剑影', houseBreaker: '断路机兵', breaker: '破壁者',
-          gunKills: '燧星铳击杀', abyssLord: '深渊领主', towerExecutor: '北塔执行者', skyExecutioner: '天穹执行者'
-        };
         const kills = Object.entries(st.kills || {}).map(([key, p]) => {
-          const name = DATA.MONSTERS[key] ? DATA.MONSTERS[key].name : (killNames[key] || key);
+          const labels = LG.LIVE && LG.LIVE.STORY_KILL_LABELS;
+          const name = DATA.MONSTERS[key] ? DATA.MONSTERS[key].name : (labels && labels[key]) || key;
           return `${name} ${Math.min(p.value, p.target)}/${p.target}`;
         });
         const actions = Object.entries(st.actions || {}).filter(([, done]) => !done).map(([key]) => st.chapter.actionNames[key] || key);
@@ -607,7 +603,7 @@
         const cost = locked ? { page: 0, gold: 500 } : L.skillCost(id, lv);
         const cap = DATA.SKILL_CAPS[skillIndex] || DATA.MAX_SKILL_LEVEL;
         const maxed = lv >= cap;
-        const power = locked ? sk.power : L.skillPower(id, lv, save.reborn);
+        const power = locked ? sk.power : L.skillPower(id, lv, save.reborn, save.ascend && save.ascend.rank);
         const can = !maxed && (locked ? save.level >= sk.unlock : ((save.mats.page || 0) >= cost.page && save.gold >= cost.gold));
         const label = maxed ? '已满级' : (locked ? `学习（${sk.unlock} 级）` : '升级');
         return `<div class="skill-card">
@@ -704,7 +700,17 @@
       const questBlock = !quest ? '' : quest.complete
         ? `<div class="card reborn-special"><div class="row"><span>轮回主线 · 全部完成</span><b class="tag ok">十转已记录</b></div><p class="muted">十次轮回都已写进天穹协约。转生条件仍按满级、转生丹与金币的真实规则执行。</p></div>`
         : `<div class="card reborn-special"><div class="row"><span>轮回主线 · 第 ${quest.reborn} 转「${esc(quest.step.title)}」</span><b>${quest.done ? '可完成' : '进行中'}</b></div><p class="muted">${esc(quest.step.text)}</p><blockquote>${esc(quest.step.quote)}</blockquote>${quest.objectives.map((o) => `<div class="row"><span>${esc(o.label)}</span><b>${Math.floor(o.value)}/${o.target}</b></div>`).join('')}<div class="btn-row">${quest.done ? '<button class="btn small primary" data-act="reborn">完成轮回主线并转生</button>' : '<button class="btn small" data-open="story">查看天穹主线</button>'}</div></div>`;
-      return `<div class="ascension-shell">
+      const asc = save.reborn >= DATA.MAX_REBORN && save.liveopsReady && LG.liveops ? LG.liveops.ascendStatus(save) : null;
+      const ascendBlock = !asc ? '' : `<section class="card reborn-special ascension-endgame">
+        <p class="eyebrow">BEYOND REBIRTH · 满转之后</p>
+        <h3>超越境界 · ${asc.rank}/${asc.max}${asc.next ? ` 「${esc(asc.next.name)}」` : ' · 已修满'}</h3>
+        <p class="muted">${asc.next ? esc(asc.next.desc) : '十境修满不是成神，是终于能替别人守住做人的位置。'}</p>
+        ${asc.next ? `<div class="grid-2">
+          <div><div class="row"><span>主属性</span><b>×${asc.next.statMul.toFixed(2)}</b></div><div class="row"><span>技能倍率</span><b>×${asc.next.skillMul.toFixed(2)}</b></div><div class="row"><span>金币</span><b>${L.fmt(asc.next.gold)}</b></div></div>
+          <div><div class="row"><span>强化石</span><b>${asc.next.stone}</b></div><div class="row"><span>技能残页</span><b>${asc.next.page}</b></div><div class="row"><span>魔神铸片 / 钻石</span><b>${asc.next.shard} / ${L.fmt(asc.next.diamonds)}</b></div></div>
+        </div><div class="btn-row"><button class="btn primary" data-act="live-ascend" data-arg="${asc.canPayShard ? 'shard' : 'diamonds'}"${asc.materialOk ? '' : ' aria-disabled="true"'}>${asc.materialOk ? `突破第 ${asc.next.rank} 境` : asc.reason || '材料不足'}</button></div>` : '<p class="muted">你已把星神、恶魔与终焉留下的答案全部写回自己身上。新的传说从你守着的城市开始。</p>'}
+      </section>`;
+      return `${ascendBlock}<div class="ascension-shell">
         <div class="ascension-hero">
           <div class="tier-sigil${ascend ? ' ascend' : ''}" aria-label="${rank.tier} 阶"><b>${rank.tier}</b><span>阶</span></div>
           <div><p class="eyebrow">${ascend ? 'BEYOND THE SKY · 破界升阶' : 'SKYBOUND REBIRTH'}</p><h3>${esc(rank.title)} <span>→ ${esc(nextRank.title)}</span></h3><p>第 ${save.reborn} 转 → 第 ${next} 转 · 基础属性永久 +${statGain}%（累计 ×${statTotal}）</p></div>

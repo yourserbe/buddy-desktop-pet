@@ -37,7 +37,7 @@ html, body {
   overflow: hidden;
 }
 
-/* v5.5.0：Alt+K 解锁调位置——取消虚化、实心高亮，标题栏接收鼠标。 */
+/* v5.6.0：Alt+K 解锁调位置——取消虚化、实心高亮，标题栏接收鼠标。 */
 .hud[data-locked="false"] {
   background: rgba(7, 11, 20, 0.97);
   border-color: rgba(184, 255, 60, 0.7);
