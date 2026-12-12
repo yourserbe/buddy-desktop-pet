@@ -3,13 +3,11 @@
   "versionName": "2.4.2",
   "apkName": "JinHuoJiYuan-2.4.2-release.apk",
   "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.2-release.apk",
-  "sha256": "f70a075a24cab6063a9ca14d8dccd1fbe68af4b6f66e58822d3a569f7ff73157",
-  "size": 2219992,
+  "sha256": "8e0edfb168abd8039138665e22f7d33c544baa659bdbf6c0693a7330c7dddbc8",
+  "size": 2222168,
   "publishedAt": "2026-12-12",
   "notes": [
-    "手机版界面重排：底部技能横排、药水与挑战/挂机居中成组，不再溢出右缘",
-    "聊天压成单行信息条，消除窄屏叠字；底部加深色托盘，NPC名字不再压住按钮",
-    "修复安卓11+沉浸式全屏顶部黑边：画面真正铺到屏幕顶端",
-    "NPC/怪物/侠客名牌贴边自动内收，不再被屏幕左右缘裁切"
+    "手机版界面重排：技能横排、药水居中、聊天单行、底部渐变托盘",
+    "修复安卓11+顶部黑边与名牌贴边裁切"
   ]
 }
