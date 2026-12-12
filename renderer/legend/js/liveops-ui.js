@@ -18,6 +18,10 @@
     const now = () => ctx.getNow ? ctx.getNow() : Date.now();
     const save = () => ctx.getSave();
     const esc = ctx.esc; const icon = ctx.icon;
+    const art = (name, color, opts) => {
+      const icons = LG.icons;
+      return icons && icons.gear ? icons.gear(name, color, opts) : icon(name);
+    };
     function assets() {
       const s = save();
       return `<div class="asset-strip" aria-label="四货币摘要"><span>金币 <b>${L.fmt(s.gold)}</b></span><span>元宝 <b>${L.fmt(s.gems)}</b></span><span>钻石 <b>${L.fmt(s.diamonds)}</b></span><span>代金券 <b>${(s.voucherCents / 100).toFixed(2)} 元</b></span></div>`;
@@ -150,7 +154,12 @@
       const owned = (s.fashion && s.fashion.owned) || {};
       const equipped = (s.fashion && s.fashion.equipped) || {};
       const slotNames = Object.fromEntries(LIVE.FASHION_SLOTS.map((x) => [x.id, x.name]));
-      const sets = LO.fashionSetStatus(s).map((set) => `<div class="list-item${set.active ? ' on' : ''}"><div class="li-icon">${icon('artifact')}</div><div class="li-main"><div class="li-name">${esc(set.name)} <span class="tag ${set.active ? 'ok' : ''}">${set.count}/${set.need}${set.active ? ' · 已激活' : ''}</span></div><div class="li-desc">${esc(set.desc)}<br>加成：${esc(Object.entries(set.bonus).map(([k, v]) => `${FASHION_LABELS[k] || k} +${v}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · '))}</div></div></div>`).join('');
+      const setColor = (name) => {
+        const tones = LG.icons && LG.icons.SET_TONES ? LG.icons.SET_TONES : {};
+        const key = Object.keys(tones).find((k) => name.indexOf(k) >= 0 || name.indexOf(k === 'echo_fashion' ? '回声' : k) >= 0);
+        return key ? tones[key] : '#ffd166';
+      };
+      const sets = LO.fashionSetStatus(s).map((set) => `<div class="list-item${set.active ? ' on' : ''}"><div class="li-icon">${art('medal', setColor(set.name), { active: set.active })}</div><div class="li-main"><div class="li-name">${esc(set.name)} <span class="tag ${set.active ? 'ok' : ''}">${set.count}/${set.need}${set.active ? ' · 已激活' : ''}</span></div><div class="li-desc">${esc(set.desc)}<br>加成：${esc(Object.entries(set.bonus).map(([k, v]) => `${FASHION_LABELS[k] || k} +${v}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · '))}</div></div></div>`).join('');
       const cards = LIVE.FASHIONS.map((f) => {
         const has = Boolean(owned[f.id]);
         const on = equipped[f.slot] === f.id;
@@ -214,7 +223,8 @@
       const s = save();
       const pieces = Object.keys(LIVE.ARTIFACTS).map((id) => {
         const a = LIVE.ARTIFACTS[id]; const owned = Boolean(s.artifacts.pieces[id]);
-        return `<div class="list-item${owned ? '' : ' locked'}"><div class="li-icon">${icon(a.set === 'demon' ? 'month' : 'artifact')}</div><div class="li-main"><div class="li-name">${a.name}</div><div class="li-desc">${Object.entries(a.stats).map(([k, v]) => `${DATA.STAT_META[k] ? DATA.STAT_META[k].name : k} +${v}`).join(' · ')}</div></div>${owned ? '<span class="tag ok">已修复</span>' : '<span class="tag">未获得</span>'}</div>`;
+        const artIcon = LG.icons && LG.icons.artifact ? LG.icons.artifact(id, owned, a.set) : icon('artifact');
+        return `<div class="list-item${owned ? '' : ' locked'}"><div class="li-icon">${artIcon}</div><div class="li-main"><div class="li-name">${a.name}</div><div class="li-desc">${Object.entries(a.stats).map(([k, v]) => `${DATA.STAT_META[k] ? DATA.STAT_META[k].name : k} +${v}`).join(' · ')}</div></div>${owned ? '<span class="tag ok">已修复</span>' : '<span class="tag">未获得</span>'}</div>`;
       }).join('');
       const stories = (kind) => LIVE.RELIC_STORIES[kind].map((p) => `<details class="story-card"><summary>${p.title}</summary><p>${p.text}</p></details>`).join('');
       return `${assets()}<div class="grid-2"><div class="relic-stage"><div><h3>灭世神剑</h3><p>普通怪亲手击杀时 4% 清图，冷却 180 秒；低血斩杀按单位类型结算，世界 Boss 与特殊副本免疫。</p><div class="row"><span>状态</span><b>${s.artifacts.sword.repaired ? '已修复' : s.artifacts.sword.pulled ? '已拔取·待修复' : '石封'}</b></div></div>${icon('sword')}</div><div class="relic-stage"><div><h3>救世者铠甲</h3><p>三份生息镜像，致死原地满状态复起并无敌 2.5 秒；每 60 秒恢复一份，离线保留余数。</p><div class="row"><span>充能</span><b>${s.artifacts.savior.charges}/3</b></div></div>${icon('armor')}</div></div>

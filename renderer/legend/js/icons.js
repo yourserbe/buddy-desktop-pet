@@ -69,10 +69,80 @@
     const body = PATHS[name] || PATHS.skill;
     return `<svg class="ui-icon${className ? ` ${className}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
   }
+
+  /** 把 #rrggbb 提亮（ratio>0）或压暗（ratio<0），用于金属渐变高光与暗部。 */
+  function tone(hex, ratio) {
+    const m = /^#?([\da-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return '#ffd166';
+    const v = parseInt(m[1], 16);
+    const r = Math.min(1, Math.abs(ratio));
+    const target = ratio >= 0 ? 255 : 0;
+    const ch = (shift) => Math.round(((v >> shift) & 255) + (target - ((v >> shift) & 255)) * r)
+      .toString(16).padStart(2, '0');
+    return `#${ch(16)}${ch(8)}${ch(0)}`;
+  }
+
+  let gearSeq = 0;
+
+  /**
+   * 装备 / 神器「图片样式」图标：切角金属外框 + 品质渐变 + 镶嵌宝石 + 高光。
+   * 全程内联 SVG 属性，不含 http(s) 字面量、不含内联 style、不请求外部资源，符合渲染层 CSP。
+   * 渐变 id 自增，保证同一面板内多个图标不会串色。
+   */
+  function gear(kind, color, opts) {
+    opts = opts || {};
+    const id = `gear${(gearSeq += 1)}`;
+    const c = color || '#ffd166';
+    const bright = tone(c, 0.5);
+    const deep = tone(c, -0.6);
+    const body = PATHS[kind] || PATHS.artifact;
+    const dim = opts.active === false ? ' opacity="0.5"' : '';
+    const gem = opts.gem === false ? ''
+      : `<circle cx="30.5" cy="9.5" r="2.7" fill="${bright}" stroke="${deep}" stroke-width="0.7"/>`
+        + `<path d="M29.5 9.5h2M30.5 8.5v2" stroke="#fff" stroke-width="0.6" opacity="0.85"/>`;
+    return `<svg class="gear-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bright}"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${deep}"/></linearGradient>
+        <radialGradient id="${id}b" cx="0.5" cy="0.38" r="0.72"><stop offset="0" stop-color="${tone(c, -0.12)}"/><stop offset="1" stop-color="#0b080c"/></radialGradient>
+      </defs>
+      <path d="M8 3h24l5 5v24l-5 5H8l-5-5V8l5-5Z" fill="url(#${id}b)" stroke="url(#${id}f)" stroke-width="1.4"${dim}/>
+      <path d="M8 6h22l4 4v20l-4 4H8l-4-4V10l4-4Z" stroke="${bright}" stroke-width="0.6" opacity="0.45"/>
+      <g transform="translate(8 8)" stroke="url(#${id}f)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"${dim}>${body}</g>
+      <path d="M7 7l9-2" stroke="#fff" stroke-width="0.8" opacity="0.35"/>
+      ${gem}
+      ${opts.locked ? '<path d="M10 30 30 10" stroke="#ff6b7a" stroke-width="1.2" opacity="0.7"/>' : ''}
+    </svg>`;
+  }
+
+  const SET_TONES = Object.freeze({
+    overlord: '#ffd166', demon: '#ff4d6a', star: '#8ab4ff', mortal: '#c084fc', echo: '#5fe6d0',
+    covenant: '#ffd166', hope: '#ffe6a8', echo_fashion: '#5fe6d0'
+  });
+
+  /** 神器部件图标：按 id 名称推断部位造型，按 set 取专属配色。 */
+  function artifact(id, owned, set) {
+    const name = String(id || '');
+    let kind = 'artifact';
+    if (/blade|刃|scythe|sword/.test(name)) kind = 'sword';
+    else if (/crown|冠|helm/.test(name)) kind = 'helm';
+    else if (/armor|甲/.test(name)) kind = 'armor';
+    else if (/boots|靴/.test(name)) kind = 'boots';
+    else if (/bracelet|镯|bracer/.test(name)) kind = 'bracer';
+    else if (/core|心|核/.test(name)) kind = 'charm';
+    const color = SET_TONES[set] || (name.indexOf('demon') >= 0 ? '#ff4d6a'
+      : name.indexOf('star') >= 0 ? '#8ab4ff' : name.indexOf('mortal') >= 0 ? '#c084fc'
+        : name.indexOf('echo') >= 0 ? '#5fe6d0' : '#ffd166');
+    return gear(kind, color, { active: owned !== false });
+  }
+
+  /** 套装徽章：已激活时高亮，未激活时压暗。 */
+  function crest(set, active) {
+    return `<span class="set-crest${active ? ' on' : ''}">${gear('medal', SET_TONES[set] || '#ffd166', { active })}</span>`;
+  }
   function skill(id) { return svg(SKILL_ICONS[id] || 'skill'); }
   function mount(scope) {
     if (!scope || !scope.querySelectorAll) return;
     for (const el of scope.querySelectorAll('[data-icon]')) el.innerHTML = svg(el.dataset.icon);
   }
-  LG.icons = Object.freeze({ svg, skill, mount });
+  LG.icons = Object.freeze({ svg, skill, mount, gear, artifact, crest, tone, SET_TONES });
 }(typeof self !== 'undefined' ? self : this));

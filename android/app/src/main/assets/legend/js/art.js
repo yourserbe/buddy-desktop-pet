@@ -320,6 +320,14 @@
     ctx.lineTo(x + 2, y + 6);
     ctx.closePath();
     ctx.fill();
+    // 檐口厚度暗面：给屋面下沿加一条渐暗带，形成伪 3D 屋瓦厚度。
+    ctx.fillStyle = grad(ctx, x, y, x, y + 9, [[0, shade(tileColor[1], -0.1)], [1, 'rgba(0,0,0,0.55)']]);
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y + 2);
+    ctx.quadraticCurveTo(x + w * 0.5, y + 10, x + w + 9, y + 2);
+    ctx.lineTo(x + w + 9, y + 8);
+    ctx.quadraticCurveTo(x + w * 0.5, y + 16, x - 9, y + 8);
+    ctx.closePath(); ctx.fill();
     // 飞檐下沿金边。
     ctx.strokeStyle = 'rgba(232,196,106,0.75)';
     ctx.lineWidth = 1.4;
@@ -583,6 +591,20 @@
 
       // 墙体（朱红 / 玄青渐变）。
       const wallTop = y - z;
+      const depth = Math.max(10, bw * 0.1); // 侧向厚度，制造伪 3D 盒体感。
+      // 侧面暗面：向右上偏移的平行四边形，比正面暗，形成体积。
+      ctx.fillStyle = grad(ctx, x + bw, wallTop, x + bw + depth, y + b.h, [
+        [0, b.kind === 'ink' ? '#1b2130' : '#4a1d16'],
+        [1, '#120a07']
+      ]);
+      ctx.beginPath();
+      ctx.moveTo(x + bw, wallTop);
+      ctx.lineTo(x + bw + depth, wallTop - depth * 0.42);
+      ctx.lineTo(x + bw + depth, y + b.h - 12 - depth * 0.42);
+      ctx.lineTo(x + bw, y + b.h - 12);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+      // 正面。
       ctx.fillStyle = grad(ctx, x, wallTop, x + bw, y + b.h, [
         [0, b.kind === 'ink' ? '#333b4c' : '#7d332a'],
         [0.5, b.kind === 'ink' ? '#262c3c' : '#5c241e'],
@@ -1012,13 +1034,20 @@
     ctx.strokeStyle = 'rgba(5,7,12,0.7)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(-6, -8 + bob, 4, 1.4);
+    // 胸甲分片：金属高光带 + 甲片分缝，让小尺寸角色也有立体质感。
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(-6, -9 + bob, 3.6, 8);
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.fillRect(2, -9 + bob, 3, 8);
     // 胸甲 V 形结构与宝石。
-    ctx.strokeStyle = armorDark ? '#a855f7' : 'rgba(255,236,190,0.55)';
+    ctx.strokeStyle = armorDark ? '#a855f7' : 'rgba(255,236,190,0.62)';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(-7, -7 + bob); ctx.lineTo(0, -1 + bob); ctx.lineTo(7, -7 + bob);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,240,205,0.3)'; ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(-8, -4 + bob); ctx.lineTo(0, 1 + bob); ctx.lineTo(8, -4 + bob);
     ctx.stroke();
     ctx.fillStyle = armorDark ? '#c084fc' : accent;
     starShape(ctx, 0, -1 + bob, 4, 2.6, 1, 0);
@@ -1041,6 +1070,9 @@
       ctx.fill();
       ctx.strokeStyle = armorDark ? '#7c3aed' : 'rgba(255,230,180,0.5)';
       ctx.lineWidth = 0.8; ctx.stroke();
+      // 肩甲高光弧线。
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(5.5, -11 + bob); ctx.quadraticCurveTo(9, -13 + bob, 12, -10 + bob); ctx.stroke();
       if (cls === 'warrior' && !armorDark) {
         ctx.fillStyle = accent;
         poly(ctx, [[9, -14 + bob], [12, -19 + bob], [12, -12 + bob]]);
@@ -1063,6 +1095,12 @@
     ctx.fill();
     glowEye(ctx, face * 1.6, -18 + bob, armorDark ? '#c084fc' : '#20232e', 1.1);
     glowEye(ctx, face * 4.4, -18 + bob, armorDark ? '#c084fc' : '#20232e', 1.1);
+    // 眉与鼻梁：强化侧脸立体感。
+    ctx.strokeStyle = 'rgba(50,32,22,0.7)'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(face * 0.8, -20.4 + bob); ctx.lineTo(face * 2.6, -20 + bob);
+    ctx.moveTo(face * 3.6, -20 + bob); ctx.lineTo(face * 5.4, -20.4 + bob); ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,95,60,0.55)'; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(face * 3.1, -17.6 + bob); ctx.lineTo(face * 2.9, -15.6 + bob); ctx.stroke();
     ctx.fillStyle = 'rgba(255,110,110,0.3)';
     ctx.beginPath(); ctx.arc(face * 4.6, -14 + bob, 1.5, 0, Math.PI * 2); ctx.fill();
 
@@ -1255,6 +1293,217 @@
     ctx.restore();
   }
 
+  /**
+   * 高清角色立绘：供角色面板静态展示，按职业与时装绘制成年战士全身像。
+   * 以 (cx, cy) 为角色脚底中心，scale 决定整体高度（约 160 单位）。
+   * 追求写实比例：头小身长、宽肩重甲、分片甲胄与金属高光，Node 桩 ctx 下不抛错。
+   */
+  function drawPortrait(ctx, o) {
+    const cx = o.x || 0;
+    const cy = o.y || 0;
+    const sc = o.scale || 1;
+    const cls = o.cls || 'warrior';
+    const rank = Math.max(1, Math.min(30, o.rank || 1));
+    const fashion = o.fashion || {};
+    const meta = LG.DATA.CLASSES[cls] || LG.DATA.CLASSES.warrior;
+    const armorDark = fashion.armor === 'dark-armor' || fashion.armor === 'demon-armor';
+    const body = FASHION_TINT[fashion.armor] || meta.color;
+    const accent = FASHION_GLOW[fashion.armor] || FASHION_GLOW[fashion.wings] || FASHION_GLOW[fashion.weapon] || meta.accent;
+    const plate = grad(ctx, -18, -118, 18, -34, [
+      [0, shade(body, 0.5)], [0.22, shade(body, 0.14)], [0.5, shade(body, -0.06)],
+      [0.78, shade(body, -0.34)], [1, shade(body, -0.62)]
+    ]);
+    const gold = grad(ctx, -12, -80, 12, -20, [[0, '#fff4d6'], [0.45, accent], [1, shade(accent, -0.55)]]);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sc, sc);
+
+    // 背景魔法阵：多层旋转环、刻度与流动符文光点。
+    ctx.save();
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = accent; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(0, 2, 52, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath(); ctx.ellipse(0, 2, 40, 12, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 2, 62, 19, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const rx = Math.cos(a) * 52; const ry = 2 + Math.sin(a) * 16;
+      ctx.beginPath(); ctx.moveTo(rx * 0.94, ry * 0.94); ctx.lineTo(rx, ry); ctx.stroke();
+      softGlow(ctx, rx, ry, 1.3, accent, 0.6);
+    }
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath(); ctx.arc(0, -78, 58, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.restore();
+    // 脚下投影。
+    ctx.fillStyle = radialGrad(ctx, 0, 3, 1, 22, [[0, 'rgba(0,0,0,0.6)'], [1, 'rgba(0,0,0,0)']]);
+    ctx.beginPath(); ctx.ellipse(0, 3, 38, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+    // 翅膀：三色时装各自成型，羽片分层描边，向右上展开形成气势。
+    const wingStyle = { 'dark-wings': ['#4a1580', '#16081f', '#b07cff'], 'star-wings': ['#5579e0', '#101a3c', '#e8f6ff'], 'demon-wings': ['#b81f43', '#2a0410', '#ff7a8a'] }[fashion.wings];
+    if (wingStyle) {
+      for (const dir of [-1, 1]) {
+        ctx.save(); ctx.scale(dir, 1);
+        ctx.fillStyle = grad(ctx, 12, -118, 60, -30, [[0, wingStyle[0]], [1, wingStyle[1]]]);
+        ctx.strokeStyle = wingStyle[2]; ctx.lineWidth = 1.2;
+        for (let i = 0; i < 4; i += 1) {
+          poly(ctx, [[10, -114], [30 + i * 10, -150 - i * 7], [60 + i * 6, -98 + i * 14], [46 + i * 5, -88 + i * 14], [32 + i * 7, -104 + i * 11]]);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 披风：外层渐变与金边褶皱，随肩部外扩。
+    const cloak = FASHION_TINT[fashion.cloak] || shade(body, -0.42);
+    ctx.fillStyle = grad(ctx, -20, -122, -34, -6, [[0, shade(cloak, 0.22)], [0.6, cloak], [1, shade(cloak, -0.62)]]);
+    poly(ctx, [[-20, -126], [-40, -18], [-34, 4], [-20, -10], [-8, -2], [-12, -118]]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,230,170,0.42)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-20, -120); ctx.quadraticCurveTo(-32, -44, -30, 2); ctx.stroke();
+
+    // 双腿：写实比例，护胫 + 膝甲 + 战靴 + 金属缝线。
+    for (const side of [-1, 1]) {
+      const lx = side * 10;
+      ctx.fillStyle = grad(ctx, lx - 7, -56, lx + 7, -2, [[0, '#414856'], [0.5, '#272d39'], [1, '#0e1219']]);
+      roundRect(ctx, lx - 7, -58, 14, 52, 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+      // 膝甲。
+      ctx.fillStyle = gold; poly(ctx, [[lx - 7, -36], [lx + 7, -36], [lx + 5, -27], [lx - 5, -27]]); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.7; ctx.stroke();
+      // 护胫高光。
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(lx - 4, -33); ctx.lineTo(lx - 4, -6); ctx.stroke();
+      // 战靴。
+      ctx.fillStyle = '#0b0e14'; roundRect(ctx, lx - 8, -6, 16, 8, 3); ctx.fill();
+      ctx.fillStyle = accent; ctx.fillRect(lx - 6, -3, 12, 1.4);
+    }
+
+    // 躯干：修长立体胸甲（肩宽腰窄），多层甲片 + 中央宝石 + 腹部护甲。
+    ctx.fillStyle = plate;
+    poly(ctx, [[-26, -122], [26, -122], [22, -74], [12, -60], [-12, -60], [-22, -74]]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(3,5,9,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+    // 胸肌分块与锁骨线。
+    ctx.strokeStyle = armorDark ? '#a855f7' : 'rgba(255,240,200,0.62)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-22, -110); ctx.quadraticCurveTo(-10, -104, 0, -108); ctx.quadraticCurveTo(10, -104, 22, -110); ctx.stroke();
+    for (let i = 0; i < 4; i += 1) {
+      const y = -100 + i * 11;
+      ctx.beginPath(); ctx.moveTo(-20 + i, y); ctx.lineTo(0, y + 5); ctx.lineTo(20 - i, y); ctx.stroke();
+    }
+    // 中央竖脊与宝石。
+    ctx.strokeStyle = gold; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -112); ctx.lineTo(0, -66); ctx.stroke();
+    softGlow(ctx, 0, -92, 9, accent, 0.75);
+    ctx.fillStyle = '#fff'; starShape(ctx, 0, -92, 6, 8, 3, Math.PI / 6); ctx.fill();
+    ctx.fillStyle = accent; starShape(ctx, 0, -92, 6, 5.4, 2, Math.PI / 6); ctx.fill();
+    // 腰甲与护裆。
+    ctx.fillStyle = '#131721'; ctx.fillRect(-14, -62, 28, 8);
+    ctx.fillStyle = gold; ctx.fillRect(-4, -63, 8, 10);
+    ctx.fillStyle = '#fff'; ctx.fillRect(-1, -60, 2, 6);
+    ctx.fillStyle = grad(ctx, -14, -54, 14, -34, [[0, shade(body, 0.2)], [1, shade(body, -0.5)]]);
+    poly(ctx, [[-14, -54], [14, -54], [9, -34], [0, -30], [-9, -34]]); ctx.fill();
+    ctx.strokeStyle = gold; ctx.lineWidth = 1; ctx.stroke();
+
+    // 护肩：宽大厚重写实肩甲，战士带尖刺。
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(side, 1);
+      ctx.fillStyle = grad(ctx, 14, -132, 40, -104, [[0, shade(body, 0.5)], [0.5, shade(body, 0.05)], [1, shade(body, -0.55)]]);
+      poly(ctx, [[14, -126], [32, -134], [42, -116], [34, -102], [16, -104]]);
+      ctx.fill();
+      ctx.strokeStyle = armorDark ? '#8b5cf6' : accent; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(18, -122); ctx.quadraticCurveTo(30, -126, 36, -114); ctx.stroke();
+      if (cls === 'warrior') {
+        ctx.fillStyle = gold; poly(ctx, [[30, -134], [38, -150], [42, -130]]); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 颈部与头：成人比例（头约为身高 1/7），面部立体、五官清晰。
+    ctx.fillStyle = '#c9976f'; ctx.fillRect(-6, -132, 12, 10);
+    ctx.fillStyle = radialGrad(ctx, -5, -150, 2, 13, [[0, '#ffe9d2'], [0.6, '#e6b98f'], [1, '#b47f58']]);
+    ctx.beginPath(); ctx.ellipse(0, -146, 11.5, 13.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(40,22,14,0.24)';
+    ctx.beginPath(); ctx.ellipse(5.5, -144, 5, 11, 0, 0, Math.PI * 2); ctx.fill();
+    // 眼睛（带高光）与眉。
+    glowEye(ctx, -4.5, -148, armorDark ? '#d8b4fe' : '#241c16', 1.9);
+    glowEye(ctx, 5, -148, armorDark ? '#d8b4fe' : '#241c16', 1.9);
+    ctx.strokeStyle = '#33241c'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-7, -152); ctx.lineTo(-2, -151); ctx.moveTo(3, -151); ctx.lineTo(8, -152); ctx.stroke();
+    // 鼻梁与嘴。
+    ctx.strokeStyle = 'rgba(120,70,45,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0.5, -146); ctx.lineTo(-0.5, -142); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-2.5, -139); ctx.lineTo(2.5, -139); ctx.stroke();
+    // 发盔：职业差异。
+    const hair = armorDark ? '#160e28' : (o.hair || '#241812');
+    ctx.fillStyle = grad(ctx, 0, -164, 0, -146, [[0, shade(hair, 0.45)], [1, shade(hair, -0.4)]]);
+    ctx.beginPath(); ctx.arc(0, -152, 12, Math.PI, Math.PI * 2); ctx.fill();
+    poly(ctx, [[-12, -153], [-6, -164], [0, -154], [6, -164], [12, -153]]); ctx.fill();
+    if (fashion.head === 'frost-crown' || fashion.head === 'star-crown') {
+      ctx.fillStyle = grad(ctx, -14, -168, 14, -148, [[0, '#fff'], [0.5, '#b9e2ff'], [1, '#4a63b8']]);
+      poly(ctx, [[-14, -150], [-9, -166], [-3, -154], [0, -172], [3, -154], [9, -166], [14, -150]]); ctx.fill();
+      softGlow(ctx, 0, -168, 3.4, '#ffe9a8', 0.9);
+    } else if (fashion.head === 'demon-horns') {
+      ctx.fillStyle = grad(ctx, -12, -168, 12, -148, [[0, '#ff9a6c'], [1, '#4a0f1e']]);
+      for (const dir of [-1, 1]) { ctx.save(); ctx.scale(dir, 1); poly(ctx, [[6, -150], [12, -174], [17, -176], [14, -152]]); ctx.fill(); ctx.restore(); }
+    } else if (cls === 'mage') {
+      ctx.fillStyle = shade(body, -0.1);
+      poly(ctx, [[-13, -152], [0, -176], [13, -152]]); ctx.fill();
+      softGlow(ctx, 0, -174, 2.4, accent, 0.9);
+    }
+
+    // 持武器手臂：上臂 + 前臂护甲 + 手，握住武器。
+    ctx.save();
+    ctx.translate(30, -108);
+    ctx.rotate(-0.58);
+    ctx.fillStyle = grad(ctx, -5, 0, 5, 26, [[0, shade(body, 0.35)], [1, shade(body, -0.5)]]);
+    roundRect(ctx, -5, 0, 10, 26, 3.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = gold; ctx.fillRect(-5, 10, 10, 4);
+    ctx.fillStyle = '#e9c19a'; ctx.beginPath(); ctx.arc(0, 27, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(0, 27);
+    drawWeapon(ctx, o.weapon || (cls === 'mage' ? 'staff' : cls === 'taoist' ? 'talisman' : 'sword'), accent);
+    ctx.restore();
+
+    // 高阶转生：周身上升灵尘与能量环。
+    if (rank >= 6) {
+      const c = ASCEND_COLORS[Math.min(4, rank - 6)];
+      ctx.strokeStyle = c; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(0, -68, 34, 66, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 7; i += 1) softGlow(ctx, -28 + i * 9, -20 - (i % 3) * 26, 1.7, c, 0.65);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 在世界坐标绘制已加载的写实立绘：以脚底中心 (x, y) 定位，保持宽高比。
+   * 图片未就绪 / 无 drawImage（Node 桩）时静默返回 false，由调用方回退程序绘制。
+   * @returns {boolean} 是否成功绘制
+   */
+  function drawSpriteFigure(ctx, img, x, y, h, opts) {
+    if (!img || typeof ctx.drawImage !== 'function') return false;
+    const nw = img.naturalWidth || img.width || 0;
+    const nh = img.naturalHeight || img.height || 0;
+    if (!nw || !nh) return false;
+    opts = opts || {};
+    const w = h * (nw / nh);
+    const face = opts.face || 1;
+    const alpha = opts.alpha == null ? 1 : opts.alpha;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    if (face < 0) {
+      ctx.translate(x, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, -h, w, h);
+    } else {
+      ctx.drawImage(img, x - w / 2, y - h, w, h);
+    }
+    ctx.restore();
+    return true;
+  }
+
+
   /** 玩家专属：脚下光环与朝向标记。 */
   function drawPlayer(ctx, p, t) {
     const cls = LG.DATA.CLASSES[p.cls];
@@ -1275,11 +1524,17 @@
       ctx.stroke();
     }
     ctx.restore();
-    drawHumanoid(ctx, {
-      x: p.x, y: p.y, color: cls.color, accent: cls.accent, face: p.face,
-      walk: p.walk, swing: p.swing, weapon: p.weapon, dead: p.dead,
-      cls: p.cls, rank: p.rank, fashion: p.fashion
+    const sprite = root.LG.sprites ? root.LG.sprites.classPortrait(p.cls) : null;
+    const drewSprite = drawSpriteFigure(ctx, sprite, p.x, p.y + 16, 46, {
+      face: p.face, alpha: p.dead ? 0.45 : 1
     });
+    if (!drewSprite) {
+      drawHumanoid(ctx, {
+        x: p.x, y: p.y, color: cls.color, accent: cls.accent, face: p.face,
+        walk: p.walk, swing: p.swing, weapon: p.weapon, dead: p.dead,
+        cls: p.cls, rank: p.rank, fashion: p.fashion
+      });
+    }
     drawAscendAura(ctx, p, t, rank, false);
     // 增益光环
     if (p.buffs && p.buffs.length) {
@@ -1548,6 +1803,8 @@
   /** 召唤兽（战魂）：按技能来源绘制灵狐或骸骨战将，阶数决定细节等级。 */
   function drawSummon(ctx, s, t) {
     const rank = Math.max(1, Math.min(10, s.rank || 1));
+    const sprite = root.LG.sprites ? root.LG.sprites.summonSprite(s.kind) : null;
+    if (drawSpriteFigure(ctx, sprite, s.x, s.y + 12, 40, { face: s.face })) return;
     if (s.kind === 'skeleton') {
       drawSummonAura(ctx, s, t, '#a855f7', rank);
       drawBoneWarden(ctx, s, t, rank);
@@ -1568,6 +1825,20 @@
     const t = o.t || 0;
     const c = o.color || '#9aa9a2';
     const bob = Math.sin(t * 6 + o.x * 0.01) * 1.4;
+    // 写实立绘优先（Boss 专属 > 形态通用），受击/死亡透明，精英保留外圈提示。
+    const msprite = root.LG.sprites ? root.LG.sprites.monsterSprite(o.shape, o.tpl) : null;
+    if (drawSpriteFigure(ctx, msprite, o.x, o.y + 14 * s, 42 * s, {
+      face: o.face, alpha: o.hit ? 0.88 : (o.dead ? 0.4 : 1)
+    })) {
+      if (o.elite) {
+        ctx.save();
+        ctx.globalAlpha *= 0.3 + 0.1 * Math.sin(t * 3);
+        ctx.fillStyle = radialGrad(ctx, o.x, o.y, 4, 26 * s, [[0, o.eliteColor || '#ffd166'], [1, 'rgba(0,0,0,0)']]);
+        ctx.beginPath(); ctx.arc(o.x, o.y, 26 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      return;
+    }
     ctx.save();
     ctx.translate(o.x, o.y);
     // 统一投影：让单位贴地，不因造型变化而漂浮。
@@ -2024,7 +2295,10 @@
   function drawNpc(ctx, n, cam, t) {
     const x = n.x - cam.x;
     const y = n.y - cam.y;
-    drawHumanoid(ctx, { x, y, color: n.color, accent: n.accent, weapon: n.weapon, walk: 0, swing: 0 });
+    const sprite = root.LG.sprites ? root.LG.sprites.npcSprite(n.name) : null;
+    if (!drawSpriteFigure(ctx, sprite, x, y + 16, 42, { alpha: 1 })) {
+      drawHumanoid(ctx, { x, y, color: n.color, accent: n.accent, weapon: n.weapon, walk: 0, swing: 0 });
+    }
     ctx.font = '11px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe9a8';
@@ -2154,6 +2428,18 @@
       ctx.lineWidth = 3; for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + d * 18, y - 24); ctx.lineTo(x - d * 18, y + 12); ctx.stroke(); ctx.beginPath(); ctx.arc(x + d * 18, y - 24, 4, 0, Math.PI * 2); ctx.stroke(); }
     } else if (e.kind === 'revive') {
       ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, e.r * (1 - k * 0.4), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+    } else if (e.kind === 'iconBurst') {
+      // 技能图标弹出：从角色上方浮起并放大，配合写实图标强化释放反馈。
+      const iconImg = root.LG.sprites ? root.LG.sprites.skillIcon(e.icon) : null;
+      const rise = 34 * k;
+      const size = 30 + 14 * Math.sin(Math.min(1, k * 2) * Math.PI / 2);
+      ctx.globalAlpha = (1 - k) * 0.95;
+      if (iconImg && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(iconImg, x - size / 2, y - 30 - rise - size / 2, size, size);
+      } else {
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y - 30 - rise, size / 2, 0, Math.PI * 2); ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -2297,7 +2583,7 @@
   }
 
   LG.art = Object.freeze({
-    THEMES, theme, drawGround, drawDeco, drawObstacle, drawCity, drawHome, drawHumanoid, drawPlayer, drawSummon,
+    THEMES, theme, drawGround, drawDeco, drawObstacle, drawCity, drawHome, drawHumanoid, drawPortrait, drawSpriteFigure, drawPlayer, drawSummon,
     drawMonsterShape, drawMonsterBar, drawEnemyTelegraphs, drawMonsterCast, drawDrop, drawNpc, drawEffect, drawProjectile, drawText, drawNamePlate,
     drawAscendAura, drawAscendFx, ASCEND_COLORS,
     roundRect, shade, hash2, clamp01

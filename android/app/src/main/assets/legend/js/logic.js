@@ -893,7 +893,7 @@
       achievements: {},
       daily: { date: dayKey(), kills: 0, bossKills: 0, enhances: 0, online: 0, claimed: {} },
       siege: { date: '', used: 0 },
-      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 100, music: true, musicVolume: 82, audioProfile: 3, skillFx: true, autoReborn: false, view: 2, reducedMotion: false },
+      settings: { autoBattle: true, autoSkill: true, autoPick: true, autoRecycle: -1, autoPotion: 45, sound: true, sfx: true, sfxVolume: 100, music: true, musicVolume: 82, audioProfile: 3, skillFx: true, autoReborn: false, autoQuest: true, view: 2, reducedMotion: false },
       lastOnline: Date.now()
     };
     // 开局送一把优秀武器与一件衣服，直接能打。

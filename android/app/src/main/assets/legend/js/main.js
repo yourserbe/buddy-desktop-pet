@@ -69,6 +69,8 @@
   function boot() {
     if (!root.buddyAPI) document.body.classList.add('is-embedded');
     if (LG.icons) LG.icons.mount(document);
+    // 预加载写实立绘 / 技能图标；缺失或未就绪时游戏自动回退到程序化绘制。
+    if (LG.sprites) LG.sprites.preload();
     makeStore();
     world = LG.createWorld({
       canvas: $('#world'), getSave: () => save, getNow: () => now(), random: gameRandom,
@@ -130,6 +132,11 @@
       for (const egg of LO.checkEggs(save, 'reborn10', { now: now() })) ui.toast(`彩蛋解锁「${egg.name}」：${egg.text}`, 'warn');
       writeSave();
     }, 60000);
+    // 任务自动化：每 2 秒检查一次，自动领取已达成的主线章节与每日任务奖励。
+    // 放在外壳而非 world 帧循环，既不打断挂机战斗，也不改变纯逻辑层的确定性（测试不加载本文件）。
+    setInterval(() => {
+      if (save && world.autoQuestTick) world.autoQuestTick(save);
+    }, 2000);
     let last = performance.now(); let hudAcc = 0; let mapAcc = 0; let chatAcc = 0;
     let frameErrors = 0; let frameWarned = false;
     const frame = (time) => {

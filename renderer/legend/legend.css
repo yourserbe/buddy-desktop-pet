@@ -1223,3 +1223,87 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .decor-card { border-left: 3px solid var(--decor-color, #d6b56d); transition: box-shadow 0.18s ease, transform 0.18s ease; }
 .decor-card:hover { box-shadow: 0 0 16px color-mix(in srgb, var(--decor-color, #d6b56d) 26%, transparent); transform: translateY(-2px); }
 .decor-card .tag.ok { color: #7ce6a6; }
+
+/* ── 装备 / 神器「图片样式」图标 ── */
+.gear-icon { width: 40px; height: 40px; display: block; }
+.slot .sl-glyph .gear-icon { width: 34px; height: 34px; }
+.cell .gear-icon { width: 40px; height: 40px; }
+.li-icon .gear-icon { width: 36px; height: 36px; }
+.set-crest { display: inline-grid; place-items: center; width: 36px; height: 36px; }
+.set-crest .gear-icon { width: 36px; height: 36px; filter: saturate(0.5) brightness(0.75); transition: filter 0.2s ease; }
+.set-crest.on .gear-icon { filter: none; }
+
+/* ── 经典传奇角色面板 ── */
+.legend-role { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+.lr-paperdoll, .lr-attributes { min-width: 0; }
+.lr-doll-grid {
+  display: grid; grid-template-columns: 74px minmax(0, 1fr) 74px; gap: 8px; align-items: start;
+  padding: 12px; border: 1px solid var(--line-2); border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255,160,90,0.1), rgba(0,0,0,0.34) 70%);
+  box-shadow: inset 0 0 26px rgba(0,0,0,0.5);
+}
+.lr-col { display: flex; flex-direction: column; gap: 6px; }
+.paper-slot {
+  position: relative; min-height: 58px; padding: 4px 3px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+  background: linear-gradient(160deg, rgba(30,22,26,0.92), rgba(12,9,12,0.92));
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.paper-slot:hover { transform: translateY(-2px); box-shadow: 0 0 12px rgba(255,180,110,0.3); }
+.paper-slot.filled { background: linear-gradient(160deg, rgba(52,36,32,0.95), rgba(16,11,14,0.95)); }
+.ps-icon { line-height: 0; }
+.ps-icon .gear-icon { width: 34px; height: 34px; }
+.ps-name { max-width: 100%; font-size: 9px; color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-slot.filled .ps-name { color: var(--gold); }
+.ps-enh { position: absolute; top: 2px; right: 4px; font-size: 10px; font-weight: 700; color: #ffd166; text-shadow: 0 0 4px rgba(255,180,60,0.8); }
+.lr-stage { position: relative; min-height: 302px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+#role-portrait { width: 100%; height: auto; max-width: 240px; display: block; }
+.lr-nameplate { text-align: center; margin-top: -4px; padding: 4px 10px; border-top: 1px solid var(--line-2); }
+.lr-nameplate b { display: block; color: var(--ember-2); font-size: 14px; letter-spacing: 1px; }
+.lr-nameplate span { font-size: 10px; color: var(--muted); }
+.lr-actions { display: flex; gap: 8px; margin-top: 10px; }
+.lr-actions .btn { flex: 1; }
+
+.lr-power {
+  display: flex; align-items: baseline; justify-content: center; gap: 12px;
+  padding: 8px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: linear-gradient(90deg, rgba(120,20,30,0.28), rgba(60,12,20,0.18));
+}
+.lr-power span { color: var(--muted); font-size: 12px; }
+.lr-power b { color: #ff6b5c; font-size: 27px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 0 12px rgba(255,90,70,0.55); }
+.lr-idcard { margin: 10px 0; }
+.legend-stat-bar { margin: 8px 0; }
+.lsb-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
+.lsb-label span { color: var(--muted); }
+.lsb-label b { color: var(--text); }
+.lsb-track { height: 12px; border: 1px solid var(--line); border-radius: 7px; background: rgba(0,0,0,0.45); overflow: hidden; }
+.lsb-track > span { display: block; height: 100%; border-radius: 6px; }
+.lr-attributes .sec-title { margin-top: 12px; }
+.lr-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
+.lr-stat-grid .row { border-bottom: 1px solid rgba(255,255,255,0.05); }
+
+@media (max-width: 820px) {
+  .legend-role { grid-template-columns: 1fr; }
+  .lr-doll-grid { grid-template-columns: 64px minmax(0, 1fr) 64px; padding: 8px; }
+  .ps-icon .gear-icon { width: 28px; height: 28px; }
+  .paper-slot { min-height: 52px; }
+  #role-portrait { max-width: 210px; }
+  .lr-stage { min-height: 266px; }
+}
+.lsb-track > span { width: 0; }
+.lsb-track.hp > span { background: linear-gradient(90deg, #e2566c, #ff8a6a); }
+.lsb-track.mp > span { background: linear-gradient(90deg, #4ea8ff, #7fe0ff); }
+.lsb-track.exp > span { background: linear-gradient(90deg, #7ad48a, #c8f07a); }
+
+/* ── 写实立绘 / 技能图标（图片优先，程序绘制兜底） ── */
+.lr-stage { position: relative; }
+.role-portrait-img {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  width: 100%; max-width: 240px; height: 262px; object-fit: contain;
+  margin: 0 auto; filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55));
+}
+.sk-glyph .skill-icon-img { width: 30px; height: 30px; object-fit: contain; display: block; margin: 0 auto; }
+@media (max-width: 820px) {
+  .role-portrait-img { max-width: 210px; height: 230px; }
+}

@@ -605,7 +605,7 @@ test('渲染层静态约束：CSP、无内联样式、无网络调用与 URL 字
 
 function loadRenderer() {
   globalThis.self = globalThis;
-  for (const name of ['data', 'liveops-data', 'icons', 'logic', 'art', 'world', 'ui']) {
+  for (const name of ['data', 'liveops-data', 'icons', 'sprites', 'logic', 'art', 'world', 'ui']) {
     const file = path.join(ROOT, 'renderer/legend/js', `${name}.js`);
     vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
   }
@@ -1685,4 +1685,126 @@ test('侠客 AI 残血优先治疗、道士召唤战魂、远程被近身后拉�
   kite.m.target = kite.p; kite.m.casting = null; kite.m.skillDelay = 999;
   kite.world.update(0.1);
   assert.ok(Math.hypot(kite.m.x - kite.p.x, kite.m.y - kite.p.y) > 45, '远程侠客被贴身后应拉开距离');
+});
+
+/* ───────────────────────── 任务自动化 ───────────────────────── */
+
+test('任务自动化：新档默认开启，旧档迁移补齐开关', () => {
+  assert.equal(L.newSave('自动', 'warrior').settings.autoQuest, true, '新档应默认开启任务自动化');
+  const raw = L.newSave('旧档', 'warrior');
+  delete raw.settings.autoQuest;
+  const migrated = L.normalizeSave(JSON.parse(JSON.stringify(raw)));
+  assert.equal(migrated.settings.autoQuest, true, '缺失字段的旧档应回落到默认开启');
+});
+
+test('任务自动化：达成未领的每日与主线会自动领取，关闭后不领取', () => {
+  loadRenderer();
+  const save = L.newSave('托管', 'warrior');
+  save.story = save.story || { chapter: 1, kills: {}, actions: {}, completed: {} };
+  const world = makeWorld(save, { log() {}, changed() {}, announce() {}, sfx() {}, toast() {} });
+  // 让一个每日任务处于「达成未领」状态。
+  const daily = DATA.DAILY.find((t) => t.type !== 'sign');
+  if (daily) save.daily[daily.type] = daily.value;
+  const gemsBefore = save.gems;
+  // 直接调用自动化心跳，避免依赖实时计时。
+  world.autoQuestTick(save);
+  if (daily) assert.equal(Boolean(save.daily.claimed[daily.id]), true, '达成的每日任务应被自动领取');
+  assert.ok(save.gems >= gemsBefore, '自动领取不应减少货币');
+
+  // 关闭开关后不再自动领取其它任务。
+  save.settings.autoQuest = false;
+  const other = DATA.DAILY.find((t) => t.type !== 'sign' && t.id !== daily.id);
+  if (other) {
+    save.daily[other.type] = other.value;
+    world.autoQuestTick(save);
+    assert.equal(Boolean(save.daily.claimed[other.id]), false, '关闭自动化后不应领取');
+  }
+});
+
+/* ───────────────────────── 角色面板 / 高清立绘 / 图片图标 ───────────────────────── */
+
+test('图片样式图标：gear 带唯一渐变 id、神器按套装配色、套装徽章可切换', () => {
+  loadRenderer();
+  const icons = globalThis.LG.icons;
+  assert.ok(icons && typeof icons.gear === 'function', '应有 gear 图标生成器');
+  const a = icons.gear('weapon', '#ff4d6a');
+  const b = icons.gear('armor', '#ffd166');
+  assert.match(a, /<svg class="gear-icon"/);
+  assert.match(a, /linearGradient/);
+  assert.notEqual((a.match(/id="gear\d+f"/) || [])[0], (b.match(/id="gear\d+f"/) || [])[0], '多个图标渐变 id 必须唯一');
+  assert.match(a, /#ff4d6a/, '应带品质主色');
+  const relic = icons.artifact('demon-2', true, 'demon');
+  assert.match(relic, /sword|weapon|#ff4d6a/, '魔神刃应按套装取色与武器造型');
+  assert.match(icons.crest('echo', true), /set-crest on/, '激活套装徽章应高亮');
+});
+
+test('高清立绘：drawPortrait 在桩 ctx 下可绘制四职业与高阶转生', () => {
+  loadRenderer();
+  const art = globalThis.LG.art;
+  assert.ok(art && typeof art.drawPortrait === 'function', '应导出 drawPortrait');
+  for (const cls of ['warrior', 'mage', 'taoist', 'talisman']) {
+    assert.doesNotThrow(() => art.drawPortrait(fakeCtx(), {
+      x: 120, y: 220, scale: 1.3, cls, rank: 10, weapon: 'sword',
+      fashion: { wings: 'demon-wings', head: 'demon-horns', armor: 'demon-armor', cloak: 'demon-cloak' }
+    }), `${cls} 立绘异常`);
+  }
+  const src = read('renderer/legend/js/art.js');
+  assert.ok(src.includes('function drawPortrait('), '应有独立立绘函数');
+  assert.ok(src.includes('starShape(ctx, 0, -92'), '应有胸甲宝石高光');
+});
+
+test('角色面板：经典传奇装备栏与属性条结构就位', () => {
+  const ui = read('renderer/legend/js/ui.js');
+  assert.ok(ui.includes('legend-role') && ui.includes('lr-paperdoll'), '应有纸娃娃布局');
+  assert.ok(ui.includes('id="role-portrait"'), '应有立绘 canvas');
+  assert.ok(ui.includes('data-act="live-equip-open"'), '装备槽应可点击查看详情');
+  for (const slot of ['helm', 'neck', 'weapon', 'armor', 'bracer', 'ring', 'belt', 'boots', 'charm', 'medal']) {
+    assert.ok(ui.includes(`'${slot}'`), `应含装备槽 ${slot}`);
+  }
+  assert.ok(ui.includes('战斗力') && ui.includes('lsb-track'), '应有战力与属性条');
+  const css = read('renderer/legend/legend.css');
+  assert.ok(css.includes('.legend-role') && css.includes('.lsb-track.hp'), '应有面板与属性条样式');
+});
+
+/* ───────────────────────── 写实素材接入（立绘 / 图标 / 立体地图） ───────────────────────── */
+
+test('写实素材：sprites 管理器映射齐全，Node 环境无 Image 时静默降级', () => {
+  loadRenderer();
+  const S = globalThis.LG.sprites;
+  assert.ok(S && typeof S.preload === 'function', '应有 sprites 资源管理器');
+  assert.deepEqual(Object.keys(S.CLASS_PORTRAIT).sort(), ['mage', 'talisman', 'taoist', 'warrior']);
+  assert.equal(S.SKILL_IDS.length, 16, '应有 16 个职业技能图标');
+  assert.equal(Object.keys(S.MONSTER_SPRITE).length, 8, '应有 8 类怪物立绘');
+  assert.equal(Object.keys(S.BOSS_SPRITE).length >= 6, true, '应有 6+ 剧情 Boss 立绘');
+  assert.equal(Object.keys(S.NPC_SPRITE).length, 4, '应有 4 个 NPC 立绘');
+  // Node 无 Image：preload 不抛错，取图返回 null（调用方回退程序绘制）。
+  assert.doesNotThrow(() => S.preload());
+  assert.equal(S.classPortrait('warrior'), null);
+  assert.equal(S.skillIcon('w-slash'), null);
+  // <img> 路径接口可用于角色面板 / 技能栏。
+  assert.match(S.classPath('warrior'), /portraits\/warrior\.png$/);
+  assert.match(S.skillPath('m-fire'), /skills\/icons\/m-fire\.png$/);
+});
+
+test('世界绘制：图片可用时 drawSpriteFigure 绘制，Node 桩下安全跳过', () => {
+  loadRenderer();
+  const art = globalThis.LG.art;
+  assert.ok(typeof art.drawSpriteFigure === 'function', '应导出 drawSpriteFigure');
+  // 无图片返回 false；有桩图片（带自然尺寸）在 Proxy ctx 上不抛错。
+  assert.equal(art.drawSpriteFigure(fakeCtx(), null, 10, 20, 40), false);
+  const fakeImg = { naturalWidth: 100, naturalHeight: 200, complete: true };
+  assert.doesNotThrow(() => art.drawSpriteFigure(fakeCtx(), fakeImg, 10, 20, 40, { face: -1 }));
+  const src = read('renderer/legend/js/art.js');
+  assert.ok(src.includes("e.kind === 'iconBurst'"), '应有技能图标弹出特效');
+  assert.ok(src.includes('侧面暗面'), '主城建筑应有立体侧面');
+});
+
+test('技能图标：技能栏优先引用 PNG，世界特效携带技能 id', () => {
+  const ui = read('renderer/legend/js/ui.js');
+  assert.ok(ui.includes('skillPath(id)') && ui.includes('skill-icon-img'), '技能栏应优先用图片图标');
+  assert.ok(ui.includes('role-portrait-img') && ui.includes('data-role-sprite'), '角色面板应优先用写直立绘');
+  const world = read('renderer/legend/js/world.js');
+  assert.ok(world.includes("addEffect('iconBurst'") && world.includes('e.icon = opts.icon'), '技能释放应弹出图标');
+  const html = read('renderer/legend/legend.html');
+  assert.ok(html.includes('js/sprites.js'), '应加载 sprites 资源管理器');
 });

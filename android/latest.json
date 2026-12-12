@@ -1,13 +1,16 @@
 {
-  "versionCode": 20,
-  "versionName": "2.4.2",
-  "apkName": "JinHuoJiYuan-2.4.2-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.2-release.apk",
-  "sha256": "8e0edfb168abd8039138665e22f7d33c544baa659bdbf6c0693a7330c7dddbc8",
-  "size": 2222168,
-  "publishedAt": "2026-12-12",
+  "versionCode": 21,
+  "versionName": "2.4.3",
+  "apkName": "JinHuoJiYuan-2.4.3-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.3-release.apk",
+  "sha256": "5fac48ed59d19d24a8a97490af2b03563bfdb5b046fec60894a0267323ef0336",
+  "size": 12120721,
+  "publishedAt": "2026-12-13",
   "notes": [
-    "手机版界面重排：技能横排、药水居中、聊天单行、底部渐变托盘",
-    "修复安卓11+顶部黑边与名牌贴边裁切"
+    "四职业＋怪物/NPC/召唤兽/剧情Boss 全部换成暗黑奇幻写实立绘",
+    "16个职业技能换写实图标，释放技能弹出图标特效",
+    "角色面板展示高清写直立绘，装备图标全面升级",
+    "主城建筑加入立体侧面与屋檐厚度，画面更真实",
+    "任务自动化：自动领取已完成主线与每日奖励"
   ]
 }

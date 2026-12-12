@@ -14,7 +14,11 @@
     map: '世界地图', shop: '商城', siege: '王城攻城', daily: '每日任务', ach: '成就与称号', settings: '设置', more: '更多功能'
   }, LG.LIVE_PANEL_TITLES || {}));
   const icon = (name) => LG.icons ? LG.icons.svg(name) : '';
-  const skillIcon = (id) => LG.icons ? LG.icons.skill(id) : '';
+  const skillIcon = (id) => {
+    const path = LG.sprites ? LG.sprites.skillPath(id) : '';
+    if (path) return `<img class="skill-icon-img" src="${path}" alt="" loading="lazy">`;
+    return LG.icons ? LG.icons.skill(id) : '';
+  };
   const POTION_MAP = Object.freeze({ potionHp: 'hp', potionMp: 'mp', potionHpBig: 'hpBig', potionMpBig: 'mpBig' });
 
   function createUI(opts) {
@@ -93,13 +97,14 @@
 
     function slotCell(item, extraAttr) {
       const slot = L.slotById(item ? item.slot : extraAttr.slotId);
+      const gear = (name, color, opts) => LG.icons && LG.icons.gear ? LG.icons.gear(name, color, opts) : icon(name);
       if (!item) {
-        return `<div class="slot"><span class="sl-glyph">${icon(slot.id)}</span><span class="sl-name">${slot.name}</span></div>`;
+        return `<div class="slot"><span class="sl-glyph">${gear(slot.id, '#6b5748', { gem: false })}</span><span class="sl-name">${slot.name}</span></div>`;
       }
       const q = DATA.QUALITIES[item.quality];
       return `<div class="slot filled${extraAttr.selected ? ' selected' : ''}" role="button" tabindex="0" ${extraAttr.attr || ''}>
         <span class="sl-enh">${item.enhance ? `+${item.enhance}` : ''}</span>
-        <span class="sl-glyph" data-color="${q.color}">${icon(slot.id)}</span>
+        <span class="sl-glyph">${gear(slot.id, q.color)}</span>
         <span class="sl-name">${esc(item.name)}</span>
       </div>`;
     }
@@ -495,55 +500,137 @@
       for (const el of body.querySelectorAll('[data-width]')) {
         el.style.width = `${el.getAttribute('data-width')}%`;
       }
+      if (state.panel === 'role') drawRolePortrait(body);
+    }
+
+    /** 角色面板：写实立绘优先，程序化 canvas 立绘兜底。 */
+    function drawRolePortrait(body) {
+      const cv = body.querySelector ? body.querySelector('#role-portrait') : null;
+      const sprite = body.querySelector ? body.querySelector('[data-role-sprite]') : null;
+      if (sprite) {
+        const showSprite = () => { sprite.style.display = ''; };
+        const showCanvas = () => { sprite.style.display = 'none'; };
+        sprite.style.display = 'none'; // 加载期间先露程序立绘，避免空白
+        if (sprite.complete && sprite.naturalWidth > 0) showSprite();
+        else { sprite.onload = showSprite; sprite.onerror = showCanvas; }
+      }
+      if (!cv || !cv.getContext || !LG.art || !LG.art.drawPortrait) return;
+      const save = getSave(); if (!save) return;
+      const ratio = 2;
+      const cssW = 240; const cssH = 250;
+      cv.width = cssW * ratio; cv.height = cssH * ratio;
+      const g = cv.getContext('2d'); if (!g) return;
+      g.setTransform ? g.setTransform(ratio, 0, 0, ratio, 0, 0) : g.scale(ratio, ratio);
+      g.clearRect(0, 0, cssW, cssH);
+      // 背景辉光。
+      const bg = g.createRadialGradient ? g.createRadialGradient(cssW / 2, cssH * 0.46, 8, cssW / 2, cssH * 0.46, 118) : null;
+      if (bg && bg.addColorStop) {
+        bg.addColorStop(0, 'rgba(255,180,110,0.16)');
+        bg.addColorStop(0.6, 'rgba(120,80,160,0.08)');
+        bg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = bg; g.fillRect(0, 0, cssW, cssH);
+      }
+      const rank = save.reborn || 1;
+      LG.art.drawPortrait(g, {
+        x: cssW / 2, y: cssH - 26, scale: 1.28, cls: save.cls, rank,
+        weapon: save.equip && save.equip.weapon && save.equip.weapon.gun ? 'gun' : undefined,
+        fashion: (save.fashion && save.fashion.equipped) || {}
+      });
     }
 
     function panelRole() {
       const save = getSave();
       const stats = L.computeStats(save);
       const cls = DATA.CLASSES[save.cls];
-      const slots = DATA.SLOTS.map((s) => slotCell(save.equip[s.id], {
-        slotId: s.id,
-        attr: `data-act="live-equip-open" data-arg="${s.id}"`
-      })).join('');
-      const rows = Object.keys(DATA.STAT_META).map((key) => {
-        const meta = DATA.STAT_META[key];
-        const v = stats[key] || 0;
-        return `<div class="row"><span>${meta.name}</span><b>${L.fmt(v)}${meta.unit}</b></div>`;
-      }).join('');
+      const rank = L.classRank(save.cls, save.reborn);
+      const gear = (name, color, opts) => LG.icons && LG.icons.gear ? LG.icons.gear(name, color, opts) : icon(name);
+
+      // 经典传奇装备栏：按左右两列围绕中央角色立绘排布。
+      const leftSlots = ['helm', 'neck', 'weapon', 'bracer', 'ring'];
+      const rightSlots = ['charm', 'medal', 'armor', 'belt', 'boots'];
+      const slotPaper = (id) => {
+        const s = DATA.SLOTS.find((x) => x.id === id);
+        const item = save.equip[id];
+        const q = item ? DATA.QUALITIES[item.quality] : null;
+        const inner = gear(id, q ? q.color : '#6b5748', { gem: Boolean(item) });
+        const name = item ? esc(item.name) : s.name;
+        return `<div class="paper-slot${item ? ' filled' : ''}" role="button" tabindex="0" data-act="live-equip-open" data-arg="${id}" data-border="${q ? q.color : 'rgba(255,255,255,0.14)'}">
+          <span class="ps-icon">${inner}</span>
+          <span class="ps-name">${name}</span>
+          ${item && item.enhance ? `<span class="ps-enh">+${item.enhance}</span>` : ''}
+        </div>`;
+      };
+      const column = (ids) => ids.map(slotPaper).join('');
+
+      const bar = (label, value, max, kind) => {
+        const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
+        return `<div class="legend-stat-bar"><div class="lsb-label"><span>${label}</span><b>${L.fmt(value)} / ${L.fmt(max)}</b></div>
+          <div class="lsb-track ${kind}"><span data-width="${pct}"></span></div></div>`;
+      };
+      const maxHp = Math.max(1, stats.hp);
+      const maxMp = Math.max(1, stats.mp);
+      const hp = Math.max(0, Math.min(maxHp, save.hp == null ? maxHp : save.hp));
+      const mp = Math.max(0, Math.min(maxMp, save.mp == null ? maxMp : save.mp));
+      const expNeed = L.expForLevel ? L.expForLevel(save.level) : 0;
+      const statRows = [
+        ['物理攻击', `${L.fmt(stats.atk)}`], ['魔法防御', `${L.fmt(stats.def)}`],
+        ['暴击', `${L.fmt(stats.crit)}%`], ['暴击伤害', `${L.fmt(stats.critDmg)}%`],
+        ['吸血', `${L.fmt(stats.lifesteal)}%`], ['闪避', `${L.fmt(stats.dodge)}%`],
+        ['攻速', `${L.fmt(stats.aspd)}%`], ['移速', `${L.fmt(stats.mspd)}%`],
+        ['命中', `${L.fmt(stats.hit)}%`], ['伤害减免', `${L.fmt(stats.dmgRed)}%`],
+        ['幸运', `${L.fmt(stats.luck)}`]
+      ].map(([k, v]) => `<div class="row"><span>${k}</span><b>${v}</b></div>`).join('');
       const titles = L.availableTitles(save).map((id) => (
         `<option value="${id}"${id === save.title ? ' selected' : ''}>${esc(DATA.TITLES[id].name)}</option>`
       )).join('');
       const bonus = DATA.TITLES[save.title] ? DATA.TITLES[save.title].bonus : {};
       const bonusText = Object.keys(bonus).map((k) => statText(k, bonus[k])).join(' · ') || '无属性加成';
-      return `<div class="grid-2">
-        <div>
-          <h3 class="sec-title">装备（点击查看详情）</h3>
-          <div class="equip-grid">${slots}</div>
-          <div class="btn-row">
+
+      return `<div class="legend-role">
+        <section class="lr-paperdoll" aria-label="角色装备与形象">
+          <div class="lr-doll-grid">
+            <div class="lr-col">${column(leftSlots)}</div>
+            <div class="lr-stage">
+              ${(() => {
+                const path = LG.sprites ? LG.sprites.classPath(save.cls) : '';
+                return path ? `<img class="role-portrait-img" src="${path}" alt="${esc(cls.name)}立绘" data-role-sprite="1">` : '';
+              })()}
+              <canvas id="role-portrait" width="480" height="500" aria-label="${esc(cls.name)}立绘"></canvas>
+              <div class="lr-nameplate"><b>${esc(save.name)}</b><span>${esc(cls.name)} · ${rank.tier}阶 ${esc(rank.title)}</span></div>
+            </div>
+            <div class="lr-col">${column(rightSlots)}</div>
+          </div>
+          <div class="lr-actions">
             <button class="btn" data-act="equip-best">一键装备最强</button>
             <button class="btn" data-open="enhance">前往强化</button>
           </div>
-          <h3 class="sec-title">称号</h3>
-          <select id="title-select">${titles}</select>
-          <p class="muted">当前加成：${esc(bonusText)}</p>
-        </div>
-        <div>
-          <h3 class="sec-title">${esc(cls.name)} · ${esc(save.name)} · ${L.classRank(save.cls, save.reborn).tier}阶 ${esc(L.classRank(save.cls, save.reborn).title)}</h3>
-          <div class="card">
-            <div class="row"><span>战力</span><b>${L.fmt(stats.power)}</b></div>
+        </section>
+        <section class="lr-attributes" aria-label="角色属性">
+          <div class="lr-power"><span>战斗力</span><b>${L.fmt(stats.power)}</b></div>
+          <div class="lr-idcard">
             <div class="row"><span>等级</span><b>${save.level} / ${DATA.MAX_LEVEL}</b></div>
+            <div class="row"><span>行会</span><b>烬火行会</b></div>
+            <div class="row"><span>职业</span><b>${esc(cls.name)}</b></div>
             <div class="row"><span>转生</span><b>${save.reborn} / ${DATA.MAX_REBORN}</b></div>
-            ${rows}
+            <div class="row"><span>称号</span><b>${esc(DATA.TITLES[save.title] ? DATA.TITLES[save.title].name : '无名')}</b></div>
           </div>
+          ${bar('生命', hp, maxHp, 'hp')}
+          ${bar('魔法', mp, maxMp, 'mp')}
+          ${bar('经验', save.exp || 0, expNeed || 1, 'exp')}
+          <h3 class="sec-title">详细属性</h3>
+          <div class="lr-stat-grid">${statRows}</div>
           <h3 class="sec-title">战绩</h3>
-          <div class="card">
+          <div class="lr-stat-grid">
             <div class="row"><span>累计击杀</span><b>${L.fmt(save.stats.kills)}</b></div>
             <div class="row"><span>首领击杀</span><b>${L.fmt(save.stats.bossKills)}</b></div>
             <div class="row"><span>累计金币</span><b>${L.fmt(save.stats.goldEarned)}</b></div>
             <div class="row"><span>攻城胜利</span><b>${save.stats.siegeWins}</b></div>
             <div class="row"><span>最高强化</span><b>+${save.stats.enhanceMax}</b></div>
           </div>
-        </div>
+          <h3 class="sec-title">称号加成</h3>
+          <select id="title-select">${titles}</select>
+          <p class="muted">当前加成：${esc(bonusText)}</p>
+        </section>
       </div>`;
     }
 
@@ -893,6 +980,7 @@
         <div class="card">
           <h3 class="sec-title">挂机</h3>
           ${sw('autoBattle', '自动战斗（寻怪 / 追击 / 普攻）')}
+          ${sw('autoQuest', '任务自动化（自动领主线 / 每日奖励）')}
           ${sw('autoSkill', '自动施放技能')}
           ${sw('autoPick', '自动拾取掉落')}
           <div class="switch-row"><span>自动回收品质</span><select id="set-recycle">${recycleOpts}</select></div>

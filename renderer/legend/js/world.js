@@ -720,7 +720,10 @@
 
     function addEffect(kind, x, y, r, color, dur, opts) {
       const e = { kind, x, y, r, color, t: 0, dur: dur || 0.4 };
-      if (opts && opts.tier) e.tier = opts.tier;
+      if (opts) {
+        if (opts.tier) e.tier = opts.tier;
+        if (opts.icon) e.icon = opts.icon;
+      }
       W.effects.push(e);
       if (W.effects.length > 80) W.effects.shift();
     }
@@ -969,6 +972,8 @@
           'f-fire': 'squareRune', 'f-poison': 'squareRune', 'f-skeleton': 'bones', 'f-renew': 'renew'
         };
         if (kinds[id]) addEffect(kinds[id], target.x, target.y, (sk.radius || 52) * scale, sk.color, fxDur, fx);
+        // 技能图标弹出反馈（写实图标）。
+        addEffect('iconBurst', p.x, p.y, 30, sk.color, 0.62, { icon: id });
         if (tier >= 6) addEffect('ring', p.x, p.y, 62 * scale, sk.color, 0.8, fx);
       }
       if (sk.type === 'single') {
@@ -1895,6 +1900,38 @@
       return { ok: true, mapId, chapter: ch.id, alreadyThere };
     }
 
+    /**
+     * 任务自动化：每秒心跳里自动领取「目标已全部达成」的主线章节与每日任务奖励。
+     * 刻意不切图、不移动角色、不锁定目标，避免打断正在进行的挂机战斗与既有的主线流程测试。
+     */
+    function autoQuestTick(save) {
+      if (!save || !save.settings || !save.settings.autoQuest) return;
+      let changed = false;
+      // 主线：章节目标全部达成但尚未领奖时，连续领取（最多 3 章 / 秒，防止异常循环）。
+      if (save.story && LO && typeof LO.storyStatus === 'function' && typeof LO.completeStory === 'function') {
+        for (let guard = 0; guard < 3; guard += 1) {
+          let st;
+          try { st = LO.storyStatus(save); } catch { break; }
+          if (!st || st.complete || !st.done) break;
+          const res = LO.completeStory(save);
+          if (!res.ok) break;
+          emit('log', `【自动任务】第 ${res.chapter} 章奖励已自动领取`, 'level');
+          changed = true;
+        }
+      }
+      // 每日：达成未领自动领取，避免玩家每天逐个点领。
+      if (save.daily && typeof L.claimDaily === 'function' && Array.isArray(DATA.DAILY)) {
+        for (const t of DATA.DAILY) {
+          const p = L.dailyProgress(save, t.id);
+          if (p && p.done && !p.claimed && L.claimDaily(save, t.id).ok) {
+            emit('log', `【自动任务】已领取每日任务：${t.name}`, 'system');
+            changed = true;
+          }
+        }
+      }
+      if (changed) emit('changed');
+    }
+
     function updateLiveMaps(dt) {
       if (W.mapId === 'worldboss' && W.worldBossEvent) {
         const e = W.worldBossEvent; const now = clock();
@@ -2028,17 +2065,20 @@
           if (m.rival) {
             const prof = m.ai && m.ai.profile;
             const weapon = m.rivalCls === 'mage' ? 'staff' : (m.rivalCls === 'taoist' || m.rivalCls === 'talisman' ? 'talisman' : 'sword');
-            ART.drawHumanoid(ctx, {
-              x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: prof ? prof.color : '#ff4d6a',
-              weapon, cls: m.rivalCls, rank: prof ? prof.reborn + 1 : 1, walk: W.time, face: m.face
-            });
+            const rivalSprite = LG.sprites ? LG.sprites.classPortrait(m.rivalCls) : null;
+            if (!ART.drawSpriteFigure(ctx, rivalSprite, m.x - cam.x, m.y - cam.y + 16, 46, { face: m.face })) {
+              ART.drawHumanoid(ctx, {
+                x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: prof ? prof.color : '#ff4d6a',
+                weapon, cls: m.rivalCls, rank: prof ? prof.reborn + 1 : 1, walk: W.time, face: m.face
+              });
+            }
             ART.drawNamePlate(ctx, {
               x: m.x - cam.x, y: m.y - cam.y - 26, name: m.rivalName, level: m.st.lv,
               clsName: m.rivalClsName, tone: prof ? prof.color : (m.rivalWhale ? '#ff6b82' : '#c9a0ff'),
               badge: prof ? `${prof.difficulty.name} · ${Math.round(prof.power)} 战力${m.duel ? ' · 对决中' : ''}` : (m.duel ? '对决中' : '挑战者'),
               active: true
             }, cam);
-          } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0, elite: m.isBoss || m.st.rank === 'elite', eliteColor: m.isBoss ? '#ff4d6a' : '#ffd166' });
+          } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, tpl: m.tpl, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0, dead: m.dead, elite: m.isBoss || m.st.rank === 'elite', eliteColor: m.isBoss ? '#ff4d6a' : '#ffd166' });
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
         } else if (it.kind === 'npc') ART.drawNpc(ctx, it.ref, cam, W.time);
@@ -2398,7 +2438,7 @@
       W, loadMap, update, render, click, setKey, resize, setZoom, hud, minimap, refreshStats,
       usePotion, startSiege, leaveSiege, collect, spawnMonster, spawnRival, cast, manualCast,
       routeTarget, routeNearest, routeSiege, setDestination, duelPlayer, duelNearest,
-      enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget, atStoryBattleMap
+      enterWorldBoss, startActivityChallenge, enterHome, leaveHome, storyAction, goStoryTarget, atStoryBattleMap, autoQuestTick
     };
   }
 
