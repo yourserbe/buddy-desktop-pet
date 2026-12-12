@@ -35,45 +35,112 @@
 
   /* ───────────────────────── 地形 ───────────────────────── */
 
-  /** 绘制地面底色与世界坐标网格块（视口裁剪）。 */
+  /** 主题化的地表细节：让每张地图的地面有材质感，而不是一张纯色平板。 */
+  const STONE_THEMES = ['town', 'citadel', 'throne', 'time'];
+  const SNOW_THEMES = ['snow', 'frost'];
+  const LAVA_THEMES = ['lava', 'ember', 'blood'];
+  const VOID_THEMES = ['abyss', 'star', 'storm', 'void'];
+
+  /** 绘制地面底色、材质纹理与纵深光影（视口裁剪）。 */
   function drawGround(ctx, cam, world, th) {
-    ctx.fillStyle = th.ground;
+    const t = world.time || 0;
+    const themeName = (world.map && world.map.theme) || 'grass';
+    const isStone = STONE_THEMES.indexOf(themeName) >= 0;
+    const isSnow = SNOW_THEMES.indexOf(themeName) >= 0;
+    const isLava = LAVA_THEMES.indexOf(themeName) >= 0;
+    const isVoid = VOID_THEMES.indexOf(themeName) >= 0;
+
+    // 底色：顶亮底暗的纵向渐变，配合轻微暖调，摆脱死板纯色。
+    ctx.fillStyle = grad(ctx, 0, 0, 0, cam.h, [
+      [0, shade(th.ground, 0.07)], [0.62, th.ground], [1, shade(th.ground, -0.13)]
+    ]);
     ctx.fillRect(0, 0, cam.w, cam.h);
-    const tile = 160;
+
+    const tile = 150;
     const x0 = Math.floor(cam.x / tile) * tile;
     const y0 = Math.floor(cam.y / tile) * tile;
-    // 分层地表：每块地面叠加两枚柔光斑与一条细纹理，打破纯色平面的廉价感。
     for (let wy = y0; wy < cam.y + cam.h + tile; wy += tile) {
       for (let wx = x0; wx < cam.x + cam.w + tile; wx += tile) {
         if (wx < 0 || wy < 0 || wx >= world.w || wy >= world.h) continue;
         const h = hash2(wx, wy);
-        const px = wx - cam.x + (h % 60);
-        const py = wy - cam.y + ((h >> 3) % 60);
+        const px = wx - cam.x + (h % 38);
+        const py = wy - cam.y + ((h >> 3) % 38);
+        // 一层不规则地貌斑块：柔光 + 阴影双色，制造地表起伏。
         ctx.fillStyle = th.patch;
-        ctx.globalAlpha = 0.2 + (h % 32) / 100;
+        ctx.globalAlpha = 0.24 + (h % 28) / 100;
         ctx.beginPath();
-        ctx.ellipse(px, py, 46 + (h % 50), 30 + ((h >> 5) % 30), 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py, 62 + (h % 38), 34 + ((h >> 5) % 26), (h % 7) * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = shade(th.patch, 0.14);
+        ctx.globalAlpha = 0.1;
+        ctx.beginPath();
+        ctx.ellipse(px - 12, py - 10, 40 + (h % 24), 20 + ((h >> 9) % 14), 0.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = th.deco2;
-        ctx.globalAlpha = 0.045 + ((h >> 7) % 5) / 100;
+        ctx.globalAlpha = 0.05 + ((h >> 7) % 5) / 100;
         ctx.beginPath();
-        ctx.ellipse(px + 28, py - 12, 24 + (h % 20), 12 + ((h >> 9) % 12), 0.35, 0, Math.PI * 2);
+        ctx.ellipse(px + 30, py - 14, 28 + (h % 18), 13 + ((h >> 9) % 12), 0.35, 0, Math.PI * 2);
         ctx.fill();
-        // 细裂纹 / 草脉：短线只在部分格出现，避免噪点过密。
-        if (h % 3 === 0) {
-          ctx.strokeStyle = th.deco;
-          ctx.globalAlpha = 0.12;
+
+        // 按主题叠加材质纹理。
+        if (isStone) {
+          // 石板砖缝：横竖错缝排布，让城镇地面像真正铺过的石路。
+          ctx.globalAlpha = 0.16;
+          ctx.strokeStyle = th.deco2;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(px - 34, py + 18);
-          ctx.lineTo(px - 12, py + 8);
-          ctx.lineTo(px + 6, py + 16);
+          const gx = wx - cam.x;
+          const gy = wy - cam.y;
+          ctx.moveTo(gx, gy + 52); ctx.lineTo(gx + tile, gy + 52);
+          ctx.moveTo(gx + 74, gy); ctx.lineTo(gx + 74, gy + 52);
+          ctx.moveTo(gx + 26, gy + 52); ctx.lineTo(gx + 26, gy + tile);
+          ctx.stroke();
+          ctx.globalAlpha = 0.08;
+          ctx.fillStyle = '#000';
+          ctx.fillRect(gx, gy + 53, tile, 2);
+        } else if (isSnow) {
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = th.deco2;
+          for (let i = 0; i < 5; i += 1) {
+            const gx = px + ((h >> (i + 2)) % 92) - 24;
+            const gy = py + ((h >> (i + 5)) % 72);
+            ctx.fillRect(gx, gy, 2, 2);
+          }
+        } else if (isLava) {
+          ctx.globalAlpha = 0.2 + 0.12 * Math.sin(t * 2 + h);
+          ctx.strokeStyle = th.deco2;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px - 34, py);
+          ctx.lineTo(px - 8, py + 11);
+          ctx.lineTo(px + 16, py - 5);
+          ctx.lineTo(px + 38, py + 6);
+          ctx.stroke();
+        } else if (isVoid) {
+          ctx.globalAlpha = 0.16 + 0.08 * Math.sin(t * 1.6 + h);
+          ctx.strokeStyle = th.deco2;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 18 + (h % 16), 0.4, 2.4);
+          ctx.stroke();
+        } else {
+          // 草簇 / 植被短线。
+          ctx.globalAlpha = 0.18;
+          ctx.strokeStyle = th.deco;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let i = 0; i < 3; i += 1) {
+            const gx = px + ((h >> (i * 3)) % 74) - 22;
+            const gy = py + ((h >> (i * 3 + 2)) % 52);
+            ctx.moveTo(gx, gy);
+            ctx.lineTo(gx + 1, gy - 7 - (h % 5));
+          }
           ctx.stroke();
         }
       }
     }
+
     // 缓慢横移的斜向光束：让地表有呼吸感，但保持极低透明度不抢战斗主体。
-    const t = world.time || 0;
     for (let i = 0; i < 3; i += 1) {
       const px = ((t * 18 + i * 460) % (cam.w + 700)) - 350;
       ctx.fillStyle = grad(ctx, px - 110, 0, px + 110, cam.h, [
@@ -82,6 +149,15 @@
       ctx.globalAlpha = 0.025;
       poly(ctx, [[px - 80, 0], [px + 30, 0], [px + 180, cam.h], [px + 70, cam.h]]);
       ctx.fill();
+    }
+
+    // 边缘暗角：把视线收拢到画面中心，增强纵深与电影感。
+    if (ctx.createRadialGradient) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = radialGrad(ctx, cam.w / 2, cam.h / 2, Math.min(cam.w, cam.h) * 0.34, Math.max(cam.w, cam.h) * 0.75, [
+        [0, 'rgba(0,0,0,0)'], [0.72, 'rgba(0,0,0,0)'], [1, th.fog]
+      ]);
+      ctx.fillRect(0, 0, cam.w, cam.h);
     }
     ctx.globalAlpha = 1;
   }
@@ -225,47 +301,342 @@
 
   /* ───────────────────────── 科技主城与住宅 ───────────────────────── */
 
+  /* ── 皇城砖石、飞檐、宫灯与圣坛的绘制部件 ── */
+
+  /** 宫殿屋顶：重檐 + 飞檐翘角 + 琉璃瓦楞 + 正脊鸱吻。 */
+  function drawPalaceRoof(ctx, x, y, w, roofH, style, t) {
+    const eave = Math.max(12, w * 0.12);
+    const peak = y - roofH;
+    const tileColor = style === 'jade' ? ['#2b8f89', '#125455'] : (style === 'ink' ? ['#4a5266', '#20263a'] : ['#8a5a3a', '#4a2a1e']);
+    // 屋面主体：左右翘角用二次曲线勾出上扬弧度。
+    ctx.fillStyle = grad(ctx, x, peak, x + w, y, [[0, tileColor[0]], [0.55, shade(tileColor[0], -0.28)], [1, tileColor[1]]]);
+    ctx.beginPath();
+    ctx.moveTo(x - eave, y + 2);
+    ctx.quadraticCurveTo(x - eave + 3, y - 12, x + w * 0.08, y - 14);
+    ctx.lineTo(x + w * 0.5, peak);
+    ctx.lineTo(x + w * 0.92, y - 14);
+    ctx.quadraticCurveTo(x + w + eave - 3, y - 12, x + w + eave, y + 2);
+    ctx.lineTo(x + w - 2, y + 6);
+    ctx.lineTo(x + 2, y + 6);
+    ctx.closePath();
+    ctx.fill();
+    // 飞檐下沿金边。
+    ctx.strokeStyle = 'rgba(232,196,106,0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - eave, y + 2);
+    ctx.quadraticCurveTo(x + w * 0.5, y - 16, x + w + eave, y + 2);
+    ctx.stroke();
+    // 瓦楞：从屋脊向檐口的放射细线。
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 8; i += 1) {
+      const f = i / 8;
+      const rx = x + w * f;
+      const ey = y - 14 + Math.abs(f - 0.5) * 22;
+      ctx.moveTo(x + w * 0.5, peak + 2);
+      ctx.lineTo(rx, ey);
+    }
+    ctx.stroke();
+    // 正脊 + 两端鸱吻。
+    ctx.strokeStyle = '#e8c46a';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + w * 0.28, peak + 2); ctx.lineTo(x + w * 0.72, peak + 2); ctx.stroke();
+    ctx.fillStyle = '#f2d98a';
+    poly(ctx, [[x + w * 0.26, peak + 4], [x + w * 0.22, peak - 8], [x + w * 0.33, peak + 2]]); ctx.fill();
+    poly(ctx, [[x + w * 0.74, peak + 4], [x + w * 0.78, peak - 8], [x + w * 0.67, peak + 2]]); ctx.fill();
+  }
+
+  /** 一盏悬宫灯：随风轻摆，暖光晕染。 */
+  function drawPalaceLantern(ctx, x, y, t, phase) {
+    const sway = Math.sin(t * 1.6 + phase) * 2.2;
+    ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + sway, y - 6); ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = 0.28; ctx.fillStyle = '#ff9d4d';
+    ctx.beginPath(); ctx.arc(x + sway, y + 3, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#c0392b';
+    roundRect(ctx, x + sway - 6, y - 5, 12, 16, 3); ctx.fill();
+    ctx.fillStyle = '#ffdda0';
+    ctx.fillRect(x + sway - 3, y - 3, 6, 12);
+    ctx.fillStyle = '#e8c46a';
+    ctx.fillRect(x + sway - 7, y - 6, 14, 2); ctx.fillRect(x + sway - 7, y + 11, 14, 2);
+    ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + sway, y + 13); ctx.lineTo(x + sway, y + 19); ctx.stroke();
+  }
+
+  /** 一根御道华灯柱：石座 + 朱柱 + 宫灯 + 金顶。 */
+  function drawLampPost(ctx, x, y, t, phase) {
+    ctx.fillStyle = '#3b4148'; ctx.fillRect(x - 7, y - 4, 14, 8);
+    ctx.fillStyle = '#6d4a2e'; ctx.fillRect(x - 3, y - 46, 6, 44);
+    ctx.fillStyle = '#e8c46a'; ctx.fillRect(x - 6, y - 48, 12, 3);
+    drawPalaceLantern(ctx, x, y - 50, t, phase);
+    ctx.fillStyle = 'rgba(255,190,110,0.14)';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  /** 一面旌旗：旗杆 + 飘动的旗面 + 纹章。 */
+  function drawBanner(ctx, x, y, t, phase, color) {
+    const wave = Math.sin(t * 2 + phase) * 5;
+    ctx.strokeStyle = '#caa15a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 92); ctx.stroke();
+    ctx.fillStyle = '#e8c46a';
+    ctx.beginPath(); ctx.arc(x, y - 94, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 84);
+    ctx.lineTo(x + 40 + wave, y - 78);
+    ctx.lineTo(x + 34 + wave, y - 56);
+    ctx.lineTo(x + 40 + wave, y - 36);
+    ctx.lineTo(x, y - 44);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(232,196,106,0.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#f2d98a'; ctx.font = 'bold 12px serif'; ctx.textAlign = 'center';
+    ctx.fillText('烬', x + 20 + wave * 0.6, y - 54);
+  }
+
+  /** 中央天穹圣坛：多层圆台 + 悬浮晶体 + 脉动能量环。 */
+  function drawSkywardAltar(ctx, cx, cy, t) {
+    ctx.save();
+    // 台阶式圆形基座。
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(cx + 6, cy + 10, 68, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b4a46';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 6, 62, 26, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#17302d';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 54, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 54, 22, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(101,217,208,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 40, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    // 四方位小灯。
+    for (let i = 0; i < 4; i += 1) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const px = cx + Math.cos(a) * 48;
+      const py = cy + Math.sin(a) * 20;
+      ctx.fillStyle = '#caa15a'; ctx.fillRect(px - 2, py - 12, 4, 12);
+      ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#65d9d0';
+      ctx.beginPath(); ctx.arc(px, py - 14, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    // 悬浮能量晶体与光柱。
+    const bob = Math.sin(t * 1.8) * 5;
+    const glow = 0.5 + 0.2 * Math.sin(t * 2.4);
+    ctx.save();
+    ctx.globalAlpha = 0.18 * glow;
+    ctx.fillStyle = '#65d9d0';
+    poly(ctx, [[cx - 22, cy], [cx, cy - 118 + bob], [cx + 22, cy]]); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = glow; ctx.fillStyle = '#8ff0e6';
+    ctx.beginPath(); ctx.arc(cx, cy - 52 + bob, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#d8fffb';
+    poly(ctx, [[cx, cy - 74 + bob], [cx + 7, cy - 50 + bob], [cx, cy - 30 + bob], [cx - 7, cy - 50 + bob]]); ctx.fill();
+    // 脉动符文环。
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 2);
+    ctx.strokeStyle = '#65d9d0'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(cx, cy - 30 + bob, 20, 8, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  /** 一段带垛口的城墙。 */
+  function drawCityWall(ctx, x, y, len, horizontal, h) {
+    ctx.fillStyle = '#4b4335';
+    if (horizontal) ctx.fillRect(x, y - h, len, h + 14);
+    else ctx.fillRect(x - h, y, h + 14, len);
+    ctx.fillStyle = grad(ctx, x, y - h, x + (horizontal ? 0 : 20), y, [[0, '#6b5f45'], [1, '#383225']]);
+    if (horizontal) ctx.fillRect(x, y - h, len, 8);
+    else ctx.fillRect(x - h, y, 8, len);
+    ctx.fillStyle = '#73664a';
+    const step = 26;
+    for (let p = 0; p < len; p += step) {
+      if (horizontal) ctx.fillRect(x + p, y - h - 10, 16, 10);
+      else ctx.fillRect(x - h - 10, y + p, 10, 16);
+    }
+    ctx.strokeStyle = 'rgba(20,16,10,0.5)'; ctx.lineWidth = 1;
+    if (horizontal) { ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x + len, y + 6); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(x + 6, y); ctx.lineTo(x + 6, y + len); ctx.stroke(); }
+  }
+
+  /** 宏伟的城门楼。 */
+  function drawGatehouse(ctx, x, y, facingSouth, t) {
+    ctx.save();
+    const w = 190;
+    // 两侧城墙缺口已由调用方留出，这里画门洞与门楼。
+    ctx.fillStyle = '#241c14';
+    ctx.fillRect(x - w / 2, y - 78, w, 78);
+    // 门洞。
+    ctx.fillStyle = '#0d0a08';
+    ctx.beginPath();
+    ctx.moveTo(x - 30, y);
+    ctx.lineTo(x - 30, y - 42);
+    ctx.quadraticCurveTo(x, y - 68, x + 30, y - 42);
+    ctx.lineTo(x + 30, y);
+    ctx.closePath(); ctx.fill();
+    // 门钉大门。
+    ctx.fillStyle = '#5a2c22';
+    ctx.fillRect(x - 26, y - 40, 52, 40);
+    ctx.fillStyle = '#caa15a';
+    for (let ry = 0; ry < 4; ry += 1) for (let rx = 0; rx < 4; rx += 1) {
+      ctx.beginPath(); ctx.arc(x - 18 + rx * 12, y - 34 + ry * 10, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+    // 门楼屋顶。
+    drawPalaceRoof(ctx, x - w / 2 - 8, y - 78, w + 16, 46, 'ink', t);
+    // 匾额。
+    ctx.fillStyle = '#1a120c'; roundRect(ctx, x - 34, y - 74, 68, 17, 2); ctx.fill();
+    ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#f2d98a'; ctx.font = 'bold 12px "Microsoft YaHei", serif'; ctx.textAlign = 'center';
+    ctx.fillText(facingSouth ? '烬火门' : '天阙门', x, y - 62);
+    ctx.restore();
+  }
+
+  /** 程序化绘制整座皇城：城墙、御道、宫殿群、宫灯旌旗与中央圣坛。 */
   function drawCity(ctx, cam, world) {
     ctx.save();
-    // 低密可玩地面：64 以上主通道、青黑铺装与玄金导向线。
-    ctx.fillStyle = '#22312d';
-    ctx.fillRect(330 - cam.x, 470 - cam.y, 1070, 96);
-    ctx.fillRect(652 - cam.x, 250 - cam.y, 96, 700);
-    ctx.fillRect(430 - cam.x, 650 - cam.y, 920, 82);
-    ctx.strokeStyle = 'rgba(101,217,208,0.22)'; ctx.lineWidth = 1;
-    ctx.setLineDash([12, 16]);
-    for (const y of [500, 690]) { ctx.beginPath(); ctx.moveTo(350 - cam.x, y - cam.y); ctx.lineTo(1370 - cam.x, y - cam.y); ctx.stroke(); }
+    const t = world.time || 0;
+    const sx = (wx) => wx - cam.x;
+    const sy = (wy) => wy - cam.y;
+    const scale = (cam.w > 1400) ? cam.w / 1400 : 1;
+
+    // ── 远景：北侧天际的连绵山影，缓慢视差漂移 ──
+    const drift = -(cam.x * 0.18) % 320;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#16302c';
+    ctx.beginPath();
+    ctx.moveTo(0, sy(90));
+    for (let i = -1; i < Math.ceil(cam.w / 160) + 2; i += 1) {
+      const bx = i * 160 + drift;
+      ctx.lineTo(bx, sy(90) - 54 - (hash2(i, 3) % 46));
+      ctx.lineTo(bx + 80, sy(90) - 20 - (hash2(i, 9) % 30));
+    }
+    ctx.lineTo(cam.w, sy(90));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    // ── 中轴御道与横街：青石铺装 + 金线镶边 + 中央纹章 ──
+    const road = (x, y, w, h) => {
+      if (x + w < -20 || y + h < -20 || x > cam.w + 20 || y > cam.h + 20) return;
+      ctx.fillStyle = '#2a3c38'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = grad(ctx, x, y, x + w, y + h, [[0, 'rgba(255,255,255,0.04)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.12)']]);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(232,196,106,0.35)'; ctx.lineWidth = 1.4;
+      ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+    };
+    road(sx(628), sy(120), 144, 880);   // 南北御道
+    road(sx(96), sy(452), 1208, 96);    // 东西横街
+    // 御道中央的金色引路与菱形纹章。
+    ctx.strokeStyle = 'rgba(232,196,106,0.22)'; ctx.lineWidth = 2;
+    ctx.setLineDash([18, 22]);
+    ctx.beginPath(); ctx.moveTo(sx(700), sy(120)); ctx.lineTo(sx(700), sy(1000)); ctx.stroke();
     ctx.setLineDash([]);
-    // 天穹枢是城市中心，不改变中心出生坐标。
-    const cx = 700 - cam.x; const cy = 500 - cam.y;
-    ctx.strokeStyle = '#65d9d0'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 56, 24, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(cx, cy, 34, 14, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.fillStyle = '#d6b56d'; ctx.fillRect(cx - 3, cy - 56, 6, 58);
+    for (let wy = 200; wy < 1000; wy += 120) {
+      const mx = sx(700), my = sy(wy);
+      if (my < -20 || my > cam.h + 20) continue;
+      ctx.strokeStyle = 'rgba(232,196,106,0.3)'; ctx.lineWidth = 1.2;
+      poly(ctx, [[mx, my - 9], [mx + 9, my], [mx, my + 9], [mx - 9, my]]); ctx.stroke();
+    }
+
+    // ── 城墙与南北城门 ──
+    drawCityWall(ctx, sx(0), sy(120), 1400, true, 66);       // 北墙
+    drawCityWall(ctx, sx(0), sy(990), 600, true, 60);        // 南墙西段
+    drawCityWall(ctx, sx(800), sy(990), 600, true, 60);      // 南墙东段
+    drawCityWall(ctx, sx(90), sy(120), 870, false, 60);      // 西墙
+    drawCityWall(ctx, sx(1310), sy(120), 870, false, 60);    // 东墙
+    drawGatehouse(ctx, sx(700), sy(120), false, t);          // 北门·天阙
+    drawGatehouse(ctx, sx(700), sy(990), true, t);           // 南门·烬火
+
+    // ── 中央天穹圣坛（保留可交互坐标 700,500）──
+    drawSkywardAltar(ctx, sx(700), sy(500), t);
+
+    // ── 御道两侧的华灯柱与旌旗 ──
+    for (let wy = 250; wy <= 900; wy += 130) {
+      drawLampPost(ctx, sx(660), sy(wy), t, wy);
+      drawLampPost(ctx, sx(740), sy(wy), t, wy + 3);
+    }
+    drawBanner(ctx, sx(604), sy(320), t, 0.4, '#8e2b2b');
+    drawBanner(ctx, sx(796), sy(320), t, 2.1, '#1c5a57');
+    drawBanner(ctx, sx(604), sy(660), t, 1.3, '#1c5a57');
+    drawBanner(ctx, sx(796), sy(660), t, 3.0, '#8e2b2b');
+
+    // ── 宫殿建筑群：按 y 排序，近者后画 ──
     const buildings = world.buildings.slice().sort((a, b) => a.y - b.y);
     for (const b of buildings) {
-      const x = b.x - cam.x; const y = b.y - cam.y; const z = b.z || 130;
-      if (x + b.w < -80 || y + b.h < -80 || x > cam.w + 80 || y - z > cam.h + 80) continue;
-      ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(x + 12, y + 12, b.w + 14, b.h + 12);
-      const grad = ctx.createLinearGradient ? ctx.createLinearGradient(x, y - z, x + b.w, y + b.h) : null;
-      if (grad && grad.addColorStop) { grad.addColorStop(0, '#263b37'); grad.addColorStop(0.55, '#142320'); grad.addColorStop(1, '#0b1413'); ctx.fillStyle = grad; }
-      else ctx.fillStyle = '#142320';
-      ctx.fillRect(x, y - z, b.w, b.h + z);
-      ctx.fillStyle = '#0a1212';
-      ctx.beginPath(); ctx.moveTo(x + b.w, y - z); ctx.lineTo(x + b.w + 16, y - z - 12); ctx.lineTo(x + b.w + 16, y + b.h - 12); ctx.lineTo(x + b.w, y + b.h); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = b.kind === 'blade' ? '#314a43' : '#263d38';
-      ctx.beginPath(); ctx.moveTo(x, y - z); ctx.lineTo(x + 16, y - z - 12); ctx.lineTo(x + b.w + 16, y - z - 12); ctx.lineTo(x + b.w, y - z); ctx.closePath(); ctx.fill();
-      if (b.kind === 'blade') { ctx.fillStyle = '#d6b56d'; ctx.fillRect(x + b.w * 0.48, y - z - 36, 3, 36); }
-      if (b.kind === 'step') { ctx.fillStyle = '#1b2d29'; ctx.fillRect(x + b.w * 0.18, y - z - 24, b.w * 0.64, 24); }
-      if (b.kind === 'twin') { ctx.fillStyle = '#1a2c29'; ctx.fillRect(x + b.w * 0.43, y - z - 34, b.w * 0.14, 34); }
-      ctx.fillStyle = 'rgba(101,217,208,0.35)';
-      for (let wy = y - z + 18; wy < y + b.h - 20; wy += 28) {
-        for (let wx = x + 12; wx < x + b.w - 8; wx += 26) ctx.fillRect(wx, wy, 10, 3);
+      const x = sx(b.x); const y = sy(b.y); const z = b.z || 130;
+      if (x + b.w < -90 || y + b.h < -90 || x > cam.w + 90 || y - z - 60 > cam.h + 90) continue;
+      const bw = b.w;
+      const roofStyle = b.kind === 'blade' ? 'jade' : (b.kind === 'twin' ? 'ink' : 'amber');
+      const layers = b.kind === 'blade' ? 3 : (b.kind === 'twin' ? 2 : 1);
+
+      // 落地阴影与多层台基。
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath(); ctx.ellipse(x + bw / 2 + 8, y + b.h, bw * 0.62, 18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5a5347'; ctx.fillRect(x - 10, y + b.h - 12, bw + 20, 18);
+      ctx.fillStyle = '#72694f'; ctx.fillRect(x - 8, y + b.h - 16, bw + 16, 6);
+      // 台阶。
+      ctx.fillStyle = '#8a7d5c';
+      for (let s = 0; s < 3; s += 1) ctx.fillRect(x + bw / 2 - 24 + s * 3, y + b.h - 10 + s * 6, 48 - s * 6, 6);
+
+      // 墙体（朱红 / 玄青渐变）。
+      const wallTop = y - z;
+      ctx.fillStyle = grad(ctx, x, wallTop, x + bw, y + b.h, [
+        [0, b.kind === 'ink' ? '#333b4c' : '#7d332a'],
+        [0.5, b.kind === 'ink' ? '#262c3c' : '#5c241e'],
+        [1, '#241610']
+      ]);
+      ctx.fillRect(x, wallTop, bw, z + b.h - 12);
+      // 朱红立柱与金箍。
+      const colGap = Math.max(28, bw / 4);
+      for (let cx = x + 8; cx <= x + bw - 8; cx += colGap) {
+        ctx.fillStyle = '#8f3328'; ctx.fillRect(cx - 3, wallTop + 6, 6, z + b.h - 26);
+        ctx.fillStyle = '#caa15a'; ctx.fillRect(cx - 4, wallTop + 6, 8, 3); ctx.fillRect(cx - 4, y + b.h - 24, 8, 3);
       }
-      ctx.strokeStyle = 'rgba(244,213,138,0.34)'; ctx.strokeRect(x, y - z, b.w, b.h + z);
-      ctx.fillStyle = '#a7b5ae'; ctx.font = '10px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(b.name, x + b.w / 2, y + b.h + 16);
+      // 窗棂：暖光格窗。
+      ctx.fillStyle = 'rgba(255,214,140,0.5)';
+      for (let wy = wallTop + 24; wy < y + b.h - 34; wy += 34) {
+        for (let wx = x + 14; wx < x + bw - 16; wx += 26) ctx.fillRect(wx, wy, 12, 9);
+      }
+      ctx.strokeStyle = 'rgba(232,196,106,0.4)'; ctx.lineWidth = 1;
+      ctx.strokeRect(x, wallTop, bw, z + b.h - 12);
+
+      // 重檐屋顶，逐层收窄。
+      for (let L = 0; L < layers; L += 1) {
+        const inset = L * bw * 0.13;
+        const eaveY = wallTop + 12 + L * (z / (layers + 1)) * 0.9;
+        const roofW = bw - inset * 2 + 18;
+        const roofH = 30 + (b.kind === 'blade' ? 12 : 0);
+        drawPalaceRoof(ctx, x + inset - 9, eaveY, roofW, roofH, roofStyle, t + L);
+      }
+      // 门口双灯。
+      if (b.kind !== 'blade') {
+        drawPalaceLantern(ctx, x + bw * 0.32, y + b.h - 30, t, b.x);
+        drawPalaceLantern(ctx, x + bw * 0.68, y + b.h - 30, t, b.x + 1);
+      }
+      // 匾额（建筑名）。
+      ctx.fillStyle = '#17100b';
+      roundRect(ctx, x + bw / 2 - 30, wallTop + 16, 60, 16, 2); ctx.fill();
+      ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#f2d98a'; ctx.font = '10px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(b.name, x + bw / 2, wallTop + 28);
     }
+
+    // ── 前景：飘落的余烬花瓣，为皇城添生气 ──
+    ctx.save();
+    for (let i = 0; i < 18; i += 1) {
+      const fx = ((hash2(i, 21) % 1300) / 1300) * cam.w;
+      const fall = ((t * (12 + (i % 4) * 4) + (hash2(i, 31) % 800)) % 800) / 800;
+      const fy = fall * (cam.h + 40) - 20;
+      ctx.globalAlpha = 0.25 + 0.35 * Math.sin(t + i);
+      ctx.fillStyle = i % 3 === 0 ? '#f2d98a' : '#ff9d6b';
+      ctx.beginPath();
+      ctx.ellipse(fx + Math.sin(t * 1.3 + i) * 8, fy, 2.2, 1.2, t + i, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
     ctx.restore();
   }
 

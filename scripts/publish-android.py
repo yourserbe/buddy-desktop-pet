@@ -92,6 +92,91 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def find_apksigner():
+    """优先用 ANDROID_HOME / 工作区 .android-sdk 下的 apksigner。"""
+    candidates = []
+    for env in ("ANDROID_HOME", "ANDROID_SDK_ROOT", "LOCALAPPDATA"):
+        v = os.environ.get(env, "")
+        if env == "LOCALAPPDATA" and v:
+            candidates.append(os.path.join(v, "Android", "Sdk", "build-tools"))
+        elif v:
+            candidates.append(os.path.join(v, "build-tools"))
+    candidates.append(os.path.join(ROOT, ".android-sdk", "build-tools"))
+    candidates.append(os.path.join(os.path.dirname(ROOT), ".android-sdk", "build-tools"))
+    for base in candidates:
+        if not os.path.isdir(base):
+            continue
+        for ver in sorted(os.listdir(base), reverse=True):
+            exe = os.path.join(base, ver, "apksigner.bat" if os.name == "nt" else "apksigner")
+            if os.path.exists(exe):
+                return exe
+    return None
+
+
+def verify_release_signature(apk):
+    """发布前硬性校验：APK 必须由正式 keystore 签名，绝不能是 debug 签名。
+
+    背景：曾有一次 release 构建因 keystore 临时缺失静默回退到 debug 签名，
+    导致老版本（正式签名）无法覆盖安装。这里直接从 keystore.properties 指向的
+    keystore 读取证书指纹，与 APK 实际签名逐一比对，不一致就拒绝发布。
+    """
+    props_path = os.path.join(ROOT, "android", "keystore.properties")
+    if not os.path.exists(props_path):
+        raise SystemExit("发布中止：缺少 android/keystore.properties，无法确认正式签名")
+    props = {}
+    with open(props_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                props[k.strip()] = v.strip()
+    store = props.get("storeFile", "")
+    password = props.get("storePassword", "")
+    if not store or not password:
+        raise SystemExit("发布中止：keystore.properties 缺少 storeFile / storePassword")
+    if not os.path.exists(store):
+        raise SystemExit(f"发布中止：正式 keystore 不存在：{store}")
+
+    keytool = os.path.join(os.environ.get("JAVA_HOME", ""), "bin", "keytool.bat" if os.name == "nt" else "keytool")
+    if not os.path.exists(keytool):
+        keytool = "keytool"
+    def run_text(argv):
+        """抓子进程输出并按系统区域容错解码（中文 Windows 的控制台是 GBK）。"""
+        p = subprocess.run(argv, capture_output=True)
+        def dec(b):
+            if not b:
+                return ""
+            for enc in ("utf-8", "gbk", "cp1252"):
+                try:
+                    return b.decode(enc)
+                except UnicodeDecodeError:
+                    continue
+            return b.decode("utf-8", "replace")
+        return dec(p.stdout) + "\n" + dec(p.stderr)
+
+    kt_text = run_text([keytool, "-list", "-v", "-keystore", store, "-storepass", password])
+    expected = set(re.findall(r"SHA256:\s*([0-9A-Fa-f:]{40,})", kt_text))
+    if not expected:
+        raise SystemExit("发布中止：无法从正式 keystore 读取 SHA-256 指纹")
+
+    signer = find_apksigner()
+    if not signer:
+        raise SystemExit("发布中止：找不到 apksigner，无法校验安装包签名")
+    av_text = run_text([signer, "verify", "--print-certs", apk])
+    actual = set(re.findall(r"SHA-256 digest:\s*([0-9a-fA-F:]{40,})", av_text))
+    def norm(values):
+        return {re.sub(r"[^0-9a-fA-F]", "", v).lower() for v in values}
+    if not actual:
+        raise SystemExit("发布中止：无法读取安装包签名证书")
+    if not norm(actual) & norm(expected):
+        raise SystemExit(
+            "发布中止：安装包签名与正式 keystore 不一致（很可能是 debug 签名），"
+            "老版本将无法覆盖安装！请用正式签名重新构建。\n"
+            f"  期望指纹: {sorted(norm(expected))}\n  实际指纹: {sorted(norm(actual))}"
+        )
+    print(f"[signature] OK 安装包使用正式签名 {sorted(norm(actual))[0][:16]}…")
+
+
 def write_manifest(apk, notes):
     code, name = gradle_version()
     apk_name = os.path.basename(apk)
@@ -233,6 +318,7 @@ def main():
     apk = os.path.abspath(args.apk)
     if not os.path.exists(apk):
         raise SystemExit(f"找不到安装包：{apk}")
+    verify_release_signature(apk)
     notes = args.note or ["例行更新"]
     manifest = write_manifest(apk, notes)
     if args.manifest_only:
