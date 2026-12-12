@@ -52,6 +52,22 @@
     skeleton: 'summons/召唤兽-骸骨战将.png'
   });
 
+  // 时装套装形象：4 职业 × 3 套（黑暗神 / 星神 / 渊魔），与职业立绘同画风同姿态。
+  // 玩家穿戴某系列时装时，立绘整体换成该套装的写实形象，而不是贴几块色块。
+  const FASHION_SETS = Object.freeze(['dark', 'star', 'demon']);
+  const FASHION_PORTRAIT = Object.freeze({
+    warrior: { dark: 'fashions/warrior-dark.png', star: 'fashions/warrior-star.png', demon: 'fashions/warrior-demon.png' },
+    mage: { dark: 'fashions/mage-dark.png', star: 'fashions/mage-star.png', demon: 'fashions/mage-demon.png' },
+    taoist: { dark: 'fashions/taoist-dark.png', star: 'fashions/taoist-star.png', demon: 'fashions/taoist-demon.png' },
+    talisman: { dark: 'fashions/talisman-dark.png', star: 'fashions/talisman-star.png', demon: 'fashions/talisman-demon.png' }
+  });
+  // 时装 id 前缀 → 所属系列，用于从 equipped 判定玩家主要穿的是哪套。
+  const FASHION_SET_OF = Object.freeze({
+    'dark-armor': 'dark', 'dark-wings': 'dark', 'night-blade': 'dark', 'frost-crown': 'dark', 'ember-cloak': 'dark',
+    'star-armor': 'star', 'star-wings': 'star', 'star-scepter': 'star', 'star-crown': 'star', 'star-cloak': 'star',
+    'demon-armor': 'demon', 'demon-wings': 'demon', 'demon-scythe': 'demon', 'demon-horns': 'demon', 'demon-cloak': 'demon'
+  });
+
   const cache = Object.create(null);
   let loaded = false;
 
@@ -74,6 +90,8 @@
     Object.keys(BOSS_SPRITE).forEach((k) => register('boss:' + k, BOSS_SPRITE[k]));
     Object.keys(NPC_SPRITE).forEach((k) => register('npc:' + k, NPC_SPRITE[k]));
     Object.keys(SUMMON_SPRITE).forEach((k) => register('summon:' + k, SUMMON_SPRITE[k]));
+    // 时装套装形象
+    Object.keys(FASHION_PORTRAIT).forEach((cls) => FASHION_SETS.forEach((set) => register('fashion:' + cls + ':' + set, FASHION_PORTRAIT[cls][set])));
     // 技能图标
     SKILL_IDS.forEach((id) => register('skill:' + id, 'skills/icons/' + id + '.png'));
   }
@@ -96,6 +114,31 @@
   }
 
   function classPortrait(cls) { return get('class:' + cls); }
+
+  /** 从已穿戴时装判定主套装：按系列计数，取件数最多者；无穿戴返回 null。 */
+  function fashionSet(equipped) {
+    if (!equipped || typeof equipped !== 'object') return null;
+    const count = { dark: 0, star: 0, demon: 0 };
+    for (const slot of Object.keys(equipped)) {
+      const id = equipped[slot];
+      const set = id && FASHION_SET_OF[id];
+      if (set && count[set] != null) count[set] += 1;
+    }
+    let best = null;
+    for (const set of FASHION_SETS) if (!best || count[set] > count[best]) best = set;
+    return count[best] > 0 ? best : null;
+  }
+  /** 时装套装写实形象（已加载的 img）；未穿戴或无图返回 null，由调用方回退职业立绘。 */
+  function fashionPortrait(cls, equipped) {
+    const set = fashionSet(equipped);
+    if (!set || !FASHION_PORTRAIT[cls]) return null;
+    return get('fashion:' + cls + ':' + set);
+  }
+  /** 供 <img> 直接引用的套装形象路径；无穿戴返回空串。 */
+  function fashionPath(cls, equipped) {
+    const set = fashionSet(equipped);
+    return set && FASHION_PORTRAIT[cls] ? BASE + FASHION_PORTRAIT[cls][set] : '';
+  }
   function skillIcon(id) { return get('skill:' + id); }
   function monsterSprite(shape, id) {
     if (id && BOSS_SPRITE[id]) {
@@ -114,8 +157,9 @@
   root.LG = root.LG || {};
   root.LG.sprites = Object.freeze({
     preload, get, ready, classPortrait, skillIcon, monsterSprite, npcSprite, summonSprite,
-    classPath, skillPath,
+    classPath, skillPath, fashionSet, fashionPortrait, fashionPath,
     CLASS_PORTRAIT, MONSTER_SPRITE, BOSS_SPRITE, NPC_SPRITE, SUMMON_SPRITE, SKILL_IDS,
+    FASHION_SETS, FASHION_PORTRAIT, FASHION_SET_OF,
     BASE
   });
 }(typeof self !== 'undefined' ? self : this));

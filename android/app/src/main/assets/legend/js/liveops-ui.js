@@ -166,9 +166,9 @@
         const stats = Object.keys(f.stats || {}).map((k) => `${FASHION_LABELS[k] || k} +${f.stats[k]}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · ');
         const act = has ? 'live-fashion-toggle' : 'live-fashion-buy';
         const label = has ? (on ? '卸下' : '穿上') : `${L.fmt(f.price)} 钻石购买`;
-        return `<div class="list-item${on ? ' on' : ''}"><div class="li-icon" style="background:${f.color};color:${f.accent}">✦</div>
+        return `<div class="list-item${on ? ' on' : ''}"><div class="li-icon fashion-icon" data-bg="${f.color}" data-color="${f.accent}">✦</div>
           <div class="li-main"><div class="li-name">${esc(f.name)} <span class="tag">${slotNames[f.slot] || f.slot}</span>${on ? '<span class="tag ok">已穿戴</span>' : has ? '<span class="tag">已拥有</span>' : ''}</div>
-          <div class="li-desc">${esc(f.desc)}<br><b style="color:var(--gold)">${esc(stats)}</b></div></div>
+          <div class="li-desc">${esc(f.desc)}<br><b class="gold-text">${esc(stats)}</b></div></div>
           <button class="btn small${has ? '' : ' primary'}" data-act="${act}" data-arg="${f.id}">${label}</button></div>`;
       }).join('');
       return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回。同时穿上任意三件会解锁彩蛋，同系列三件还有额外套装属性。</p></div>
@@ -269,7 +269,7 @@
       const decorCard = (d) => {
         const placedHere = Boolean(decorStatus.placed[d.icon] === d.id);
         const elsewhere = (d.placedIn || []).filter((id) => id !== current);
-        return `<div class="card decor-card" style="--decor-color:${d.color}"><div class="row"><b>${esc(d.name)}</b><span class="tag ${placedHere ? 'ok' : d.owned ? '' : 'warn'}">${placedHere ? '已摆放' : d.owned ? '已拥有' : '未购买'}</span></div><p class="muted">${esc(d.desc)}</p><div class="row"><span>${d.currency === 'gold' ? '金币' : d.currency === 'gems' ? '元宝' : '钻石'} ${d.price}</span><span>${bonusText(d.bonus || {})}</span></div>${elsewhere.length ? `<p class="muted">已摆放在：${elsewhere.map((id) => esc((LIVE.HOMES.find((h) => h.id === id) || {}).name || id)).join('、')}</p>` : ''}<div class="btn-row">${d.owned ? (placedHere ? `<button class="btn small" data-act="live-home-decor-remove" data-arg="${d.icon}">收回</button>` : `<button class="btn small primary" data-act="live-home-decor-place" data-arg="${d.id}">${current ? '摆放到当前住宅' : '需先进入住宅'}</button>`) : `<button class="btn small" data-act="live-home-decor-buy" data-arg="${d.id}"${(s[d.currency] || 0) < d.price ? ' disabled' : ''}>购买</button>`}</div></div>`;
+        return `<div class="card decor-card" data-decor-color="${d.color}"><div class="row"><b>${esc(d.name)}</b><span class="tag ${placedHere ? 'ok' : d.owned ? '' : 'warn'}">${placedHere ? '已摆放' : d.owned ? '已拥有' : '未购买'}</span></div><p class="muted">${esc(d.desc)}</p><div class="row"><span>${d.currency === 'gold' ? '金币' : d.currency === 'gems' ? '元宝' : '钻石'} ${d.price}</span><span>${bonusText(d.bonus || {})}</span></div>${elsewhere.length ? `<p class="muted">已摆放在：${elsewhere.map((id) => esc((LIVE.HOMES.find((h) => h.id === id) || {}).name || id)).join('、')}</p>` : ''}<div class="btn-row">${d.owned ? (placedHere ? `<button class="btn small" data-act="live-home-decor-remove" data-arg="${d.icon}">收回</button>` : `<button class="btn small primary" data-act="live-home-decor-place" data-arg="${d.id}">${current ? '摆放到当前住宅' : '需先进入住宅'}</button>`) : `<button class="btn small" data-act="live-home-decor-buy" data-arg="${d.id}"${(s[d.currency] || 0) < d.price ? ' disabled' : ''}>购买</button>`}</div></div>`;
       };
       const options = [];
       for (const it of s.bag.concat(DATA.SLOT_IDS.map((id) => s.equip[id]).filter(Boolean))) options.push(`<option value="item:${it.id}">装备：${esc(it.name)}</option>`);

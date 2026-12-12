@@ -1477,6 +1477,112 @@
   }
 
   /**
+   * 时装视觉叠加层：把玩家穿戴的时装（翅膀/头冠/武器/披风/铠甲辉光）真实画在
+   * 写实 PNG 立绘之上——解决「买了时装却一点看不见」的问题。
+   * 与 drawPortrait 同一坐标系：以脚底中心 (cx, cy) 定位，scale 决定整体高度。
+   * 纯装饰，不改变任何战斗数值；未穿戴任何时装时不绘制。
+   * @returns {boolean} 是否绘制了至少一件时装
+   */
+  function drawFashionOverlay(ctx, o) {
+    const f = (o && o.fashion) || {};
+    const worn = ['armor', 'wings', 'weapon', 'head', 'cloak'].filter((k) => f[k]);
+    if (!worn.length) return false;
+    const cx = o.x || 0;
+    const cy = o.y || 0;
+    const sc = o.scale || 1;
+    const accent = FASHION_GLOW[f.armor] || FASHION_GLOW[f.wings] || FASHION_GLOW[f.weapon]
+      || FASHION_GLOW[f.head] || FASHION_GLOW[f.cloak] || '#c084fc';
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sc, sc);
+
+    // 披风染色：半透明罩在人物左后侧，不遮面部与胸甲细节。
+    if (f.cloak || f.armor) {
+      const cc = FASHION_TINT[f.cloak] || FASHION_TINT[f.armor] || accent;
+      ctx.save(); ctx.globalAlpha = 0.3;
+      ctx.fillStyle = grad(ctx, -34, -130, -4, 4, [[0, shade(cc, 0.4)], [1, shade(cc, -0.45)]]);
+      poly(ctx, [[-18, -128], [-48, -22], [-42, 8], [-24, -8], [-8, 2], [-10, -120]]);
+      ctx.fill(); ctx.restore();
+    }
+
+    // 翅膀：三色时装羽翼，向斜上外展开，明显超出身体轮廓，一眼可辨。
+    const wingStyle = {
+      'dark-wings': ['#7c3aed', '#1a0a2e', '#c9a2ff'],
+      'star-wings': ['#8ab4ff', '#0e1a3c', '#e8f6ff'],
+      'demon-wings': ['#ff3d6e', '#2a0410', '#ff9ab0']
+    }[f.wings];
+    if (wingStyle) {
+      for (const dir of [-1, 1]) {
+        ctx.save(); ctx.scale(dir, 1);
+        ctx.globalAlpha = 0.88;
+        // 从肩部向外上方扇形展开的 5 根梭形羽片，主体在身体外侧，不遮挡面容与胸甲。
+        for (let i = 0; i < 5; i += 1) {
+          const bx = 13, by = -120;
+          const tipX = 40 + i * 7, tipY = -160 + i * 6;
+          const endX = 38 + i * 8, endY = -94 + i * 9;
+          ctx.fillStyle = grad(ctx, bx, by, tipX, tipY, [[0, wingStyle[0]], [0.55, wingStyle[1]], [1, wingStyle[2]]]);
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo((bx + tipX) / 2 - 6, (by + tipY) / 2 - 8, tipX, tipY);
+          ctx.quadraticCurveTo(tipX + 6, tipY + 18, endX, endY);
+          ctx.quadraticCurveTo((bx + endX) / 2, (by + endY) / 2, bx, by);
+          ctx.fill();
+          ctx.strokeStyle = wingStyle[2]; ctx.lineWidth = 0.9; ctx.stroke();
+        }
+        ctx.restore();
+      }
+      softGlow(ctx, 0, -120, 20, wingStyle[2], 0.28);
+    }
+
+    // 头冠 / 恶魔角：戴在写实立绘头顶。
+    const hy = -162;
+    if (f.head === 'frost-crown' || f.head === 'star-crown') {
+      ctx.fillStyle = grad(ctx, -16, hy - 22, 16, hy + 6, [[0, '#fff'], [0.5, '#b9e2ff'], [1, '#4a63b8']]);
+      poly(ctx, [[-15, hy + 6], [-10, hy - 18], [-3, hy - 6], [0, hy - 24], [3, hy - 6], [10, hy - 18], [15, hy + 6]]);
+      ctx.fill();
+      ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 1; ctx.stroke();
+      softGlow(ctx, 0, hy - 18, 4, '#ffe9a8', 0.9);
+    } else if (f.head === 'demon-horns') {
+      ctx.fillStyle = grad(ctx, -14, hy - 24, 14, hy, [[0, '#ff9a6c'], [1, '#4a0f1e']]);
+      for (const dir of [-1, 1]) {
+        ctx.save(); ctx.scale(dir, 1);
+        poly(ctx, [[5, hy + 2], [12, hy - 26], [19, hy - 30], [15, hy - 2]]);
+        ctx.fill(); ctx.restore();
+      }
+    }
+
+    // 武器辉光：在写实立绘持剑手旁画一道发光光刃，让换了武器的时装清晰可见。
+    if (f.weapon) {
+      const wc = FASHION_TINT[f.weapon] || accent;
+      ctx.save();
+      ctx.translate(34, -104); ctx.rotate(-0.5);
+      ctx.strokeStyle = wc; ctx.lineWidth = 3.5;
+      ctx.shadowColor = wc; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(2, -46); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(1, 22); ctx.lineTo(2.5, -44); ctx.stroke();
+      softGlow(ctx, 2, -46, 5, '#fff', 0.95);
+      ctx.restore();
+    }
+
+    // 脚下能量环 + 周身辉光：铠甲/套装时装让角色整体发光，缩放与世界一致。
+    if (f.armor || worn.length >= 3) {
+      ctx.save();
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 2, 54, 17, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath(); ctx.ellipse(0, 2, 66, 21, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 8; i += 1) softGlow(ctx, -38 + i * 11, -14 - (i % 3) * 34, 1.8, accent, 0.7);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return true;
+  }
+
+  /**
    * 在世界坐标绘制已加载的写实立绘：以脚底中心 (x, y) 定位，保持宽高比。
    * 图片未就绪 / 无 drawImage（Node 桩）时静默返回 false，由调用方回退程序绘制。
    * @returns {boolean} 是否成功绘制
@@ -1524,7 +1630,10 @@
       ctx.stroke();
     }
     ctx.restore();
-    const sprite = root.LG.sprites ? root.LG.sprites.classPortrait(p.cls) : null;
+    // 穿了时装就用同画风的写实套装形象，让世界场景里角色也真实换装；未穿则回退职业立绘。
+    const S = root.LG.sprites;
+    const sprite = (S && S.fashionPortrait ? S.fashionPortrait(p.cls, p.fashion) : null)
+      || (S ? S.classPortrait(p.cls) : null);
     const drewSprite = drawSpriteFigure(ctx, sprite, p.x, p.y + 16, 46, {
       face: p.face, alpha: p.dead ? 0.45 : 1
     });
@@ -2598,7 +2707,7 @@
   }
 
   LG.art = Object.freeze({
-    THEMES, theme, drawGround, drawDeco, drawObstacle, drawCity, drawHome, drawHumanoid, drawPortrait, drawSpriteFigure, drawPlayer, drawSummon,
+    THEMES, theme, drawGround, drawDeco, drawObstacle, drawCity, drawHome, drawHumanoid, drawPortrait, drawFashionOverlay, drawSpriteFigure, drawPlayer, drawSummon,
     drawMonsterShape, drawMonsterBar, drawEnemyTelegraphs, drawMonsterCast, drawDrop, drawNpc, drawEffect, drawProjectile, drawText, drawNamePlate,
     drawAscendAura, drawAscendFx, ASCEND_COLORS,
     roundRect, shade, hash2, clamp01

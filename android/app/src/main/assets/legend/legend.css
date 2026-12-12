@@ -1223,6 +1223,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .decor-card { border-left: 3px solid var(--decor-color, #d6b56d); transition: box-shadow 0.18s ease, transform 0.18s ease; }
 .decor-card:hover { box-shadow: 0 0 16px color-mix(in srgb, var(--decor-color, #d6b56d) 26%, transparent); transform: translateY(-2px); }
 .decor-card .tag.ok { color: #7ce6a6; }
+.gold-text { color: var(--gold); }
+.fashion-icon { color: inherit; }
 
 /* ── 装备 / 神器「图片样式」图标 ── */
 .gear-icon { width: 40px; height: 40px; display: block; }
@@ -1262,10 +1264,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .lr-stage::before {
   content: ''; position: absolute; z-index: 0; left: 50%; bottom: 6%; transform: translateX(-50%);
   width: 88%; height: 78%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 42%, rgba(255,214,150,0.18) 0%, rgba(255,150,90,0.08) 38%, rgba(120,90,180,0.06) 62%, rgba(0,0,0,0) 78%);
+  background: radial-gradient(ellipse at 50% 42%, rgba(255,224,170,0.3) 0%, rgba(255,160,100,0.14) 38%, rgba(130,100,190,0.09) 62%, rgba(0,0,0,0) 78%);
 }
 #role-portrait { width: 100%; height: auto; max-width: 240px; display: block; }
-.lr-nameplate { text-align: center; margin-top: -4px; padding: 4px 10px; border-top: 1px solid var(--line-2); }
+.lr-nameplate { position: relative; z-index: 4; text-align: center; margin-top: 2px; padding: 5px 10px; border-top: 1px solid var(--line-2); background: rgba(8,12,12,0.72); }
 .lr-nameplate b { display: block; color: var(--ember-2); font-size: 14px; letter-spacing: 1px; }
 .lr-nameplate span { font-size: 10px; color: var(--muted); }
 .lr-actions { display: flex; gap: 8px; margin-top: 10px; }
@@ -1304,13 +1306,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* ── 写实立绘 / 技能图标（图片优先，程序绘制兜底） ── */
 .lr-stage { position: relative; }
+/* 装备栏在套装立绘之上，允许放大的翅膀延伸到两侧而不遮住装备格。 */
+.lr-doll-grid .lr-col { position: relative; z-index: 5; }
 .role-portrait-img {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   width: 100%; max-width: 240px; height: 262px; object-fit: contain;
   margin: 0 auto;
-  filter: brightness(1.12) contrast(1.04) drop-shadow(0 6px 16px rgba(0,0,0,0.55)) drop-shadow(0 0 20px rgba(255,190,120,0.16));
+  filter: brightness(1.3) contrast(1.12) saturate(1.08) drop-shadow(0 6px 16px rgba(0,0,0,0.55)) drop-shadow(0 0 26px rgba(255,200,140,0.28));
+}
+/* 套装形象是「全身+大翅膀」构图，等比缩到小框里人物会过小，这里适度放大并提亮，
+   让花钻石买到的角色看得清脸、撑得起气势。 */
+.role-portrait-img.is-fashion {
+  z-index: 1;
+  max-width: 330px; height: 330px;
+  transform: translateY(-22px); /* 上移，避免放大的立绘脚部压住名牌 */
+  filter: brightness(1.5) contrast(1.1) saturate(1.15) drop-shadow(0 8px 20px rgba(0,0,0,0.6)) drop-shadow(0 0 30px rgba(255,200,140,0.3));
 }
 .sk-glyph .skill-icon-img { width: 30px; height: 30px; object-fit: contain; display: block; margin: 0 auto; }
 @media (max-width: 820px) {
   .role-portrait-img { max-width: 210px; height: 230px; }
+  .role-portrait-img.is-fashion { max-width: 288px; height: 288px; }
 }

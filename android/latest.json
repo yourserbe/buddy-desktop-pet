@@ -1,15 +1,15 @@
 {
-  "versionCode": 22,
-  "versionName": "2.4.4",
-  "apkName": "JinHuoJiYuan-2.4.4-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.4-release.apk",
-  "sha256": "02f68c1c3079414a1f6860fca923e43a65f05867085d23a597e7a7c3326c0f09",
-  "size": 12122353,
+  "versionCode": 23,
+  "versionName": "2.4.5",
+  "apkName": "JinHuoJiYuan-2.4.5-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.5-release.apk",
+  "sha256": "aa2edbdc1290451d9d712f49c830edd29c1f03a46b9d7b2f625fb043c4b77fb6",
+  "size": 17377056,
   "publishedAt": "2026-12-13",
   "notes": [
-    "技能预警圈修复：一群小怪同时读条不再糊成蓝色实心球，边界清晰可躲避",
-    "怪物名牌防堆叠，远处满血杂兵只留血条，战斗画面清爽",
-    "全地图配色提亮去暗紫，地表纹理与建筑层次更通透",
-    "角色写直立绘加背光提亮，暗色重甲轮廓更清晰"
+    "时装系统重做：4职业×3套写实套装形象，穿上立刻换装，面板与世界场景同步可见",
+    "修复买时装后角色外观毫无变化的问题",
+    "角色立绘提亮放大，人物五官与铠甲细节更清楚",
+    "时装衣橱内联样式改走CSSOM，修复加成文字与卡片配色不生效"
   ]
 }

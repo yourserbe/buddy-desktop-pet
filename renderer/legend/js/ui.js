@@ -500,6 +500,13 @@
       for (const el of body.querySelectorAll('[data-width]')) {
         el.style.width = `${el.getAttribute('data-width')}%`;
       }
+      // 时装卡片底色 / 住宅装饰主题色（走 CSSOM，避免内联 style 被 CSP 拦截）。
+      for (const el of body.querySelectorAll('[data-bg]')) {
+        el.style.backgroundColor = el.getAttribute('data-bg');
+      }
+      for (const el of body.querySelectorAll('[data-decor-color]')) {
+        el.style.setProperty('--decor-color', el.getAttribute('data-decor-color'));
+      }
       if (state.panel === 'role') drawRolePortrait(body);
     }
 
@@ -507,35 +514,46 @@
     function drawRolePortrait(body) {
       const cv = body.querySelector ? body.querySelector('#role-portrait') : null;
       const sprite = body.querySelector ? body.querySelector('[data-role-sprite]') : null;
+      const save = getSave(); if (!save) return;
+      const fashion = (save.fashion && save.fashion.equipped) || {};
+      const fpath = LG.sprites && LG.sprites.fashionPath ? LG.sprites.fashionPath(save.cls, fashion) : '';
+      const ratio = 2;
+      const cssW = 240; const cssH = 250;
+      let g = null;
+      if (cv && cv.getContext) {
+        cv.width = cssW * ratio; cv.height = cssH * ratio;
+        g = cv.getContext('2d');
+        if (g) {
+          g.setTransform ? g.setTransform(ratio, 0, 0, ratio, 0, 0) : g.scale(ratio, ratio);
+          g.clearRect(0, 0, cssW, cssH);
+        }
+      }
+      // 程序化立绘只作图片加载失败时的兜底：用干净的本体（不带几何翅膀），
+      // 避免从写实 PNG 的透明区域透出来形成「写实重甲 + 塑料色块」的撕裂画风。
+      const paintFallback = () => {
+        if (!g || !LG.art || !LG.art.drawPortrait) return;
+        const bgg = g.createRadialGradient ? g.createRadialGradient(cssW / 2, cssH * 0.46, 8, cssW / 2, cssH * 0.46, 118) : null;
+        if (bgg && bgg.addColorStop) {
+          bgg.addColorStop(0, 'rgba(255,180,110,0.16)');
+          bgg.addColorStop(0.6, 'rgba(120,80,160,0.08)');
+          bgg.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = bgg; g.fillRect(0, 0, cssW, cssH);
+        }
+        LG.art.drawPortrait(g, {
+          x: cssW / 2, y: cssH - 26, scale: 1.28, cls: save.cls, rank: save.reborn || 1,
+          weapon: save.equip && save.equip.weapon && save.equip.weapon.gun ? 'gun' : undefined,
+          fashion: {}
+        });
+      };
       if (sprite) {
         const showSprite = () => { sprite.style.display = ''; };
-        const showCanvas = () => { sprite.style.display = 'none'; };
+        const showCanvas = () => { sprite.style.display = 'none'; paintFallback(); };
         sprite.style.display = 'none'; // 加载期间先露程序立绘，避免空白
         if (sprite.complete && sprite.naturalWidth > 0) showSprite();
         else { sprite.onload = showSprite; sprite.onerror = showCanvas; }
       }
-      if (!cv || !cv.getContext || !LG.art || !LG.art.drawPortrait) return;
-      const save = getSave(); if (!save) return;
-      const ratio = 2;
-      const cssW = 240; const cssH = 250;
-      cv.width = cssW * ratio; cv.height = cssH * ratio;
-      const g = cv.getContext('2d'); if (!g) return;
-      g.setTransform ? g.setTransform(ratio, 0, 0, ratio, 0, 0) : g.scale(ratio, ratio);
-      g.clearRect(0, 0, cssW, cssH);
-      // 背景辉光。
-      const bg = g.createRadialGradient ? g.createRadialGradient(cssW / 2, cssH * 0.46, 8, cssW / 2, cssH * 0.46, 118) : null;
-      if (bg && bg.addColorStop) {
-        bg.addColorStop(0, 'rgba(255,180,110,0.16)');
-        bg.addColorStop(0.6, 'rgba(120,80,160,0.08)');
-        bg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = bg; g.fillRect(0, 0, cssW, cssH);
-      }
-      const rank = save.reborn || 1;
-      LG.art.drawPortrait(g, {
-        x: cssW / 2, y: cssH - 26, scale: 1.28, cls: save.cls, rank,
-        weapon: save.equip && save.equip.weapon && save.equip.weapon.gun ? 'gun' : undefined,
-        fashion: (save.fashion && save.fashion.equipped) || {}
-      });
+      // 有完整写实时装形象时，canvas 保持透明，只让图片显示；否则画程序立绘兜底。
+      if (!fpath) paintFallback();
     }
 
     function panelRole() {
@@ -592,8 +610,11 @@
             <div class="lr-col">${column(leftSlots)}</div>
             <div class="lr-stage">
               ${(() => {
-                const path = LG.sprites ? LG.sprites.classPath(save.cls) : '';
-                return path ? `<img class="role-portrait-img" src="${path}" alt="${esc(cls.name)}立绘" data-role-sprite="1">` : '';
+                // 穿了时装就整体换成同画风的写实套装形象；没穿则用职业立绘。
+                const equipped = (save.fashion && save.fashion.equipped) || {};
+                const fpath = LG.sprites && LG.sprites.fashionPath ? LG.sprites.fashionPath(save.cls, equipped) : '';
+                const path = fpath || (LG.sprites ? LG.sprites.classPath(save.cls) : '');
+                return path ? `<img class="role-portrait-img${fpath ? ' is-fashion' : ''}" src="${path}" alt="${esc(cls.name)}立绘" data-role-sprite="1">` : '';
               })()}
               <canvas id="role-portrait" width="480" height="500" aria-label="${esc(cls.name)}立绘"></canvas>
               <div class="lr-nameplate"><b>${esc(save.name)}</b><span>${esc(cls.name)} · ${rank.tier}阶 ${esc(rank.title)}</span></div>
