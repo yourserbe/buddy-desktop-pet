@@ -14,18 +14,18 @@
     swamp: { ground: '#22362b', patch: '#2c4434', deco: '#3d5c45', deco2: '#5b8a5a', obstacle: 'reed', fog: 'rgba(40,70,50,0.35)' },
     lava: { ground: '#341c17', patch: '#45241d', deco: '#7a2e1e', deco2: '#ff6a3c', obstacle: 'rock', fog: 'rgba(120,30,10,0.28)' },
     snow: { ground: '#364457', patch: '#44546b', deco: '#cfdcec', deco2: '#eef5ff', obstacle: 'pine', fog: 'rgba(200,225,255,0.18)' },
-    abyss: { ground: '#21183a', patch: '#2d2249', deco: '#4a347a', deco2: '#8a5cf0', obstacle: 'spire', fog: 'rgba(60,20,110,0.35)' },
-    town: { ground: '#111b1a', patch: '#1c2a27', deco: '#31443e', deco2: '#d6b56d', obstacle: 'none', fog: 'rgba(7,18,17,0.12)' },
+    abyss: { ground: '#2a2340', patch: '#373055', deco: '#5a4790', deco2: '#a77cf5', obstacle: 'spire', fog: 'rgba(70,30,120,0.2)' },
+    town: { ground: '#16211f', patch: '#22302c', deco: '#3a4e47', deco2: '#d6b56d', obstacle: 'none', fog: 'rgba(7,18,17,0.1)' },
     citadel: { ground: '#382e24', patch: '#463a2c', deco: '#5e4d38', deco2: '#d6b56d', obstacle: 'wall', fog: 'rgba(90,60,20,0.18)' },
     // —— 轮回十图：二转至十转主题，障碍形状复用已有绘制分支，保证双端渲染零新增依赖 ——
     ember: { ground: '#331610', patch: '#492016', deco: '#7a3520', deco2: '#ff8a4c', obstacle: 'rock', fog: 'rgba(150,50,20,0.3)' },
     frost: { ground: '#28394d', patch: '#354a62', deco: '#b9d2e8', deco2: '#eaf6ff', obstacle: 'pine', fog: 'rgba(200,225,255,0.22)' },
-    storm: { ground: '#241d3a', patch: '#302750', deco: '#6452a0', deco2: '#c9a0ff', obstacle: 'spire', fog: 'rgba(120,80,220,0.3)' },
-    blood: { ground: '#37131c', patch: '#4c1c25', deco: '#7d2434', deco2: '#ff5a72', obstacle: 'tree', fog: 'rgba(150,25,50,0.32)' },
-    star: { ground: '#181d38', patch: '#232a4c', deco: '#48608f', deco2: '#a8d8ff', obstacle: 'spire', fog: 'rgba(60,90,180,0.3)' },
-    blight: { ground: '#20301c', patch: '#2b4226', deco: '#52713a', deco2: '#a8e86a', obstacle: 'reed', fog: 'rgba(90,140,50,0.3)' },
-    time: { ground: '#2d2a20', patch: '#3c3829', deco: '#6b5e3e', deco2: '#ffe9a8', obstacle: 'wall', fog: 'rgba(180,150,70,0.24)' },
-    void: { ground: '#150f24', patch: '#1f1533', deco: '#3d2a5e', deco2: '#b478f0', obstacle: 'spire', fog: 'rgba(40,15,70,0.45)' },
+    storm: { ground: '#2e2747', patch: '#3c325c', deco: '#705eb0', deco2: '#d3b4ff', obstacle: 'spire', fog: 'rgba(120,80,220,0.18)' },
+    blood: { ground: '#43202a', patch: '#582832', deco: '#913044', deco2: '#ff7086', obstacle: 'tree', fog: 'rgba(150,25,50,0.2)' },
+    star: { ground: '#20294a', patch: '#2d3a60', deco: '#5a74a6', deco2: '#c2e4ff', obstacle: 'spire', fog: 'rgba(60,90,180,0.14)' },
+    blight: { ground: '#283a22', patch: '#354e2c', deco: '#628345', deco2: '#b8f27a', obstacle: 'reed', fog: 'rgba(90,140,50,0.2)' },
+    time: { ground: '#37332a', patch: '#484332', deco: '#7d6f49', deco2: '#ffe9a8', obstacle: 'wall', fog: 'rgba(180,150,70,0.16)' },
+    void: { ground: '#1e1633', patch: '#2a1e42', deco: '#4d3873', deco2: '#c48ff5', obstacle: 'spire', fog: 'rgba(40,15,70,0.28)' },
     throne: { ground: '#332a17', patch: '#453a20', deco: '#8a7440', deco2: '#ffe08a', obstacle: 'wall', fog: 'rgba(220,180,90,0.26)' }
   });
 
@@ -2148,28 +2148,33 @@
       const c = !m.dead && m.casting;
       if (!c) continue;
       const x = c.x - cam.x; const y = c.y - cam.y;
-      if (x + c.radius < 0 || y + c.radius < 0 || x - c.radius > cam.w || y - c.radius > cam.h) continue;
+      // 普通怪预警圈收敛：一群同类小怪同时读条时，多个大半径填充会叠加成一块糊球。
+      // 因此普通怪只画细线边界 + 进度弧（几乎不填充），Boss 保留完整大范围危险区。
+      const boss = Boolean(m.st.boss || m.isBoss);
+      const radius = boss ? c.radius : Math.min(c.radius, 82);
+      if (x + radius < 0 || y + radius < 0 || x - radius > cam.w || y - radius > cam.h) continue;
       const progress = clamp01(c.progress || 0);
       ctx.save();
       ctx.fillStyle = c.color;
-      ctx.globalAlpha = 0.1 + progress * 0.12;
-      ctx.beginPath(); ctx.arc(x, y, c.radius, 0, Math.PI * 2); ctx.fill();
-      // 熔岩与亮色地面上先铺深色外圈，再画危险色，固定边界始终可读。
-      ctx.globalAlpha = 0.92; ctx.strokeStyle = 'rgba(5, 10, 9, 0.92)'; ctx.lineWidth = m.st.boss ? 7 : 6;
-      ctx.beginPath(); ctx.arc(x, y, c.radius, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.82;
-      ctx.strokeStyle = c.color; ctx.lineWidth = m.st.boss ? 3 : 2;
-      ctx.beginPath(); ctx.arc(x, y, c.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = boss ? (0.1 + progress * 0.12) : (0.04 + progress * 0.05);
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+      // 亮色地面上先铺深色外圈，再画危险色，固定边界始终可读。
+      ctx.globalAlpha = boss ? 0.92 : 0.8;
+      ctx.strokeStyle = 'rgba(5, 10, 9, 0.92)'; ctx.lineWidth = boss ? 7 : 4;
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = boss ? 0.82 : 0.66;
+      ctx.strokeStyle = c.color; ctx.lineWidth = boss ? 3 : 1.6;
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.stroke();
       // 减少动态效果时保留静态边界和进度弧，省略收缩圆；两种模式都可明确躲避。
-      if (!reducedMotion) {
+      if (!reducedMotion && boss) {
         ctx.globalAlpha = 0.8;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, y, Math.max(3, c.radius * (1 - progress)), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, Math.max(3, radius * (1 - progress)), 0, Math.PI * 2); ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = '#f4d58a'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(x, y, c.radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke();
+      ctx.strokeStyle = '#f4d58a'; ctx.lineWidth = boss ? 3 : 2;
+      ctx.beginPath(); ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress); ctx.stroke();
+      if (boss) { ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke(); }
       ctx.restore();
     }
   }
@@ -2198,22 +2203,32 @@
     const st = m.st;
     const x = m.x - cam.x;
     const y = m.y - cam.y - 26 * st.size - 12;
-    const w = st.boss ? 96 : 46;
-    const h = st.boss ? 7 : 4;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
     const ratio = clamp01(m.hp / m.maxHp);
+    const elite = st.boss || m.isBoss || st.rank === 'elite';
+    // 密集小怪名牌防堆叠：普通怪仅在满血受伤、被锁定或镜头中心附近才显示名字，
+    // 远处满血杂兵只保留血条，避免“回声居民 Lv.165”刷屏盖住战斗画面。
+    const px = (cam && typeof cam.w === 'number') ? cam.w / 2 : x;
+    const py = (cam && typeof cam.h === 'number') ? cam.h / 2 : y;
+    const near = Math.abs(x - px) < 120 && Math.abs(y - py) < 100;
+    const hurt = ratio < 0.999;
+    const focused = Boolean(m.targeted || m.lock || m.hit > 0);
+    const showName = elite || hurt || focused || near;
+
+    const w = elite ? 96 : (showName ? 46 : 34);
+    const h = elite ? 7 : 4;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
     const barGrad = ctx.createLinearGradient ? ctx.createLinearGradient(x - w / 2, y, x + w / 2, y) : null;
     if (barGrad && barGrad.addColorStop) {
-      barGrad.addColorStop(0, st.boss ? '#c92a45' : (ratio > 0.5 ? '#2e9c63' : (ratio > 0.25 ? '#c99a2e' : '#c93b4d')));
-      barGrad.addColorStop(1, st.boss ? '#ff6b82' : (ratio > 0.5 ? '#7ce6a6' : (ratio > 0.25 ? '#ffe08a' : '#ff8a9a')));
+      barGrad.addColorStop(0, elite ? '#c92a45' : (ratio > 0.5 ? '#2e9c63' : (ratio > 0.25 ? '#c99a2e' : '#c93b4d')));
+      barGrad.addColorStop(1, elite ? '#ff6b82' : (ratio > 0.5 ? '#7ce6a6' : (ratio > 0.25 ? '#ffe08a' : '#ff8a9a')));
       ctx.fillStyle = barGrad;
-    } else ctx.fillStyle = st.boss ? '#ff4d6a' : (ratio > 0.5 ? '#58d68d' : (ratio > 0.25 ? '#ffd166' : '#ff6b6b'));
+    } else ctx.fillStyle = elite ? '#ff4d6a' : (ratio > 0.5 ? '#58d68d' : (ratio > 0.25 ? '#ffd166' : '#ff6b6b'));
     ctx.fillRect(x - w / 2, y, w * ratio, h);
-    // 高光扫过血条上半部。
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.fillRect(x - w / 2, y, w * ratio, Math.max(1, h * 0.35));
-    ctx.font = `${st.boss ? 12 : 10}px "Microsoft YaHei", sans-serif`;
+    if (!showName) return;
+    ctx.font = `${elite ? 12 : 10}px "Microsoft YaHei", sans-serif`;
     ctx.textAlign = 'center';
     const label = `${st.name} Lv.${st.lv}`;
     const measured = ctx.measureText ? ctx.measureText(label) : null;
@@ -2222,7 +2237,7 @@
     ctx.fillStyle = 'rgba(6,8,10,0.6)';
     roundRect(ctx, lx - tw / 2 - 4, y - 15, tw + 8, 13, 4);
     ctx.fill();
-    ctx.fillStyle = st.boss ? '#ffd166' : 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = elite ? '#ffd166' : 'rgba(255,255,255,0.9)';
     ctx.fillText(label, lx, y - 5);
   }
 

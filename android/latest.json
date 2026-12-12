@@ -1,16 +1,15 @@
 {
-  "versionCode": 21,
-  "versionName": "2.4.3",
-  "apkName": "JinHuoJiYuan-2.4.3-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.3-release.apk",
-  "sha256": "5fac48ed59d19d24a8a97490af2b03563bfdb5b046fec60894a0267323ef0336",
-  "size": 12120721,
+  "versionCode": 22,
+  "versionName": "2.4.4",
+  "apkName": "JinHuoJiYuan-2.4.4-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.4-release.apk",
+  "sha256": "02f68c1c3079414a1f6860fca923e43a65f05867085d23a597e7a7c3326c0f09",
+  "size": 12122353,
   "publishedAt": "2026-12-13",
   "notes": [
-    "四职业＋怪物/NPC/召唤兽/Boss 全部换成暗黑奇幻写实立绘",
-    "16个职业技能换写实图标，释放技能弹出图标特效",
-    "角色面板展示高清写直立绘，装备图标全面升级",
-    "主城建筑加入立体侧面与屋檐厚度，画面更真实",
-    "任务自动化：自动领取已完成主线与每日奖励"
+    "技能预警圈修复：一群小怪同时读条不再糊成蓝色实心球，边界清晰可躲避",
+    "怪物名牌防堆叠，远处满血杂兵只留血条，战斗画面清爽",
+    "全地图配色提亮去暗紫，地表纹理与建筑层次更通透",
+    "角色写直立绘加背光提亮，暗色重甲轮廓更清晰"
   ]
 }
