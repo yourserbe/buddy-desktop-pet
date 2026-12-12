@@ -1947,11 +1947,12 @@
     const label = `${st.name} Lv.${st.lv}`;
     const measured = ctx.measureText ? ctx.measureText(label) : null;
     const tw = measured && typeof measured.width === 'number' ? measured.width : (label.length * 7);
+    const lx = labelX(x, tw / 2 + 4, cam);
     ctx.fillStyle = 'rgba(6,8,10,0.6)';
-    roundRect(ctx, x - tw / 2 - 4, y - 15, tw + 8, 13, 4);
+    roundRect(ctx, lx - tw / 2 - 4, y - 15, tw + 8, 13, 4);
     ctx.fill();
     ctx.fillStyle = st.boss ? '#ffd166' : 'rgba(255,255,255,0.9)';
-    ctx.fillText(label, x, y - 5);
+    ctx.fillText(label, lx, y - 5);
   }
 
   /* ───────────────────────── 掉落与 NPC ───────────────────────── */
@@ -2012,6 +2013,14 @@
     ctx.fillText(q.name[0], x, y + 4);
   }
 
+  /** 贴边名字内收到视口内，避免 NPC / 怪物 / 侠客名牌在屏幕左右缘被裁切。 */
+  function labelX(x, halfWidth, cam) {
+    if (!cam || !cam.w) return x;
+    // pad 按名字半宽取，保证整块名牌都在视口内；极端长名最多退到中线，不做 64px 硬上限。
+    const pad = Math.min(cam.w / 2 - 4, halfWidth + 8);
+    return Math.max(pad, Math.min(cam.w - pad, x));
+  }
+
   function drawNpc(ctx, n, cam, t) {
     const x = n.x - cam.x;
     const y = n.y - cam.y;
@@ -2019,7 +2028,9 @@
     ctx.font = '11px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText(n.name, x, y - 34 - Math.sin(t * 2 + n.x) * 1.5);
+    const measured = ctx.measureText ? ctx.measureText(n.name) : null;
+    const half = (measured && typeof measured.width === 'number' ? measured.width : n.name.length * 6) / 2;
+    ctx.fillText(n.name, labelX(x, half, cam), y - 34 - Math.sin(t * 2 + n.x) * 1.5);
   }
 
   /* ───────────────────────── 特效 ───────────────────────── */
@@ -2216,8 +2227,8 @@
    * 玩家名牌：带底衬、等级徽章与身份点缀（首富 / 挑战者 / 协战）。
    * @param {object} o {x, y, name, level, tone, badge, active}
    */
-  function drawNamePlate(ctx, o) {
-    const x = o.x; const y = o.y;
+  function drawNamePlate(ctx, o, cam) {
+    const y = o.y;
     const tone = o.tone || '#7ff0c0';
     const label = `${o.name} Lv.${o.level}${o.clsName ? ' · ' + o.clsName : ''}`;
     ctx.save();
@@ -2226,6 +2237,7 @@
     const measured = ctx.measureText ? ctx.measureText(label) : null;
     const tw = measured && typeof measured.width === 'number' ? measured.width : (label.length * 7);
     const w = tw + 16;
+    const x = labelX(o.x, w / 2, cam);
     // 底衬 + 左侧身份色条。
     ctx.fillStyle = 'rgba(6,10,12,0.72)';
     roundRect(ctx, x - w / 2, y - 12, w, 16, 5);

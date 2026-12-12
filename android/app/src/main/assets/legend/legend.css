@@ -966,18 +966,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   #mobile-tabs button { flex: 1; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: var(--muted); font-size: 10px; }
   #mobile-tabs button:active { color: var(--cyan); background: rgba(101, 217, 208, 0.08); }
   #mobile-tabs .ui-icon { width: 21px; height: 21px; }
+  /* 底部操作托盘：渐变底板盖住场景里透出的 NPC 名字，让 HUD 有干净读区。 */
+  #stage::after {
+    content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0;
+    height: calc(var(--safe-bottom) + 226px); pointer-events: none;
+    background: linear-gradient(to top, rgba(8, 14, 13, 0.97) 0%, rgba(8, 14, 13, 0.88) 62%, rgba(8, 14, 13, 0) 100%);
+  }
   #bottom { display: contents; }
-  .vitals { position: absolute; left: calc(var(--safe-left) + 8px); bottom: calc(var(--safe-bottom) + 76px); width: 138px; display: flex; flex-direction: column; gap: 4px; }
-  .vitals .bar { height: 15px; flex: none; }
-  .skills { position: absolute; right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 76px); display: grid; grid-template-columns: repeat(2, 52px); gap: 8px; }
-  .skill { width: 52px; height: 52px; border-radius: 12px; }
+  /* 底部一格：左侧血蓝条、右侧四技能横排，二者同基线；避免旧版「技能 2×2 + 药水贴右」互相叠压。 */
+  .vitals { position: absolute; z-index: 2; left: calc(var(--safe-left) + 8px); bottom: calc(var(--safe-bottom) + 74px); width: 140px; display: flex; flex-direction: column; gap: 4px; }
+  .vitals .bar { height: 16px; flex: none; }
+  .skills { position: absolute; z-index: 2; right: calc(var(--safe-right) + 6px); bottom: calc(var(--safe-bottom) + 72px); display: flex; gap: 6px; padding: 4px; border-radius: 15px; background: rgba(8, 14, 13, 0.62); }
+  .skill { width: 54px; height: 54px; border-radius: 13px; }
   .skill:active { transform: scale(0.96); }
   .skill .sk-name { font-size: 8px; }
   .skill .sk-glyph .ui-icon { width: 22px; height: 22px; }
-  .potions { position: absolute; right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 196px); display: flex; gap: 8px; }
+  /* 药水 + 挑战/挂机整行居中，不再贴屏幕右缘被裁切。 */
+  .potions { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 138px); display: flex; gap: 6px; max-width: calc(100% - 16px); padding: 5px; border-radius: 13px; background: rgba(8, 14, 13, 0.82); border: 1px solid var(--line); }
   .pot { width: 44px; height: 44px; }
-  .auto { width: 52px; height: 44px; }
-  #log { left: calc(var(--safe-left) + 8px); bottom: calc(var(--safe-bottom) + 204px); width: calc(100% - 276px); min-width: 90px; max-height: 54px; font-size: 10px; }
+  .auto { width: 50px; height: 44px; }
+  /* 聊天压成单行信息条：旧版被挤成百来像素宽，多行文字互相叠压。 */
+  #log { z-index: 3; left: calc(var(--safe-left) + 8px); right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 190px); width: auto; min-width: 0; max-width: none; height: 22px; max-height: 22px; font-size: 10.5px; line-height: 20px; white-space: nowrap; overflow: hidden; }
+  #log div { display: inline-block; max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+  #log div:not(:last-child) { display: none; }
   #siege-bar { top: calc(var(--safe-top) + 178px); width: calc(100% - 32px); }
   #banner { top: 30%; }
   #toast { bottom: calc(var(--safe-bottom) + 264px); }
@@ -1054,9 +1065,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .tb-stat.gem { display: flex; }
   #tracker { width: calc(100% - 126px - var(--safe-left) - var(--safe-right)); }
   .tr-detail { font-size: 9px; }
-  .potions { gap: 6px; }
-  .pot { width: 44px; }
-  .auto { width: 48px; }
+  .potions { gap: 5px; }
+  .pot { width: 42px; height: 42px; }
+  .auto { width: 46px; height: 42px; }
+  /* 窄屏四技能横排缩到 46px，与 126px 血条左右错开、不重叠。 */
+  .skills { gap: 5px; }
+  .skill { width: 46px; height: 46px; }
   .vitals { width: 126px; }
 }
 
@@ -1200,7 +1214,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   #log { display: none; }
 }
 @media (max-width: 380px) and (min-height: 600px) and (max-height: 700px) {
-  /* 360×640 的下方撤离线高于底部技能区；药水整行上移，保持 44px 命中区。 */
+  /* 360×640 短竖屏：药水居中行保持 250px 上移，给角色与圈心留白。 */
   .potions { bottom: calc(var(--safe-bottom) + 250px); }
 }
 

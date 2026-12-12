@@ -2037,7 +2037,7 @@
               clsName: m.rivalClsName, tone: prof ? prof.color : (m.rivalWhale ? '#ff6b82' : '#c9a0ff'),
               badge: prof ? `${prof.difficulty.name} · ${Math.round(prof.power)} 战力${m.duel ? ' · 对决中' : ''}` : (m.duel ? '对决中' : '挑战者'),
               active: true
-            });
+            }, cam);
           } else ART.drawMonsterShape(ctx, { x: m.x - cam.x, y: m.y - cam.y, shape: m.st.shape, color: m.st.color, size: m.st.size, face: m.face, t: W.time, hit: m.hit > 0, elite: m.isBoss || m.st.rank === 'elite', eliteColor: m.isBoss ? '#ff4d6a' : '#ffd166' });
           ctx.globalAlpha = 1;
           if (!m.dead) { ART.drawMonsterBar(ctx, m, cam); ART.drawMonsterCast(ctx, m, cam); }
@@ -2055,7 +2055,7 @@
             x: other.x - cam.x, y: other.y - cam.y - 26, name: other.name, level: other.level,
             clsName: other.clsName, tone: other.color || (other.whale ? '#ff9f68' : '#9ff5d4'),
             badge: other.whale ? '首富 · 可挑战' : `${other.clsName || '侠客'} · 可挑战`
-          });
+          }, cam);
         }
         else if (it.kind === 'sum') ART.drawSummon(ctx, Object.assign({}, it.ref, { x: it.ref.x - cam.x, y: it.ref.y - cam.y }), W.time);
         else if (it.kind === 'ai') {

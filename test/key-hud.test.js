@@ -360,7 +360,7 @@ test('静态契约 v5.3.0：全键布局、全局鼠标计数、设置页开关�
   assert.match(read('renderer/companion/companion.js'), /keyHudFullMode: Boolean\(general\.keyHudFullMode\)/);
 });
 
-test('静态契约 v5.7.1：Alt+K 解锁调位置链路已接线', () => {
+test('静态契约 v5.7.2：Alt+K 解锁调位置链路已接线', () => {
   const index = read('main/index.js');
   assert.match(index, /globalShortcut\.register\('Alt\+K'/, '必须注册全局解锁热键');
   assert.match(index, /function setKeyHudLocked\(/, '主进程必须提供锁定切换入口');

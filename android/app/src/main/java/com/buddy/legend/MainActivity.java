@@ -341,9 +341,12 @@ public class MainActivity extends Activity {
         if (hasFocus) applyImmersive();
     }
 
-    /** 沉浸式全屏：隐藏状态栏与导航栏。 */
+    /** 沉浸式全屏：隐藏状态栏与导航栏，并让画面真正铺到屏幕顶部（Android 11+ 需显式关闭 decor 内边距）。 */
     private void applyImmersive() {
+        web.setFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // 关键：只隐藏状态栏不够，decor 仍按状态栏高度留出顶部空洞，黑边就是这么来的。
+            getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
                 controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
