@@ -3,12 +3,12 @@
   "versionName": "2.4.1",
   "apkName": "JinHuoJiYuan-2.4.1-release.apk",
   "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.1-release.apk",
-  "sha256": "9585b98931f3f790e043dc52a08e36d17d36173ffc99cc89e8d4b2ddd871a4e8",
-  "size": 2061649,
+  "sha256": "f70a075a24cab6063a9ca14d8dccd1fbe68af4b6f66e58822d3a569f7ff73157",
+  "size": 2219992,
   "publishedAt": "2026-12-12",
   "notes": [
-    "修复更新无法覆盖安装：2.4.0 曾误用 debug 签名导致老版本无法升级，本版恢复正式签名",
+    "修复更新无法覆盖安装：2.4.0曾误用debug签名导致老版本无法升级，本版恢复正式签名",
     "地图全面升级：分主题地表材质、纵深光影；主城重做为飞檐宫殿与城墙、御道华灯与中央圣坛",
-    "发布流程增加签名硬性校验，杜绝 debug 签名包流出"
+    "发布流程增加签名硬性校验，杜绝debug签名包流出"
   ]
 }
