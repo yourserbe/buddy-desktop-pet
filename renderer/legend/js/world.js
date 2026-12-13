@@ -244,8 +244,8 @@
       }
       if (map.home) {
         W.npcs.push(
-          { id: 'bed', name: '生息床铺', panel: 'housing', color: '#e8e5d8', accent: '#65d9d0', weapon: 'talisman', x: 270, y: 250 },
-          { id: 'rack', name: '装备与神器展示', panel: 'housing', color: '#d6b56d', accent: '#e8e5d8', weapon: 'sword', x: 810, y: 250 }
+          { id: 'bed', name: '生息床铺', panel: 'housing', fixture: 'bed', color: '#e8e5d8', accent: '#65d9d0', weapon: 'talisman', x: 270, y: 250 },
+          { id: 'rack', name: '装备与神器展示', panel: 'housing', fixture: 'rack', color: '#d6b56d', accent: '#e8e5d8', weapon: 'sword', x: 810, y: 250 }
         );
       }
       if (map.siege) {
@@ -2114,7 +2114,9 @@
           ctx.fillText(`${a.name} · 本地协战`, a.x - cam.x, a.y - cam.y - 36);
         } else ART.drawPlayer(ctx, Object.assign({}, it.ref, {
           x: it.ref.x - cam.x, y: it.ref.y - cam.y,
-          fashion: activeSave && activeSave.fashion ? activeSave.fashion.equipped : null
+          fashion: activeSave && activeSave.fashion ? activeSave.fashion.equipped : null,
+          // 住宅/安全区给角色展示舞台：更大、带待机展示光效；战斗地图保持适中不挡视野。
+          showcase: Boolean(W.map && W.map.safe)
         }), W.time);
       }
       // 玩家名字
@@ -2123,12 +2125,15 @@
       if (p && save) {
         ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+        // 战斗立绘 62px 头顶约 p.y-46、安全区展示 92px 头顶约 p.y-76，名牌按场景上移避免压住头像。
         const label = `${save.name} Lv.${save.level}`;
-        ctx.strokeText(label, p.x - cam.x, p.y - cam.y - 34);
+        const headTop = W.map && W.map.safe ? 98 : 52;
+        const ny = p.y - cam.y - headTop;
+        ctx.strokeText(label, p.x - cam.x, ny);
         ctx.fillStyle = '#ffe9a8';
-        ctx.fillText(label, p.x - cam.x, p.y - cam.y - 34);
+        ctx.fillText(label, p.x - cam.x, ny);
       }
       for (const pr of W.projectiles) ART.drawProjectile(ctx, pr, cam);
       for (const e of W.effects) ART.drawEffect(ctx, e, cam);
@@ -2161,10 +2166,10 @@
       const p = W.player;
       if (!p) return;
       ctx.save();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.26)';
       ctx.beginPath();
-      ctx.ellipse(p.x - cam.x, p.y - cam.y + 14, 20, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x - cam.x, p.y - cam.y + 14, 21, 8.5, 0, 0, Math.PI * 2);
       ctx.stroke();
       const t = p.target || p.lock;
       if (t && !t.dead) {

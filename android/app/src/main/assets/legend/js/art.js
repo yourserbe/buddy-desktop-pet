@@ -794,10 +794,31 @@
       ctx.fillStyle = floor;
     } else ctx.fillStyle = '#24342f';
     ctx.fillRect(0, 0, cam.w, cam.h);
-    // 地板木纹 / 瓷砖缝。
-    ctx.strokeStyle = 'rgba(214,181,109,0.09)'; ctx.lineWidth = 1;
-    for (let gx = 100; gx < w - 80; gx += 90) { ctx.beginPath(); ctx.moveTo(gx - cam.x, 70 - cam.y); ctx.lineTo(gx - cam.x, h - 70 - cam.y); ctx.stroke(); }
-    for (let gy = 100; gy < h - 80; gy += 90) { ctx.beginPath(); ctx.moveTo(80 - cam.x, gy - cam.y); ctx.lineTo(w - 80 - cam.x, gy - cam.y); ctx.stroke(); }
+    // 地板木纹 / 瓷砖缝：铺满整个可视区（含竖屏上下超出房间的部分），消除「中间一条」的割裂感。
+    ctx.strokeStyle = 'rgba(214,181,109,0.07)'; ctx.lineWidth = 1;
+    const gx0 = Math.floor(cam.x / 78) * 78;
+    for (let gx = gx0; gx <= cam.x + cam.w + 78; gx += 78) { ctx.beginPath(); ctx.moveTo(gx - cam.x, 0); ctx.lineTo(gx - cam.x, cam.h); ctx.stroke(); }
+    const gy0 = Math.floor(cam.y / 78) * 78;
+    for (let gy = gy0; gy <= cam.y + cam.h + 78; gy += 78) { ctx.beginPath(); ctx.moveTo(0, gy - cam.y); ctx.lineTo(cam.w, gy - cam.y); ctx.stroke(); }
+    // 常驻氛围层：即使没买家具，也有中心光池、地毯纹章与四角暗角，房间不再像空盒子。
+    const roomCx = w / 2 - cam.x, roomCy = h / 2 - cam.y;
+    if (ctx.createRadialGradient) {
+      const pool = ctx.createRadialGradient(roomCx, roomCy, 20, roomCx, roomCy, 420);
+      pool.addColorStop(0, 'rgba(255,214,150,0.10)'); pool.addColorStop(0.6, 'rgba(168,85,247,0.05)'); pool.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pool; ctx.fillRect(0, 0, cam.w, cam.h);
+    }
+    // 中心地毯纹章（常驻，低强度）。
+    ctx.save();
+    ctx.translate(roomCx, roomCy + 40);
+    ctx.strokeStyle = 'rgba(214,181,109,0.16)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(0, 0, 150, 58, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 128, 47, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(168,85,247,0.14)';
+    for (let k = 0; k < 8; k += 1) {
+      const a = k * Math.PI / 4;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 128, Math.sin(a) * 47); ctx.lineTo(Math.cos(a) * 150, Math.sin(a) * 58); ctx.stroke();
+    }
+    ctx.restore();
     // 墙面压边：竖屏镜头下这条线不该变成突兀的「金框」，改为低强度内沿。
     ctx.strokeStyle = 'rgba(214,181,109,0.28)'; ctx.lineWidth = 2; ctx.strokeRect(70 - cam.x, 60 - cam.y, w - 140, h - 120);
     // 墙面：带竖向渐变与底部踢脚线。
@@ -818,6 +839,42 @@
       ctx.fillStyle = 'rgba(101,217,208,0.06)'; ctx.fillRect(380 - cam.x, 300 - cam.y, 330, 160);
       ctx.strokeStyle = '#65d9d0'; ctx.beginPath(); ctx.ellipse(545 - cam.x, 380 - cam.y, 75, 34, 0, 0, Math.PI * 2); ctx.stroke();
     }
+    // 常驻墙面装饰：壁灯 + 挂画 + 顶部吊灯光晕，让空房间有生活气息与暖色焦点。
+    const wallDeco = (wx, wy) => {
+      const x = wx - cam.x, y = wy - cam.y;
+      // 挂画：金框 + 抽象山河。
+      ctx.fillStyle = '#d6b56d'; ctx.fillRect(x - 34, y - 30, 68, 52);
+      ctx.fillStyle = '#101d1a'; ctx.fillRect(x - 30, y - 26, 60, 44);
+      ctx.fillStyle = 'rgba(101,217,208,0.22)';
+      ctx.beginPath(); ctx.moveTo(x - 28, y + 16); ctx.lineTo(x - 8, y - 14); ctx.lineTo(x + 4, y + 4); ctx.lineTo(x + 16, y - 18); ctx.lineTo(x + 28, y + 16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,150,0.3)'; ctx.beginPath(); ctx.arc(x + 16, y - 20, 5, 0, Math.PI * 2); ctx.fill();
+      // 壁灯：灯柱 + 呼吸暖光。
+      const ly = y + 74;
+      ctx.fillStyle = '#8a6d3f'; ctx.fillRect(x - 2, ly - 4, 4, 22);
+      if (ctx.createRadialGradient) {
+        const lg = ctx.createRadialGradient(x, ly - 8, 1, x, ly - 8, 40);
+        lg.addColorStop(0, 'rgba(255,214,150,0.5)'); lg.addColorStop(1, 'rgba(255,214,150,0)');
+        ctx.save(); ctx.globalAlpha = 0.5 + 0.16 * Math.sin(t * 2);
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, ly - 8, 40, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(x, ly - 8, 5, 0, Math.PI * 2); ctx.fill();
+    };
+    wallDeco(200, 150); wallDeco(940, 150);
+    // 顶部吊灯：从画面上方垂下的暖光锥，给房间一个中心光源。
+    const chCx = w / 2 - cam.x;
+    ctx.save();
+    const cone = ctx.createLinearGradient ? ctx.createLinearGradient(chCx, 60 - cam.y, chCx, 360 - cam.y) : null;
+    if (cone && cone.addColorStop) {
+      cone.addColorStop(0, 'rgba(255,214,150,0.13)'); cone.addColorStop(1, 'rgba(255,214,150,0)');
+      ctx.fillStyle = cone;
+      ctx.beginPath(); ctx.moveTo(chCx - 16, 62 - cam.y); ctx.lineTo(chCx + 16, 62 - cam.y);
+      ctx.lineTo(chCx + 150, 360 - cam.y); ctx.lineTo(chCx - 150, 360 - cam.y); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(214,181,109,0.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(chCx, 60 - cam.y); ctx.lineTo(chCx, 118 - cam.y); ctx.stroke();
+    ctx.fillStyle = '#3a2d1c'; ctx.beginPath(); ctx.moveTo(chCx - 20, 130 - cam.y); ctx.lineTo(chCx + 20, 130 - cam.y); ctx.lineTo(chCx + 12, 150 - cam.y); ctx.lineTo(chCx - 12, 150 - cam.y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(chCx, 152 - cam.y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     // 生息床铺：床架、床褥、枕头与持续呼吸的光晕锚点。
     ctx.fillStyle = '#3a2d1c'; ctx.fillRect(184 - cam.x, 174 - cam.y, 162, 100);
     ctx.fillStyle = '#e8e5d8'; ctx.fillRect(190 - cam.x, 180 - cam.y, 150, 88);
@@ -1279,40 +1336,42 @@
     ctx.save();
     ctx.translate(p.x, p.y);
     if (behind) {
-      ctx.globalAlpha = 0.18 + step * 0.035;
-      ctx.fillStyle = radialGrad(ctx, 0, 8, 2, 42 + step * 4, [
+      // 只保留一层贴地薄辉光，不再用大半径填充把角色整个托在光球里。
+      ctx.globalAlpha = 0.10 + step * 0.018;
+      ctx.fillStyle = radialGrad(ctx, 0, 8, 2, 34 + step * 3, [
         [0, color], [1, 'rgba(0,0,0,0)']
       ]);
-      ctx.beginPath(); ctx.ellipse(0, 10, 42 + step * 5, 16 + step * 2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 10, 32 + step * 3, 12 + step, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.2 + step * 0.25;
-      ctx.globalAlpha = 0.34 + step * 0.06;
-      for (let i = 0; i < 3; i += 1) {
-        const a = t * (0.5 + i * 0.25) + i * Math.PI * 2 / 3;
-        ctx.beginPath();
-        ctx.ellipse(0, 11, 28 + step * 4 + i * 4, 10 + step + i, 0, a, a + 0.85);
-        ctx.stroke();
-      }
-      // 上升灵纹：高阶越多越密。
-      for (let i = 0; i < 4 + step; i += 1) {
-        const a = t * 1.4 + i * Math.PI * 2 / (4 + step);
-        const rx = Math.cos(a) * (20 + step * 3);
-        const rise = ((t * 26 + i * 17) % 54);
-        softGlow(ctx, rx, 12 - rise, 1.6 + step * 0.25, color, 0.5);
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.2 + step * 0.03;
+      // 旋转弧从 3 条减到 1 条：只做动态点缀，不环绕成一圈。
+      const a = t * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 11, 26 + step * 3, 9 + step, 0, a, a + 0.8);
+      ctx.stroke();
+      // 上升灵纹最多 2 点，克制留白。
+      const motes = Math.min(2, Math.ceil(step / 2));
+      for (let i = 0; i < motes; i += 1) {
+        const ma = t * 1.4 + i * Math.PI;
+        const rx = Math.cos(ma) * (18 + step * 2);
+        const rise = ((t * 26 + i * 27) % 48);
+        softGlow(ctx, rx, 12 - rise, 1.4, color, 0.28);
       }
     } else {
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.4 + step * 0.07;
-      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.28 + step * 0.04;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(0, -18, 13 + step, -0.2 + t * 0.8, 1.4 + t * 0.8);
+      ctx.arc(0, -22, 12 + step, -0.2 + t * 0.8, 1.2 + t * 0.8);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(0, -18, 13 + step, Math.PI - 0.2 + t * 0.8, Math.PI + 1.4 + t * 0.8);
+      ctx.arc(0, -22, 12 + step, Math.PI - 0.2 + t * 0.8, Math.PI + 1.2 + t * 0.8);
       ctx.stroke();
       ctx.fillStyle = color;
+      ctx.globalAlpha = 0.55;
       for (const dir of [-1, 1]) {
-        starShape(ctx, dir * (12 + step), -26 + Math.sin(t * 3 + dir) * 2, 4, 2.2 + step * 0.3, 0.8, t);
+        starShape(ctx, dir * (11 + step), -31 + Math.sin(t * 3 + dir) * 2, 3.4, 1.8 + step * 0.2, 0.8, t);
         ctx.fill();
       }
     }
@@ -1640,39 +1699,73 @@
   function drawPlayer(ctx, p, t) {
     const cls = LG.DATA.CLASSES[p.cls];
     const rank = Math.max(1, Math.min(10, p.rank || 1));
+    // 破界光环收敛为「衬托」而非「主角」：只留一层极淡的脚下辉光，不再堆满旋转弧与灵纹点。
     drawAscendAura(ctx, p, t, rank, true);
     ctx.save();
     ctx.strokeStyle = cls.accent;
-    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 3);
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 3);
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 16, 20, 8, 0, 0, Math.PI * 2);
     ctx.stroke();
-    // 细弧随阶位增加，不改变碰撞或 Canvas 布局；六阶以上另有破界光环。
-    ctx.globalAlpha = 0.5;
-    for (let i = 1; i < rank; i += 1) {
+    // 细弧最多 2 条点缀即可；10 阶堆 9 条会糊成一圈，反而看不清角色本体。
+    ctx.globalAlpha = 0.3;
+    const arcCount = Math.min(2, Math.floor(rank / 4));
+    for (let i = 1; i <= arcCount; i += 1) {
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 16, 20 + i * 2.5, 8 + i, 0, i * 0.7, i * 0.7 + 0.55);
+      ctx.ellipse(p.x, p.y + 16, 22 + i * 4, 9 + i * 1.5, 0, i * 0.7, i * 0.7 + 0.5);
       ctx.stroke();
     }
     ctx.restore();
-    // 世界小人物必须用预降采样的紧凑立绘（96x168）：把 480x840 大立绘直接缩到 46px
+    // 世界小人物必须用预降采样的紧凑立绘（96x168）：把 480x840 大立绘直接缩到几十 px
     // 会把铠甲与五官挤成一团糊块。穿了时装就换成同套系的紧凑形象。
+    // 战斗地图 62px 不挡视野；住宅/安全区放大到 92px 并加展示舞台，让玩家看清自己穿了什么。
+    const showcase = Boolean(p.showcase);
+    const figH = showcase ? 92 : 62;
     const S = root.LG.sprites;
-    const sprite = (S && S.fashionMini ? S.fashionMini(p.cls, p.fashion) : null)
+    // 安全区优先用 192x336 展示立绘（放大不糊），战斗地图用 96x168 紧凑立绘。
+    const sprite = (showcase && S && S.fashionShow ? S.fashionShow(p.cls, p.fashion) : null)
+      || (showcase && S && S.classShow ? S.classShow(p.cls) : null)
+      || (S && S.fashionMini ? S.fashionMini(p.cls, p.fashion) : null)
       || (S ? S.classMini(p.cls) : null);
-    const drewSprite = drawSpriteFigure(ctx, sprite, p.x, p.y + 16, 46, {
+    if (sprite && !p.dead) {
+      ctx.save();
+      // 背光只铺在角色脚下到腰部的身后区域，避免半透明色罩在脸上造成「发灰」。
+      const haloR = showcase ? 46 : 34;
+      const halo = radialGrad(ctx, p.x, p.y + (showcase ? -6 : 6), 2, haloR, [
+        [0, 'rgba(214,181,109,0.22)'], [0.55, 'rgba(168,85,247,0.10)'], [1, 'rgba(0,0,0,0)']
+      ]);
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + (showcase ? 2 : 10), showcase ? 40 : 26, showcase ? 30 : 22, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // 安全区展示舞台：脚下缓慢旋转的双层符文环，衬托角色而非盖过角色。
+      if (showcase) {
+        ctx.save();
+        ctx.translate(p.x, p.y + 18);
+        ctx.rotate(t * 0.25);
+        ctx.strokeStyle = 'rgba(214,181,109,0.4)'; ctx.lineWidth = 1.2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath(); ctx.ellipse(0, 0, 34, 13, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.rotate(-t * 0.5);
+        ctx.strokeStyle = 'rgba(168,85,247,0.34)'; ctx.setLineDash([4, 10]);
+        ctx.beginPath(); ctx.ellipse(0, 0, 27, 10, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 待机时轻微呼吸浮动（安全区更明显），让角色看起来是「活的展示」而非贴图。
+    const bob = p.dead ? 0 : Math.sin(t * 2.2) * (showcase ? 2.6 : 1.2);
+    const drewSprite = drawSpriteFigure(ctx, sprite, p.x, p.y + 16 + bob, figH, {
       face: p.face, alpha: p.dead ? 0.45 : 1
     });
-    // 「装备穿在身上」：手持武器的品质色染一圈脚下光环，换装备立刻有反馈。
+    // 「装备穿在身上」：手持武器的品质色染一圈脚下光环，换装备立刻有反馈（低透明，不喧宾夺主）。
     const wpn = p.equip && p.equip.weapon;
     const q = wpn && LG.DATA && LG.DATA.QUALITIES ? LG.DATA.QUALITIES[wpn.quality] : null;
     if (q) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
-      ctx.strokeStyle = q.color; ctx.lineWidth = 1.4;
-      ctx.shadowColor = q.color; ctx.shadowBlur = 6;
-      ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 23, 9, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.32;
+      ctx.strokeStyle = q.color; ctx.lineWidth = 1.2;
+      ctx.shadowColor = q.color; ctx.shadowBlur = 4;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 24, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
     if (!drewSprite) {
@@ -1683,14 +1776,14 @@
       });
     }
     drawAscendAura(ctx, p, t, rank, false);
-    // 增益光环
+    // 增益光环：极淡的一圈，避免与脚下多重圈叠加成「法阵」。
     if (p.buffs && p.buffs.length) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.24;
       ctx.strokeStyle = p.buffs[0].color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(p.x, p.y - 4, 24 + Math.sin(t * 6) * 2, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y - 4, 26 + Math.sin(t * 6) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -2457,16 +2550,49 @@
   function drawNpc(ctx, n, cam, t) {
     const x = n.x - cam.x;
     const y = n.y - cam.y;
-    const sprite = root.LG.sprites ? root.LG.sprites.npcSprite(n.name) : null;
-    if (!drawSpriteFigure(ctx, sprite, x, y + 16, 42, { alpha: 1 })) {
-      drawHumanoid(ctx, { x, y, color: n.color, accent: n.accent, weapon: n.weapon, walk: 0, swing: 0 });
+    if (n.fixture) {
+      // 住宅功能点画成立体设施 + 悬浮符文标记，不再用程序化 Q 版小人出戏。
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2 + n.x);
+      if (ctx.createRadialGradient) {
+        const g = ctx.createRadialGradient(x, y - 4, 2, x, y - 4, 34);
+        g.addColorStop(0, n.fixture === 'bed' ? 'rgba(101,217,208,0.3)' : 'rgba(214,181,109,0.32)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save(); ctx.globalAlpha = 0.5 + pulse * 0.3; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y - 4, 34, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(x, y - 30 - pulse * 3);
+      ctx.strokeStyle = n.fixture === 'bed' ? '#65d9d0' : '#d6b56d';
+      ctx.lineWidth = 2; ctx.fillStyle = 'rgba(10,18,20,0.82)';
+      ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.rotate(t * 0.4 * (n.fixture === 'bed' ? -1 : 1));
+      ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.arc(0, 0, 19, 0.4, 2.4); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 19, 3.5, 5.6); ctx.stroke();
+      ctx.restore();
+      // 设施符号：床=卧榻纹，展台=剑与宝石。
+      ctx.save(); ctx.translate(x, y - 30 - pulse * 3);
+      ctx.strokeStyle = '#ffe9a8'; ctx.fillStyle = '#ffe9a8'; ctx.lineWidth = 1.8;
+      if (n.fixture === 'bed') {
+        ctx.fillRect(-8, 2, 16, 3); ctx.fillRect(-8, -6, 16, 3);
+        ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(-8, 5); ctx.moveTo(-4, -6); ctx.lineTo(-4, -2); ctx.moveTo(4, -6); ctx.lineTo(4, -2); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(2, -2); ctx.lineTo(0, 7); ctx.lineTo(-2, -2); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-6, 3); ctx.lineTo(6, 3); ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      const sprite = root.LG.sprites ? root.LG.sprites.npcSprite(n.name) : null;
+      if (!drawSpriteFigure(ctx, sprite, x, y + 16, 42, { alpha: 1 })) {
+        drawHumanoid(ctx, { x, y, color: n.color, accent: n.accent, weapon: n.weapon, walk: 0, swing: 0 });
+      }
     }
     ctx.font = '11px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe9a8';
     const measured = ctx.measureText ? ctx.measureText(n.name) : null;
     const half = (measured && typeof measured.width === 'number' ? measured.width : n.name.length * 6) / 2;
-    ctx.fillText(n.name, labelX(x, half, cam), y - 34 - Math.sin(t * 2 + n.x) * 1.5);
+    ctx.fillText(n.name, labelX(x, half, cam), y - (n.fixture ? 60 : 34) - Math.sin(t * 2 + n.x) * 1.5);
   }
 
   /* ───────────────────────── 特效 ───────────────────────── */

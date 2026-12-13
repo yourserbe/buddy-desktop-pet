@@ -79,6 +79,16 @@
     taoist: { dark: 'minis/taoist-dark.png', star: 'minis/taoist-star.png', demon: 'minis/taoist-demon.png', echo: 'minis/taoist-echo.png' },
     talisman: { dark: 'minis/talisman-dark.png', star: 'minis/talisman-star.png', demon: 'minis/talisman-demon.png', echo: 'minis/talisman-echo.png' }
   });
+  // 安全区展示专用：192x336 中等分辨率，放大到 ~92px 仍清晰，战斗地图仍用 96x168 的 minis。
+  const CLASS_SHOW = Object.freeze({
+    warrior: 'showcase/warrior.png', mage: 'showcase/mage.png', taoist: 'showcase/taoist.png', talisman: 'showcase/talisman.png'
+  });
+  const FASHION_SHOW = Object.freeze({
+    warrior: { dark: 'showcase/warrior-dark.png', star: 'showcase/warrior-star.png', demon: 'showcase/warrior-demon.png', echo: 'showcase/warrior-echo.png' },
+    mage: { dark: 'showcase/mage-dark.png', star: 'showcase/mage-star.png', demon: 'showcase/mage-demon.png', echo: 'showcase/mage-echo.png' },
+    taoist: { dark: 'showcase/taoist-dark.png', star: 'showcase/taoist-star.png', demon: 'showcase/taoist-demon.png', echo: 'showcase/taoist-echo.png' },
+    talisman: { dark: 'showcase/talisman-dark.png', star: 'showcase/talisman-star.png', demon: 'showcase/talisman-demon.png', echo: 'showcase/talisman-echo.png' }
+  });
 
   const cache = Object.create(null);
   let loaded = false;
@@ -107,6 +117,9 @@
     // 世界小角色紧凑立绘
     Object.keys(CLASS_MINI).forEach((k) => register('mini:' + k, CLASS_MINI[k]));
     Object.keys(FASHION_MINI).forEach((cls) => FASHION_SETS.forEach((set) => register('minifashion:' + cls + ':' + set, FASHION_MINI[cls][set])));
+    // 安全区展示立绘（更高分辨率）
+    Object.keys(CLASS_SHOW).forEach((k) => register('show:' + k, CLASS_SHOW[k]));
+    Object.keys(FASHION_SHOW).forEach((cls) => FASHION_SETS.forEach((set) => register('showfashion:' + cls + ':' + set, FASHION_SHOW[cls][set])));
     // 技能图标
     SKILL_IDS.forEach((id) => register('skill:' + id, 'skills/icons/' + id + '.png'));
   }
@@ -171,6 +184,12 @@
     const set = fashionSet(equipped);
     return set && FASHION_MINI[cls] ? get('minifashion:' + cls + ':' + set) : null;
   }
+  /** 安全区展示用高分辨率立绘（已加载的 img）；套装优先，未穿回退职业。 */
+  function classShow(cls) { return get('show:' + cls); }
+  function fashionShow(cls, equipped) {
+    const set = fashionSet(equipped);
+    return set && FASHION_SHOW[cls] ? get('showfashion:' + cls + ':' + set) : null;
+  }
   /** 供 <img> 标签直接引用的路径（无需预加载），缺失返回空串。 */
   function classPath(cls) { return CLASS_PORTRAIT[cls] ? BASE + CLASS_PORTRAIT[cls] : ''; }
   function skillPath(id) { return SKILL_IDS.indexOf(id) >= 0 ? BASE + 'skills/icons/' + id + '.png' : ''; }
@@ -178,7 +197,7 @@
   root.LG = root.LG || {};
   root.LG.sprites = Object.freeze({
     preload, get, ready, classPortrait, skillIcon, monsterSprite, npcSprite, summonSprite,
-    classPath, skillPath, fashionSet, fashionPortrait, fashionPath, classMini, fashionMini,
+    classPath, skillPath, fashionSet, fashionPortrait, fashionPath, classMini, fashionMini, classShow, fashionShow,
     CLASS_PORTRAIT, MONSTER_SPRITE, BOSS_SPRITE, NPC_SPRITE, SUMMON_SPRITE, SKILL_IDS,
     FASHION_SETS, FASHION_PORTRAIT, FASHION_SET_OF, CLASS_MINI, FASHION_MINI,
     BASE

@@ -1,16 +1,14 @@
 {
-  "versionCode": 24,
-  "versionName": "2.4.6",
-  "apkName": "JinHuoJiYuan-2.4.6-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.6-release.apk",
-  "sha256": "e7459e699315a780020cc8764a5a81042205b238a0a348c454bfb046e5502c17",
-  "size": 20006338,
+  "versionCode": 25,
+  "versionName": "2.4.7",
+  "apkName": "JinHuoJiYuan-2.4.7-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.7-release.apk",
+  "sha256": "6b97671f9f9bea0e1e83dd6b1804fcdde704212e050d15aabea90f48819c9bec",
+  "size": 23668595,
   "publishedAt": "2026-12-13",
   "notes": [
-    "补齐第四套「回声」时装：4职业×4套共16张写实套装形象",
-    "修复装备栏：装备名完整两行不截断，圆形品质辉光+各部位独立图标，名牌显示当前武器与套装",
-    "修复世界角色被大立绘缩成糊块：改用预降采样紧凑立绘，换装同步生效",
-    "衣橱按套系折叠、购买按钮直显还差多少钻、钻石获取途径引导",
-    "住宅竖屏铺满地板消除半屏黑与金框，空展位补线稿，小地图加网格与标题"
+    "世界角色呈现重做：收敛法阵光环，安全区角色放大到高分辨率立绘并加展示舞台，玩家能看清自己的时装",
+    "住宅场景精致化：吊灯光锥、中心地毯纹章、壁灯挂画、设施悬浮符文，不再是空盒子",
+    "立绘重裁去透明留白，角色占满画面，五官铠甲光刃清晰"
   ]
 }
