@@ -1167,8 +1167,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .panel-actions { justify-content: stretch; }
   .panel-actions .btn, .panel-actions .primary { flex: 1 1 100%; min-width: 0; }
   .order-summary { position: static; }
-  .server-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .server-slot .btn { min-height: 44px; }
+  /* 竖屏把 3 区服 × 4 槽压成 4 列紧凑网格，一屏能看全，不再滚四屏选区服。 */
+  .server-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .server-slot { padding: 5px; gap: 3px; }
+  .server-slot small { display: none; }
+  .server-slot .btn { min-height: 38px; font-size: 10px; padding: 4px 2px; }
+  .server-row h3 { font-size: 11px; margin: 6px 0 3px; }
   .studio-boot h1 { font-size: 21px; letter-spacing: 4px; }
 }
 @media (max-height: 480px) and (max-width: 1000px) {
@@ -1225,6 +1229,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .decor-card .tag.ok { color: #7ce6a6; }
 .gold-text { color: var(--gold); }
 .fashion-icon { color: inherit; }
+/* 衣橱按套系折叠 + 图鉴可收起，避免手机端要滚四屏才看到可购买的时装。 */
+.fashion-group, .fashion-sets { margin: 8px 0; border: 1px solid var(--line); border-radius: 9px; background: rgba(10,14,13,0.5); }
+.fashion-group > summary, .fashion-sets > summary {
+  cursor: pointer; padding: 9px 12px; font-weight: 700; font-size: 12px; color: var(--ember-2);
+  list-style: none; display: flex; align-items: center; gap: 8px;
+}
+.fashion-group > summary::-webkit-details-marker, .fashion-sets > summary::-webkit-details-marker { display: none; }
+.fashion-group > summary::before, .fashion-sets > summary::before {
+  content: '▸'; color: var(--muted); font-size: 11px; transition: transform 0.15s ease;
+}
+.fashion-group[open] > summary::before, .fashion-sets[open] > summary::before { transform: rotate(90deg); }
+.fg-list { padding: 0 8px 8px; }
+.diamond-hint { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 8px; }
+/* 手机端小地图加个标题，避免看起来像只有两个点的空卡片。 */
+@media (max-width: 820px) {
+  #minimap-wrap::before { content: '地图'; display: block; font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-bottom: 3px; }
+}
 
 /* ── 装备 / 神器「图片样式」图标 ── */
 .gear-icon { width: 40px; height: 40px; display: block; }
@@ -1246,7 +1267,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .lr-col { display: flex; flex-direction: column; gap: 6px; }
 .paper-slot {
-  position: relative; min-height: 58px; padding: 4px 3px; cursor: pointer;
+  position: relative; min-height: 68px; padding: 4px 3px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
   background: linear-gradient(160deg, rgba(30,22,26,0.92), rgba(12,9,12,0.92));
@@ -1256,7 +1277,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .paper-slot.filled { background: linear-gradient(160deg, rgba(52,36,32,0.95), rgba(16,11,14,0.95)); }
 .ps-icon { line-height: 0; }
 .ps-icon .gear-icon { width: 34px; height: 34px; }
-.ps-name { max-width: 100%; font-size: 9px; color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-icon .gear-icon.is-equipped { width: 38px; height: 38px; filter: drop-shadow(0 0 6px rgba(255,205,130,0.35)); }
+/* 装备名允许两行，避免「结实的赤霄…」这类截断看不出穿了什么。 */
+.ps-name {
+  max-width: 100%; font-size: 9px; line-height: 1.25; color: var(--muted); text-align: center;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; word-break: break-all;
+}
 .paper-slot.filled .ps-name { color: var(--gold); }
 .ps-enh { position: absolute; top: 2px; right: 4px; font-size: 10px; font-weight: 700; color: #ffd166; text-shadow: 0 0 4px rgba(255,180,60,0.8); }
 .lr-stage { position: relative; min-height: 302px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; isolation: isolate; }
@@ -1270,6 +1297,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .lr-nameplate { position: relative; z-index: 4; text-align: center; margin-top: 2px; padding: 5px 10px; border-top: 1px solid var(--line-2); background: rgba(8,12,12,0.72); }
 .lr-nameplate b { display: block; color: var(--ember-2); font-size: 14px; letter-spacing: 1px; }
 .lr-nameplate span { font-size: 10px; color: var(--muted); }
+.lr-nameplate .lr-wearing { display: block; margin-top: 3px; color: var(--gold); font-size: 9.5px; letter-spacing: 0.3px; }
 .lr-actions { display: flex; gap: 8px; margin-top: 10px; }
 .lr-actions .btn { flex: 1; }
 
@@ -1293,9 +1321,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 @media (max-width: 820px) {
   .legend-role { grid-template-columns: 1fr; }
-  .lr-doll-grid { grid-template-columns: 64px minmax(0, 1fr) 64px; padding: 8px; }
+  .lr-doll-grid { grid-template-columns: 68px minmax(0, 1fr) 68px; padding: 8px; gap: 6px; }
   .ps-icon .gear-icon { width: 28px; height: 28px; }
-  .paper-slot { min-height: 52px; }
+  .ps-icon .gear-icon.is-equipped { width: 32px; height: 32px; }
+  .paper-slot { min-height: 62px; }
+  .ps-name { font-size: 8.5px; }
   #role-portrait { max-width: 210px; }
   .lr-stage { min-height: 266px; }
 }

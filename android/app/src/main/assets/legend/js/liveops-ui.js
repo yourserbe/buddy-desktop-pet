@@ -160,19 +160,28 @@
         return key ? tones[key] : '#ffd166';
       };
       const sets = LO.fashionSetStatus(s).map((set) => `<div class="list-item${set.active ? ' on' : ''}"><div class="li-icon">${art('medal', setColor(set.name), { active: set.active })}</div><div class="li-main"><div class="li-name">${esc(set.name)} <span class="tag ${set.active ? 'ok' : ''}">${set.count}/${set.need}${set.active ? ' · 已激活' : ''}</span></div><div class="li-desc">${esc(set.desc)}<br>加成：${esc(Object.entries(set.bonus).map(([k, v]) => `${FASHION_LABELS[k] || k} +${v}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · '))}</div></div></div>`).join('');
-      const cards = LIVE.FASHIONS.map((f) => {
+      const cardOf = (f) => {
         const has = Boolean(owned[f.id]);
         const on = equipped[f.slot] === f.id;
         const stats = Object.keys(f.stats || {}).map((k) => `${FASHION_LABELS[k] || k} +${f.stats[k]}${FASHION_PERCENT.has(k) ? '%' : ''}`).join(' · ');
         const act = has ? 'live-fashion-toggle' : 'live-fashion-buy';
-        const label = has ? (on ? '卸下' : '穿上') : `${L.fmt(f.price)} 钻石购买`;
+        const afford = (s.diamonds || 0) >= f.price;
+        const label = has ? (on ? '卸下' : '穿上')
+          : (afford ? `${L.fmt(f.price)} 钻石购买` : `还差 ${L.fmt(f.price - (s.diamonds || 0))} 钻`);
         return `<div class="list-item${on ? ' on' : ''}"><div class="li-icon fashion-icon" data-bg="${f.color}" data-color="${f.accent}">✦</div>
           <div class="li-main"><div class="li-name">${esc(f.name)} <span class="tag">${slotNames[f.slot] || f.slot}</span>${on ? '<span class="tag ok">已穿戴</span>' : has ? '<span class="tag">已拥有</span>' : ''}</div>
           <div class="li-desc">${esc(f.desc)}<br><b class="gold-text">${esc(stats)}</b></div></div>
-          <button class="btn small${has ? '' : ' primary'}" data-act="${act}" data-arg="${f.id}">${label}</button></div>`;
+          <button class="btn small${has || !afford ? '' : ' primary'}" data-act="${act}" data-arg="${f.id}">${label}</button></div>`;
+      };
+      // 按套系折叠：默认只展开第一套，衣橱不再需要滚四屏才能看到能买的东西。
+      const groups = Object.keys(LIVE.FASHION_SETS || {}).map((setId, i) => {
+        const pieces = LIVE.FASHIONS.filter((f) => f.set === setId);
+        const got = pieces.filter((f) => owned[f.id]).length;
+        const meta = LIVE.FASHION_SETS[setId];
+        return `<details class="fashion-group"${i === 0 ? ' open' : ''}><summary>${esc(meta.name)} <span class="tag">${got}/${pieces.length} 件</span></summary><div class="fg-list">${pieces.map(cardOf).join('')}</div></details>`;
       }).join('');
-      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回。同时穿上任意三件会解锁彩蛋，同系列三件还有额外套装属性。</p></div>
-        <div class="wheel-stage"><b>${L.fmt(s.diamonds)}</b><span>当前钻石</span><small>已收集 ${Object.keys(owned).length}/${LIVE.FASHIONS.length} 件</small></div></div><h3 class="sec-title">三件套图鉴</h3>${sets}${cards}`;
+      return `${assets()}<div class="relic-stage"><div><p class="eyebrow">DIAMOND ATELIER</p><h3>时装衣橱</h3><p>用钻石兑换限定外观。购买后立即穿戴，角色形象与面板属性同步改变；可随时卸下或换回。同时穿上任意三件会解锁彩蛋，同系列三件还有额外套装属性。</p><p class="muted diamond-hint">钻石不够？可通过每日任务、七日盲盒、主线章节奖励、境界里程碑与充值礼包获取；按钮上会直接显示还差多少钻。</p></div>
+        <div class="wheel-stage"><b>${L.fmt(s.diamonds)}</b><span>当前钻石</span><small>已收集 ${Object.keys(owned).length}/${LIVE.FASHIONS.length} 件</small></div></div><details class="fashion-sets"><summary>三件套图鉴</summary>${sets}</details><h3 class="sec-title">套装外观</h3>${groups}`;
     }
     function panelChat() {
       const s = save();

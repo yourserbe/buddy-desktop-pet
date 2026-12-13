@@ -100,6 +100,22 @@
     const gem = opts.gem === false ? ''
       : `<circle cx="30.5" cy="9.5" r="2.7" fill="${bright}" stroke="${deep}" stroke-width="0.7"/>`
         + `<path d="M29.5 9.5h2M30.5 8.5v2" stroke="#fff" stroke-width="0.6" opacity="0.85"/>`;
+    // 已穿戴装备：圆形品质辉光 + 实心部位造型，和空槽的暗色方牌明显拉开层次，
+    // 十个部位各有自己的轮廓，不再是清一色小牌子。
+    if (opts.equipped) {
+      return `<svg class="gear-icon is-equipped" viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bright}"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${deep}"/></linearGradient>
+          <radialGradient id="${id}g" cx="0.5" cy="0.42" r="0.7"><stop offset="0" stop-color="${c}" stop-opacity="0.45"/><stop offset="1" stop-color="${deep}" stop-opacity="0.05"/></radialGradient>
+        </defs>
+        <circle cx="20" cy="20" r="18" fill="url(#${id}g)"/>
+        <circle cx="20" cy="20" r="17" fill="none" stroke="url(#${id}f)" stroke-width="1.5"/>
+        <circle cx="20" cy="20" r="14.5" fill="none" stroke="${bright}" stroke-width="0.5" opacity="0.5"/>
+        <g transform="translate(7 7) scale(1.08)" fill="url(#${id}f)" fill-opacity="0.3" stroke="url(#${id}f)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>
+        <path d="M10 9l7-2" stroke="#fff" stroke-width="1" opacity="0.4"/>
+        ${gem}
+      </svg>`;
+    }
     return `<svg class="gear-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bright}"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${deep}"/></linearGradient>

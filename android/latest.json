@@ -1,15 +1,16 @@
 {
-  "versionCode": 23,
-  "versionName": "2.4.5",
-  "apkName": "JinHuoJiYuan-2.4.5-release.apk",
-  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.5-release.apk",
-  "sha256": "aa2edbdc1290451d9d712f49c830edd29c1f03a46b9d7b2f625fb043c4b77fb6",
-  "size": 17377056,
+  "versionCode": 24,
+  "versionName": "2.4.6",
+  "apkName": "JinHuoJiYuan-2.4.6-release.apk",
+  "apkUrl": "https://github.com/yourserbe/buddy-desktop-pet/releases/download/android-latest/JinHuoJiYuan-2.4.6-release.apk",
+  "sha256": "e7459e699315a780020cc8764a5a81042205b238a0a348c454bfb046e5502c17",
+  "size": 20006338,
   "publishedAt": "2026-12-13",
   "notes": [
-    "时装系统重做：4职业×3套写实套装形象，穿上立刻换装，面板与世界场景同步可见",
-    "修复买时装后角色外观毫无变化的问题",
-    "角色立绘提亮放大，人物五官与铠甲细节更清楚",
-    "时装衣橱内联样式改走CSSOM，修复加成文字与卡片配色不生效"
+    "补齐第四套「回声」时装：4职业×4套共16张写实套装形象",
+    "修复装备栏：装备名完整两行不截断，圆形品质辉光+各部位独立图标，名牌显示当前武器与套装",
+    "修复世界角色被大立绘缩成糊块：改用预降采样紧凑立绘，换装同步生效",
+    "衣橱按套系折叠、购买按钮直显还差多少钻、钻石获取途径引导",
+    "住宅竖屏铺满地板消除半屏黑与金框，空展位补线稿，小地图加网格与标题"
   ]
 }

@@ -15,7 +15,7 @@
     lava: { ground: '#341c17', patch: '#45241d', deco: '#7a2e1e', deco2: '#ff6a3c', obstacle: 'rock', fog: 'rgba(120,30,10,0.28)' },
     snow: { ground: '#364457', patch: '#44546b', deco: '#cfdcec', deco2: '#eef5ff', obstacle: 'pine', fog: 'rgba(200,225,255,0.18)' },
     abyss: { ground: '#2a2340', patch: '#373055', deco: '#5a4790', deco2: '#a77cf5', obstacle: 'spire', fog: 'rgba(70,30,120,0.2)' },
-    town: { ground: '#16211f', patch: '#22302c', deco: '#3a4e47', deco2: '#d6b56d', obstacle: 'none', fog: 'rgba(7,18,17,0.1)' },
+    town: { ground: '#1c2b27', patch: '#2b3d36', deco: '#466055', deco2: '#d6b56d', obstacle: 'none', fog: 'rgba(7,18,17,0.08)' },
     citadel: { ground: '#382e24', patch: '#463a2c', deco: '#5e4d38', deco2: '#d6b56d', obstacle: 'wall', fog: 'rgba(90,60,20,0.18)' },
     // —— 轮回十图：二转至十转主题，障碍形状复用已有绘制分支，保证双端渲染零新增依赖 ——
     ember: { ground: '#331610', patch: '#492016', deco: '#7a3520', deco2: '#ff8a4c', obstacle: 'rock', fog: 'rgba(150,50,20,0.3)' },
@@ -787,19 +787,19 @@
     const LIVE = root.LG && root.LG.LIVE;
     const decorById = (did) => LIVE && LIVE.HOME_DECOR ? LIVE.HOME_DECOR.find((d) => d.id === did) : null;
     ctx.save();
-    // 外框：深色墙体压边，内部用渐变木地板 + 镜面高光。
-    ctx.fillStyle = '#0a1211'; ctx.fillRect(0, 0, cam.w, cam.h);
-    const floor = ctx.createLinearGradient ? ctx.createLinearGradient(70 - cam.x, 60 - cam.y, w - 70 - cam.x, h - 60 - cam.y) : null;
+    // 地板铺满整个可视区：竖屏下镜头比房间宽时，不会出现「半屏纯黑 + 金框裁切」。
+    const floor = ctx.createLinearGradient ? ctx.createLinearGradient(0, 0, cam.w, cam.h) : null;
     if (floor && floor.addColorStop) {
-      floor.addColorStop(0, '#1c2e28'); floor.addColorStop(0.5, '#24382f'); floor.addColorStop(1, '#14231e');
+      floor.addColorStop(0, '#1b2d28'); floor.addColorStop(0.5, '#243a31'); floor.addColorStop(1, '#172722');
       ctx.fillStyle = floor;
     } else ctx.fillStyle = '#24342f';
-    ctx.fillRect(70 - cam.x, 60 - cam.y, w - 140, h - 120);
+    ctx.fillRect(0, 0, cam.w, cam.h);
     // 地板木纹 / 瓷砖缝。
     ctx.strokeStyle = 'rgba(214,181,109,0.09)'; ctx.lineWidth = 1;
     for (let gx = 100; gx < w - 80; gx += 90) { ctx.beginPath(); ctx.moveTo(gx - cam.x, 70 - cam.y); ctx.lineTo(gx - cam.x, h - 70 - cam.y); ctx.stroke(); }
     for (let gy = 100; gy < h - 80; gy += 90) { ctx.beginPath(); ctx.moveTo(80 - cam.x, gy - cam.y); ctx.lineTo(w - 80 - cam.x, gy - cam.y); ctx.stroke(); }
-    ctx.strokeStyle = '#d6b56d'; ctx.lineWidth = 3; ctx.strokeRect(70 - cam.x, 60 - cam.y, w - 140, h - 120);
+    // 墙面压边：竖屏镜头下这条线不该变成突兀的「金框」，改为低强度内沿。
+    ctx.strokeStyle = 'rgba(214,181,109,0.28)'; ctx.lineWidth = 2; ctx.strokeRect(70 - cam.x, 60 - cam.y, w - 140, h - 120);
     // 墙面：带竖向渐变与底部踢脚线。
     const wall = (x, y, rw, rh) => {
       const g = ctx.createLinearGradient ? ctx.createLinearGradient(x - cam.x, y - cam.y, x - cam.x, y + rh - cam.y) : null;
@@ -829,15 +829,41 @@
     // 装备架 / 神器展台。
     const racks = state.racks && state.racks[id] || {}; const displays = state.displays && state.displays[id] || {};
     const count = id === 'apartment' ? 2 : id === 'mansion' ? 4 : 8; const dc = id === 'apartment' ? 1 : id === 'mansion' ? 3 : 6;
+    // 空展位也画出线稿轮廓，玩家一眼知道这是「可摆放的展位」，而不是没加载出来的黑框。
+    const slotIcon = (sx, sy, sw, sh, kind, active) => {
+      const cx = sx + sw / 2;
+      ctx.save();
+      ctx.strokeStyle = active ? (kind === 'rack' ? '#e8e5d8' : '#b9e2ff') : 'rgba(214,181,109,0.38)';
+      ctx.lineWidth = active ? 2 : 1.2;
+      if (kind === 'rack') {
+        ctx.beginPath();
+        ctx.moveTo(cx, sy + 8); ctx.lineTo(cx + 5, sy + 15); ctx.lineTo(cx + 5, sy + sh - 18);
+        ctx.lineTo(cx - 5, sy + sh - 18); ctx.lineTo(cx - 5, sy + 15); ctx.closePath();
+        ctx.moveTo(cx - 9, sy + sh - 22); ctx.lineTo(cx + 9, sy + sh - 22);
+        ctx.moveTo(cx, sy + sh - 18); ctx.lineTo(cx, sy + sh - 6);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx, sy + 9); ctx.lineTo(sx + sw - 8, sy + sh / 2);
+        ctx.lineTo(cx, sy + sh - 9); ctx.lineTo(sx + 8, sy + sh / 2); ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
     for (let i = 0; i < count; i += 1) {
       const x = 690 + (i % 4) * 62; const y = 170 + Math.floor(i / 4) * 86;
-      ctx.fillStyle = '#17211e'; ctx.fillRect(x - cam.x, y - cam.y, 44, 58); ctx.strokeStyle = racks[i] ? '#d6b56d' : '#41534d'; ctx.strokeRect(x - cam.x, y - cam.y, 44, 58);
-      if (racks[i]) { ctx.strokeStyle = '#e8e5d8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 22 - cam.x, y + 10 - cam.y); ctx.lineTo(x + 22 - cam.x, y + 45 - cam.y); ctx.stroke(); }
+      const sx = x - cam.x; const sy = y - cam.y;
+      ctx.fillStyle = racks[i] ? '#22332c' : '#182521'; ctx.fillRect(sx, sy, 44, 58);
+      ctx.strokeStyle = racks[i] ? '#d6b56d' : '#41534d'; ctx.strokeRect(sx, sy, 44, 58);
+      slotIcon(sx, sy, 44, 58, 'rack', Boolean(racks[i]));
     }
     for (let i = 0; i < dc; i += 1) {
       const x = 650 + i * 58; const y = 550;
-      ctx.fillStyle = displays[i] ? 'rgba(101,217,208,0.18)' : '#17211e'; ctx.fillRect(x - cam.x, y - cam.y, 42, 54); ctx.strokeStyle = displays[i] ? '#65d9d0' : '#41534d'; ctx.strokeRect(x - cam.x, y - cam.y, 42, 54);
-      if (displays[i]) { ctx.fillStyle = '#b9e2ff'; ctx.beginPath(); ctx.arc(x + 21 - cam.x, y + 20 - cam.y, 6, 0, Math.PI * 2); ctx.fill(); }
+      const sx = x - cam.x; const sy = y - cam.y;
+      ctx.fillStyle = displays[i] ? 'rgba(101,217,208,0.18)' : '#182521'; ctx.fillRect(sx, sy, 42, 54);
+      ctx.strokeStyle = displays[i] ? '#65d9d0' : '#41534d'; ctx.strokeRect(sx, sy, 42, 54);
+      slotIcon(sx, sy, 42, 54, 'display', Boolean(displays[i]));
+      if (displays[i]) { ctx.fillStyle = '#b9e2ff'; ctx.beginPath(); ctx.arc(sx + 21, sy + 20, 6, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.fillStyle = '#a7b5ae'; ctx.fillText('装备架 / 神器展台', 800 - cam.x, 632 - cam.y);
     // 购买的装饰按展位真实落位：文案层对每种造型都有独立绘制。
@@ -1630,13 +1656,25 @@
       ctx.stroke();
     }
     ctx.restore();
-    // 穿了时装就用同画风的写实套装形象，让世界场景里角色也真实换装；未穿则回退职业立绘。
+    // 世界小人物必须用预降采样的紧凑立绘（96x168）：把 480x840 大立绘直接缩到 46px
+    // 会把铠甲与五官挤成一团糊块。穿了时装就换成同套系的紧凑形象。
     const S = root.LG.sprites;
-    const sprite = (S && S.fashionPortrait ? S.fashionPortrait(p.cls, p.fashion) : null)
-      || (S ? S.classPortrait(p.cls) : null);
+    const sprite = (S && S.fashionMini ? S.fashionMini(p.cls, p.fashion) : null)
+      || (S ? S.classMini(p.cls) : null);
     const drewSprite = drawSpriteFigure(ctx, sprite, p.x, p.y + 16, 46, {
       face: p.face, alpha: p.dead ? 0.45 : 1
     });
+    // 「装备穿在身上」：手持武器的品质色染一圈脚下光环，换装备立刻有反馈。
+    const wpn = p.equip && p.equip.weapon;
+    const q = wpn && LG.DATA && LG.DATA.QUALITIES ? LG.DATA.QUALITIES[wpn.quality] : null;
+    if (q) {
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = q.color; ctx.lineWidth = 1.4;
+      ctx.shadowColor = q.color; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 23, 9, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     if (!drewSprite) {
       drawHumanoid(ctx, {
         x: p.x, y: p.y, color: cls.color, accent: cls.accent, face: p.face,

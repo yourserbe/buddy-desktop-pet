@@ -2043,6 +2043,12 @@
       if (W.mapId === 'town' && ART.drawCity) ART.drawCity(ctx, cam, W);
       if (W.mapId.startsWith('home:') && ART.drawHome) ART.drawHome(ctx, cam, W);
       const activeSave = getSave();
+      // 每帧把穿戴状态同步给渲染项：换装备/换时装后世界里的角色立刻跟着变样，
+      // 不污染 world 状态机（存档仍是唯一数据源）。
+      if (activeSave && W.player) {
+        W.player.fashion = (activeSave.fashion && activeSave.fashion.equipped) || {};
+        W.player.equip = activeSave.equip || {};
+      }
       const systemReducedMotion = typeof root.matchMedia === 'function' && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       ART.drawEnemyTelegraphs(ctx, cam, W, Boolean(activeSave && activeSave.settings.reducedMotion || systemReducedMotion));
       drawMarks();
@@ -2065,14 +2071,17 @@
           if (m.rival) {
             const prof = m.ai && m.ai.profile;
             const weapon = m.rivalCls === 'mage' ? 'staff' : (m.rivalCls === 'taoist' || m.rivalCls === 'talisman' ? 'talisman' : 'sword');
-            const rivalSprite = LG.sprites ? LG.sprites.classPortrait(m.rivalCls) : null;
+            const rivalSprite = LG.sprites && LG.sprites.classMini ? LG.sprites.classMini(m.rivalCls) : null;
             if (!ART.drawSpriteFigure(ctx, rivalSprite, m.x - cam.x, m.y - cam.y + 16, 46, { face: m.face })) {
               ART.drawHumanoid(ctx, {
                 x: m.x - cam.x, y: m.y - cam.y, color: m.st.color, accent: prof ? prof.color : '#ff4d6a',
                 weapon, cls: m.rivalCls, rank: prof ? prof.reborn + 1 : 1, walk: W.time, face: m.face
               });
             }
-            ART.drawNamePlate(ctx, {
+            // 模拟侠客扎堆时名标签会糊成一片：只给对决中或近处的对手挂名牌。
+            const px = W.player ? W.player.x : m.x; const py = W.player ? W.player.y : m.y;
+            const near = Math.hypot(m.x - px, m.y - py) < 300;
+            if (m.duel || near) ART.drawNamePlate(ctx, {
               x: m.x - cam.x, y: m.y - cam.y - 26, name: m.rivalName, level: m.st.lv,
               clsName: m.rivalClsName, tone: prof ? prof.color : (m.rivalWhale ? '#ff6b82' : '#c9a0ff'),
               badge: prof ? `${prof.difficulty.name} · ${Math.round(prof.power)} 战力${m.duel ? ' · 对决中' : ''}` : (m.duel ? '对决中' : '挑战者'),

@@ -373,6 +373,10 @@
       g.clearRect(0, 0, cv.width, cv.height);
       g.fillStyle = '#1d1518';
       g.fillRect(0, 0, cv.width, cv.height);
+      // 网格：让小地图一眼是「地图」，而不是深色空卡上飘两个点。
+      g.strokeStyle = 'rgba(214,181,109,0.13)'; g.lineWidth = 1;
+      for (let gx = 24; gx < cv.width; gx += 24) { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, cv.height); g.stroke(); }
+      for (let gy = 24; gy < cv.height; gy += 24) { g.beginPath(); g.moveTo(0, gy); g.lineTo(cv.width, gy); g.stroke(); }
       const dot = (x, y, r, color) => {
         g.fillStyle = color;
         g.beginPath();
@@ -570,9 +574,10 @@
         const s = DATA.SLOTS.find((x) => x.id === id);
         const item = save.equip[id];
         const q = item ? DATA.QUALITIES[item.quality] : null;
-        const inner = gear(id, q ? q.color : '#6b5748', { gem: Boolean(item) });
+        const inner = gear(id, q ? q.color : '#6b5748', { gem: Boolean(item), equipped: Boolean(item) });
         const name = item ? esc(item.name) : s.name;
-        return `<div class="paper-slot${item ? ' filled' : ''}" role="button" tabindex="0" data-act="live-equip-open" data-arg="${id}" data-border="${q ? q.color : 'rgba(255,255,255,0.14)'}">
+        // title 保留完整装备名，窄屏两行显示不全时仍可长按/悬浮查看。
+        return `<div class="paper-slot${item ? ' filled' : ''}" role="button" tabindex="0" data-act="live-equip-open" data-arg="${id}" data-border="${q ? q.color : 'rgba(255,255,255,0.14)'}" title="${name}">
           <span class="ps-icon">${inner}</span>
           <span class="ps-name">${name}</span>
           ${item && item.enhance ? `<span class="ps-enh">+${item.enhance}</span>` : ''}
@@ -617,7 +622,18 @@
                 return path ? `<img class="role-portrait-img${fpath ? ' is-fashion' : ''}" src="${path}" alt="${esc(cls.name)}立绘" data-role-sprite="1">` : '';
               })()}
               <canvas id="role-portrait" width="480" height="500" aria-label="${esc(cls.name)}立绘"></canvas>
-              <div class="lr-nameplate"><b>${esc(save.name)}</b><span>${esc(cls.name)} · ${rank.tier}阶 ${esc(rank.title)}</span></div>
+              <div class="lr-nameplate"><b>${esc(save.name)}</b><span>${esc(cls.name)} · ${rank.tier}阶 ${esc(rank.title)}</span>
+                ${(() => {
+                  // 「装备穿在身上」的可见反馈：名牌下直接列出当前手持武器与身上时装，
+                  // 换装备/换时装后这一行立刻变，玩家不用靠猜。
+                  const w = save.equip && save.equip.weapon;
+                  const eq = (save.fashion && save.fashion.equipped) || {};
+                  const setId = LG.sprites && LG.sprites.fashionSet ? LG.sprites.fashionSet(eq) : null;
+                  const setName = setId && LG.LIVE && LG.LIVE.FASHION_SETS && LG.LIVE.FASHION_SETS[setId]
+                    ? LG.LIVE.FASHION_SETS[setId].name : '无时装';
+                  return `<span class="lr-wearing">持 ${w ? esc(w.name) : '空手'} · ${esc(setName)}</span>`;
+                })()}
+              </div>
             </div>
             <div class="lr-col">${column(rightSlots)}</div>
           </div>
